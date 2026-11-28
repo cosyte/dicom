@@ -96,7 +96,7 @@ exactly the file offset of an Item of the Directory Record Sequence
 `(0004,1220)`; one that is not names no record, and `parseDicom` warns
 (`DICOM_DIRECTORY_OFFSET_UNRESOLVED`, `DICOM_DIRECTORY_OFFSET_MALFORMED`,
 `DICOM_DIRECTORY_RECORD_REVISITED`, `DICOM_DIRECTORY_OFFSET_DEFLATED`).
-Memoised on first read.
+Memoized on first read.
 
 Limits: record keys are not checked against PS3.3 F.5, the File-set
 Consistency Flag and `(0004,1202)`'s agreement with the end of the root
@@ -130,7 +130,7 @@ for (const patient of dir?.root ?? []) {
 Pixel-interpretation + geometry view. Surfaces exactly
 what a renderer needs without guessing: `rescaleSlope`/`signed`/
 `photometricInterpretation` stay absent rather than defaulted, and the
-three pixel-spacing tags are distinct. Memoised on first read.
+three pixel-spacing tags are distinct. Memoized on first read.
 
 ###### Example
 
@@ -152,7 +152,7 @@ img.rescaleSlope; // undefined ⇒ MUST NOT assume 1
 
 Patient-identity view. Fail-safe typed-absent fields; `id` is
 **not** globally unique - match on the `{id, issuerOfId, ...}` tuple
-plus `otherIds`, never on a bare `(0010,0020)`. Memoised on first read.
+plus `otherIds`, never on a bare `(0010,0020)`. Memoized on first read.
 
 ###### Example
 
@@ -174,7 +174,7 @@ p.name?.alphabetic.familyName; // structured PN, never flattened
 
 Series-identity & co-registration view. A shared
 `frameOfReferenceUid` means images are spatially co-registered.
-Memoised on first read.
+Memoized on first read.
 
 ###### Example
 
@@ -195,7 +195,7 @@ s.modality; // "CT"
 > **get** **study**(): [`StudyView`](#studyview)
 
 Study-identity view. `instanceUid` is the cross-system study
-key; `accessionNumber` ties it to the order. Memoised on first read.
+key; `accessionNumber` ties it to the order. Memoized on first read.
 
 ###### Example
 
@@ -233,7 +233,7 @@ for (const el of ds.elements()) console.log(el.tag, el.vr);
 
 > **get**(`tag`): [`Element`](#element) \| `undefined`
 
-Look up a single element by tag. Tags are normalised to 8-char
+Look up a single element by tag. Tags are normalized to 8-char
 uppercase hex, so `"7fe00010"` and `"7FE00010"` resolve to the same
 element. Returns `undefined` when the tag is absent.
 
@@ -750,7 +750,7 @@ Structural surface: `tag`, `vr`, `vm`, `length`, `rawBytes`,
 `byteOffset`, `privateCreator`. On top of it sits a lazy, memoized
 `.value` getter backed by the VR-aware decoders under `src/dataset/vr/`.
 
-`rawBytes` retention behaviour: zero-copy `Buffer.subarray` view by
+`rawBytes` retention behavior: zero-copy `Buffer.subarray` view by
 default (pins source ArrayBuffer); pass `{ copyValues: true }` to
 `parseDicom` for `Buffer.from(slice)` per element when the source
 needs to be released.
@@ -1024,7 +1024,7 @@ exactly the file offset of an Item of the Directory Record Sequence
 `(0004,1220)`; one that is not names no record, and `parseDicom` warns
 (`DICOM_DIRECTORY_OFFSET_UNRESOLVED`, `DICOM_DIRECTORY_OFFSET_MALFORMED`,
 `DICOM_DIRECTORY_RECORD_REVISITED`, `DICOM_DIRECTORY_OFFSET_DEFLATED`).
-Memoised on first read.
+Memoized on first read.
 
 Limits: record keys are not checked against PS3.3 F.5, the File-set
 Consistency Flag and `(0004,1202)`'s agreement with the end of the root
@@ -1062,7 +1062,7 @@ for (const patient of dir?.root ?? []) {
 Pixel-interpretation + geometry view. Surfaces exactly
 what a renderer needs without guessing: `rescaleSlope`/`signed`/
 `photometricInterpretation` stay absent rather than defaulted, and the
-three pixel-spacing tags are distinct. Memoised on first read.
+three pixel-spacing tags are distinct. Memoized on first read.
 
 ###### Example
 
@@ -1088,7 +1088,7 @@ img.rescaleSlope; // undefined ⇒ MUST NOT assume 1
 
 Patient-identity view. Fail-safe typed-absent fields; `id` is
 **not** globally unique - match on the `{id, issuerOfId, ...}` tuple
-plus `otherIds`, never on a bare `(0010,0020)`. Memoised on first read.
+plus `otherIds`, never on a bare `(0010,0020)`. Memoized on first read.
 
 ###### Example
 
@@ -1114,7 +1114,7 @@ p.name?.alphabetic.familyName; // structured PN, never flattened
 
 Series-identity & co-registration view. A shared
 `frameOfReferenceUid` means images are spatially co-registered.
-Memoised on first read.
+Memoized on first read.
 
 ###### Example
 
@@ -1139,7 +1139,7 @@ s.modality; // "CT"
 > **get** **study**(): [`StudyView`](#studyview)
 
 Study-identity view. `instanceUid` is the cross-system study
-key; `accessionNumber` ties it to the order. Memoised on first read.
+key; `accessionNumber` ties it to the order. Memoized on first read.
 
 ###### Example
 
@@ -1185,7 +1185,7 @@ for (const el of ds.elements()) console.log(el.tag, el.vr);
 
 > **get**(`tag`): [`Element`](#element) \| `undefined`
 
-Look up a single element by tag. Tags are normalised to 8-char
+Look up a single element by tag. Tags are normalized to 8-char
 uppercase hex, so `"7fe00010"` and `"7FE00010"` resolve to the same
 element. Returns `undefined` when the tag is absent.
 
@@ -2093,7 +2093,7 @@ record is not capped at all.
 **It covers private sequences too.** A
 private `SQ` a [Profile](#profile-2) vouches for under `RetainSafePrivate` used to
 be kept verbatim and never appear here; it is now emptied and listed on the
-same terms as any other, because the profile's licence under PS3.15 §E.3.10
+same terms as any other, because the profile's license under PS3.15 §E.3.10
 is over a private attribute and not over an item stream nothing could read.
 
 ##### undefinedVrElements
@@ -3407,7 +3407,7 @@ when an enhanced object lacks a required geometry macro in both groups.
 ### OtherPatientId
 
 One entry of Other Patient IDs Sequence `(0010,1002)` - a `{id, issuer,
-typeCode}` triple (PS3.3 §10.15, the DICOM analogue of an HL7 v2 CX
+typeCode}` triple (PS3.3 §10.15, the DICOM analog of an HL7 v2 CX
 repetition). Surfaced so a caller never matches on a bare `(0010,0020)`.
 
 #### Example
@@ -3536,7 +3536,7 @@ lenient parse throw outside the four Tier-3 fatals, and a private
 creator the profile does not recognize degrades to generic UN handling
 plus a `DICOM_PRIVATE_CREATOR_UNKNOWN` warning, never a wrong decode.
 
-Omit (do not pass `undefined`) for the unprofiled default behaviour.
+Omit (do not pass `undefined`) for the unprofiled default behavior.
 
 ##### stopBeforeTag?
 
@@ -4134,7 +4134,7 @@ lenient parse throw outside the four Tier-3 fatals, and a private
 creator the profile does not recognize degrades to generic UN handling
 plus a `DICOM_PRIVATE_CREATOR_UNKNOWN` warning, never a wrong decode.
 
-Omit (do not pass `undefined`) for the unprofiled default behaviour.
+Omit (do not pass `undefined`) for the unprofiled default behavior.
 
 ###### Inherited from
 
@@ -5073,7 +5073,7 @@ throw new DeidentifyError("unknown retain option", code);
 
 > **DeidentifyOption** = `Exclude`\<`AnnexEOption`, `"CleanPixelData"` \| `"CleanRecognizableVisual"`\>
 
-The PS3.15 Annex E option sets `deidentify` honours - the
+The PS3.15 Annex E option sets `deidentify` honors - the
 *metadata-affecting* columns of Table E.1-1. The two pixel-level options
 (`CleanPixelData` §E.3.1, `CleanRecognizableVisual` §E.3.2) are deliberately
 excluded: this is a metadata-only de-identifier and cannot inspect pixels
@@ -6484,7 +6484,7 @@ remap.map("1.2.840.113619.2.55.3") === remap.map("1.2.840.113619.2.55.3"); // tr
 
 Decode a single `DA` value. `legacy` is `true` for any tolerated
 non-canonical form (retired dotted `YYYY.MM.DD`, or an unparseable value
-such as `"ANONYMIZED"`), signalling the caller to emit
+such as `"ANONYMIZED"`), signaling the caller to emit
 `DICOM_DA_LEGACY_FORMAT`.
 
 #### Parameters
@@ -6520,7 +6520,7 @@ parseDate("2024.01.15").legacy; // true
 > **parseDateTime**(`raw`): `object`
 
 Decode a single `DT` value. `nonstandardOffset` is `true` when a UTC
-offset suffix is present but malformed / out of range, signalling the
+offset suffix is present but malformed / out of range, signaling the
 caller to emit `DICOM_DT_NONSTANDARD_OFFSET`.
 
 #### Parameters
