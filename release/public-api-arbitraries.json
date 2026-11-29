@@ -25,49 +25,49 @@
     {
       "name": "animalPatientInput",
       "kind": "function",
-      "type": "() => Arbitrary<Buffer>",
+      "type": "() => Arbitrary<Uint8Array>",
       "members": []
     },
     {
       "name": "arbitraryBytes",
       "kind": "function",
-      "type": "() => Arbitrary<Buffer>",
+      "type": "() => Arbitrary<Uint8Array>",
       "members": []
     },
     {
       "name": "dicomShapedGarbage",
       "kind": "function",
-      "type": "() => Arbitrary<Buffer>",
+      "type": "() => Arbitrary<Uint8Array>",
       "members": []
     },
     {
       "name": "encodeModel",
       "kind": "function",
-      "type": "(model: DicomModel) => Buffer",
+      "type": "(model: DicomModel) => Uint8Array",
       "members": []
     },
     {
       "name": "fatalInput",
       "kind": "function",
-      "type": "() => Arbitrary<Buffer>",
+      "type": "() => Arbitrary<Uint8Array>",
       "members": []
     },
     {
       "name": "fuzzInput",
       "kind": "function",
-      "type": "() => Arbitrary<Buffer>",
+      "type": "() => Arbitrary<Uint8Array>",
       "members": []
     },
     {
       "name": "recoverableInput",
       "kind": "function",
-      "type": "() => Arbitrary<Buffer>",
+      "type": "() => Arbitrary<Uint8Array>",
       "members": []
     },
     {
       "name": "truncatedValidFile",
       "kind": "function",
-      "type": "() => Arbitrary<Buffer>",
+      "type": "() => Arbitrary<Uint8Array>",
       "members": []
     },
     {

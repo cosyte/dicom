@@ -70,7 +70,11 @@ export type Profile = DicomProfile;
  */
 export const ProfileDefinitionError: typeof DicomProfileDefinitionError =
   DicomProfileDefinitionError;
-/** @deprecated Use `DicomProfileDefinitionError`. Removed in the next minor release. */
+/**
+ * The old name of the {@link DicomProfileDefinitionError} type.
+ *
+ * @deprecated Use `DicomProfileDefinitionError`. Removed in the next minor release.
+ */
 export type ProfileDefinitionError = DicomProfileDefinitionError;
 
 /**
@@ -90,7 +94,11 @@ export type ProfileDefinitionError = DicomProfileDefinitionError;
  * ```
  */
 export const DeidentifyError: typeof DicomDeidentifyError = DicomDeidentifyError;
-/** @deprecated Use `DicomDeidentifyError`. Removed in the next minor release. */
+/**
+ * The old name of the {@link DicomDeidentifyError} type.
+ *
+ * @deprecated Use `DicomDeidentifyError`. Removed in the next minor release.
+ */
 export type DeidentifyError = DicomDeidentifyError;
 
 /**
