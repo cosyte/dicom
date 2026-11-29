@@ -18,9 +18,9 @@ const config = shared as ViteUserConfig;
  * - The fuzz targets (`test/property/*-fuzz.property.test.ts`): each case is held to a CPU-time
  *   budget, so a mutant that slows a path fails them on time rather than on what the code returns.
  *   The lenient, round-trip and immutability properties beside them stay in.
- * - `test/scripts/`, `test/ci/`, `test/_helpers/run-script.test.ts` and
- *   `test/integration/phi-scan-regex-statics.test.ts`: this repository's own tooling (the PHI
- *   scan, the generators, the changelog, the workflows), most of it in a child process.
+ * - `test/scripts/`, `test/ci/` and `test/_helpers/run-script.test.ts`: this repository's own
+ *   tooling (the PHI scan, the generators, the changelog, the workflows), most of it in a child
+ *   process.
  * - `test/docs-content.test.ts` builds `dist/` and runs the docs samples against it, which is
  *   built from the plain sources; `test/docs/`, `test/docs-content-structure.test.ts` and
  *   `test/install-specifier.test.ts` hold the documentation's prose, citations and structure.
@@ -50,7 +50,6 @@ const mutation: ViteUserConfig = {
       "test/scripts/**",
       "test/ci/**",
       "test/_helpers/run-script.test.ts",
-      "test/integration/phi-scan-regex-statics.test.ts",
       "test/docs-content.test.ts",
       "test/docs/**",
       "test/docs-content-structure.test.ts",

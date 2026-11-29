@@ -1,10 +1,15 @@
 # scripts/phi-allow-list.txt
 # PHI-scan allow-list for synthetic test fixtures.
 #
-# Format: one entry per line. Lines starting with `#` are comments. Blank lines ignored.
-# Sections are pure documentation; the scanner reads ALL non-comment lines into a
-# single Set<string> for PN matching, and treats lines starting with `DATE:` as
-# additional date allow-list entries (raw 8-char YYYYMMDD strings).
+# Read by the shared scan engine (`@cosyte/script-utils/phi-scan`) in its tag grammar. Lines
+# starting with `#` are comments and blank lines are ignored. This file uses three forms:
+#
+# - a line holding `^` is a person name, matched case-sensitively: an exact name, or a prefix
+#   when the line ends in `^`. The DICOM detector in scripts/phi-scan.ts reads these;
+# - `DATE:<YYYYMMDD>` is a date the 120-year check leaves alone;
+# - `EMAILDOMAIN <domain>` is a domain the engine's email floor leaves alone.
+#
+# Sections are documentation only: every entry applies to every file the scan reads.
 
 # --- Synthetic PN prefixes (case-sensitive) ---
 ANON^
@@ -76,6 +81,10 @@ Yam^Tar
 # surname is admitted.
 Hong^Gildong
 Zhang^XiaoDong
+# The Person Name `test/json/dicom-json-reread.test.ts` writes with a C1 control in front of it
+# (`O` then U+0092 then this), to grade the character-set refusal. The text sweep matches it in
+# the literal's decoded view, where the control is no longer the escape's digits.
+FAKE^TEST
 
 # --- Allow-listed dates (8-char YYYYMMDD, ignored by 120-year check) ---
 DATE:19000101
@@ -113,11 +122,15 @@ DATE:20170914
 # carries that comment, so the text sweep's date pass matches it there. February has no 30th.
 DATE:20240230
 
+# --- Allow-listed email domains (the engine's email floor) ---
+# The domains RFC 2606 and RFC 6761 reserve for documentation and testing, which no mailbox
+# can be at. A fixture's address uses one of them.
+EMAILDOMAIN example.com
+EMAILDOMAIN example.org
+EMAILDOMAIN example.net
+EMAILDOMAIN example.test
+
 # --- Notes ---
-# A vendored standard needs no entry here. The scanner skips a file under
-# `vendor/.../<sha256>/` once its bytes hash to its pin (`isVerifiedVendorPin` in
-# scripts/phi-scan.ts), so the worked examples a standard prints (a sample name, a sample
-# date) are never excused in `test/` or `docs-content/` on its behalf.
+# `vendor/` is outside the scan's scope (see scripts/phi-scan.ts), so a vendored standard needs
+# no entry here and its worked examples are never excused in `test/` or `docs-content/`.
 # To add a new synthetic identifier: append a line above and commit.
-# To bypass for one fixture without listing it here: run `pnpm phi-scan -- --allow-fixture <path>`
-# AND add a justification entry to phi-scan-overrides.md (otherwise the bypass is rejected).
