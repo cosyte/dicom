@@ -75,9 +75,9 @@ instance, what kind of image.
 2. Wrap the parse of each file in a `try`/`catch`. A quirky object is tolerated rather than
    rejected, and a compressed or JPIP Referenced object indexes like any other (the syntaxes we
    read are listed in [Compatibility](./compatibility.md#supported-transfer-syntaxes)). But the
-   fatal conditions throw, and a real archive meets each of them: `UNSUPPORTED_TRANSFER_SYNTAX`
-   for a syntax we refuse, `INVALID_FILE_META` for a truncated or partly copied file,
-   `NOT_DICOM_PART_10` for a file that is not DICOM, and `EMPTY_INPUT` for a zero-byte one. All
+   fatal conditions throw, and a real archive meets each of them: `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`
+   for a syntax we refuse, `DICOM_INVALID_FILE_META` for a truncated or partly copied file,
+   `DICOM_NOT_PART_10` for a file that is not DICOM, and `DICOM_EMPTY_INPUT` for a zero-byte one. All
    throw `DicomParseError`, so catch that per file and skip.
 
    ```ts runnable
@@ -113,11 +113,11 @@ instance, what kind of image.
 
    ct.ok; // => true
    notes.ok; // => false
-   notes.ok === false && notes.code; // => "NOT_DICOM_PART_10"
+   notes.ok === false && notes.code; // => "DICOM_NOT_PART_10"
    ```
 
-3. Log `err.code`, `err.byteOffset` and `err.offsetFrame`. Do not log `err.snippet`: it is up to 16
-   raw source bytes and we do not redact it. `err.byteOffset` indexes the buffer you passed in only
+3. Log `err.code`, `err.byteOffset` and `err.offsetFrame`. The error carries no byte of the input.
+   `err.byteOffset` indexes the buffer you passed in only
    when `err.offsetFrame` is `"input"`. [Keeping PHI out of logs](./troubleshooting.md#keeping-phi-out-of-logs)
    has the rest.
 
@@ -174,8 +174,9 @@ holds the whole study in memory to read a few hundred bytes of patient and study
    stop is found.
 
 2. For a file you do not trust, set `maxBytes`, the one field `ReadDicomHeaderOptions` adds to
-   `ParseOptions`. It bounds what the read takes from the source: when the stop is not within that
-   many bytes and the source goes on, the read ends with a `RangeError` instead of reading on. There
+   `DicomParseOptions`. It bounds what the read takes from the source: when the stop is not within that
+   many bytes and the source goes on, the read ends with a `DicomParseError` coded
+   `DICOM_HEADER_LIMIT_REACHED` instead of reading on. There
    is no default, since any number we picked would refuse some legitimate file (a large Deflated
    study, a long structured report). Without it, three kinds of file are read to the end, and so
    held in memory whole: one with no top-level element at or after the stop tag; a Deflated
@@ -194,7 +195,7 @@ holds the whole study in memory to read a few hundred bytes of patient and study
    import { mkdtemp, rm, writeFile } from "node:fs/promises";
    import { tmpdir } from "node:os";
    import { join } from "node:path";
-   import { readDicomHeader } from "@cosyte/dicom";
+   import { DicomParseError, readDicomHeader } from "@cosyte/dicom";
 
    const dir = await mkdtemp(join(tmpdir(), "dicom-upload-"));
    const path = join(dir, "upload.dcm");
@@ -211,7 +212,7 @@ holds the whole study in memory to read a few hundred bytes of patient and study
    try {
      await readDicomHeader(path, { maxBytes: 256 });
    } catch (err) {
-     refused = err instanceof RangeError;
+     refused = err instanceof DicomParseError && err.code === "DICOM_HEADER_LIMIT_REACHED";
    }
    await rm(dir, { recursive: true });
 
@@ -373,7 +374,7 @@ You need the pixel bytes, to hand to an imaging pipeline, to hash or to forward,
 `@cosyte/dicom` does not decode them.
 
 1. For native Pixel Data `(7FE0,0010)`, read the element: its value is `{ kind: "binary", bytes }`,
-   the raw `Buffer` exactly as stored. PS3.5 2026c §8.2 governs how those bytes are encoded. Read
+   the raw bytes, a `Uint8Array`, exactly as stored. PS3.5 2026c §8.2 governs how those bytes are encoded. Read
    the geometry from the [`image` view](./spec-notes-safety.md).
 
    ```ts runnable
@@ -400,7 +401,7 @@ You need the pixel bytes, to hand to an imaging pipeline, to hash or to forward,
    and `undefined` when Pixel Data is absent or native. Hand the bytes to a codec of your choice.
 
    ```ts runnable
-   import { parseDicom, readPixelDataFragments, WARNING_CODES } from "@cosyte/dicom";
+   import { parseDicom, readPixelDataFragments, DICOM_WARNING_CODES } from "@cosyte/dicom";
 
    // A synthetic 2x2, 8-bit object under JPEG Baseline (Process 1), with an empty Basic Offset
    // Table and two fragments of fill bytes. The fragments are not a JPEG codestream, and nothing
@@ -416,17 +417,17 @@ You need the pixel bytes, to hand to an imaging pipeline, to hash or to forward,
    const pixels = readPixelDataFragments(ds);
    pixels?.basicOffsetTable?.length; // => 0
    pixels?.fragments.length; // => 2
-   pixels?.fragments[0]?.toString("hex"); // => "0102030405060708"
+   Buffer.from(pixels?.fragments[0] ?? []).toString("hex"); // => "0102030405060708"
 
    // A stream that ended before its Sequence Delimitation Item would say so here.
-   ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED); // => false
+   ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED); // => false
    ```
 
    The buffers are views over the parsed element unless you parse with `{ copyValues: true }`.
 
 What this does not do: no pixel is decompressed, no frame is assembled from fragments, and neither
 the Basic Offset Table nor an Extended Offset Table `(7FE0,0001)` is interpreted. `serializeDicom` writes a compressed object back under its own UID,
-fragments byte for byte, and refuses with `INVALID_ENCAPSULATED_PIXEL_DATA` a stream PS3.5 2026c
+fragments byte for byte, and refuses with `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA` a stream PS3.5 2026c
 section A.4 does not allow rather than repairing it. A JPIP Referenced object carries a Pixel Data
 Provider URL instead of fragments; we return it as written and never fetch it. The full list of
 syntaxes and what each supports is in [Compatibility](./compatibility.md#supported-transfer-syntaxes),
@@ -474,7 +475,7 @@ was done, and without changing the original.
    report.warnings.length; // => 0
 
    // The de-identified copy serializes to bytes you can share.
-   Buffer.isBuffer(serializeDicom(dataset)); // => true
+   serializeDicom(dataset) instanceof Uint8Array; // => true
    ```
 
 2. Opt into the metadata Options of Annex E to keep a class of attribute the Basic Profile would
@@ -581,7 +582,7 @@ Longitudinal Temporal Information Modified in one of three states: **`REMOVED`**
 Longitudinal Temporal Information Option was active, which is the default, **`UNMODIFIED`** when
 `RetainLongitudinalTemporal` was, and **`MODIFIED`** when `RetainLongitudinalTemporalModifiedDates`
 was. PS3.15 2026c §E.2 requires the first and §E.3.6 the other two. The two Options are mutually
-exclusive, and a call naming both is rejected with a `DeidentifyError`. This library performs no
+exclusive, and a call naming both is rejected with a `DicomDeidentifyError`. This library performs no
 date transformation: a `RetainLongitudinalTemporalModifiedDates` run carries
 `DICOM_DEIDENT_DATES_NOT_TRANSFORMED` on `report.warnings`, and shifting the dates is yours. The
 [cookbook](./cookbook.md#check-the-dates-on-a-de-identified-object) shows a recipient reading the
@@ -658,7 +659,7 @@ ds.study.accessionNumber; // => "ACC-0001" /* synthetic */
 - **A `urn:oid:` identifier is only correct for a genuine OID.** Do not wrap an Accession Number the
   same way.
 
-## Re-serialize a parsed object to spec-clean bytes
+## Re-serialize a parsed object
 
 You parsed an object, perhaps a quirky one, and need Part 10 bytes back out for storage or
 forwarding.
@@ -672,18 +673,19 @@ const buf = Buffer.from(
 );
 
 const out = serializeDicom(parseDicom(buf));
-Buffer.isBuffer(out); // => true
+out instanceof Uint8Array; // => true
 
 // Reading the bytes back gives the same data...
 parseDicom(out).patient.name?.alphabetic?.familyName; // => "Doe" /* synthetic */
 
 // ...and writing them again is byte-identical: a fixed point.
-serializeDicom(parseDicom(out)).equals(out); // => true
+Buffer.from(serializeDicom(parseDicom(out))).equals(out); // => true
 ```
 
 `serializeDicom` writes the dataset in its source transfer syntax, with no transcode: File Meta as
-Explicit VR Little Endian with a recomputed group length, every value padded to even length, every
-Data Set it can walk in ascending tag order, and encapsulated Pixel Data byte for byte. Non-modeled
+Explicit VR Little Endian with a recomputed group length, every Data Set as it was read, and
+encapsulated Pixel Data byte for byte. Pass `{ normalize: true }` to pad every value to even length
+and write every Data Set it can walk in ascending tag order instead. Non-modeled
 `(0002,xxxx)` elements are kept and written again. De-identified output is the exception to the
 byte-for-byte File Meta round trip, since `deidentify()` replaces that group.
 [Serialization](./serialization.md#what-the-writer-guarantees) explains what the writer guarantees,

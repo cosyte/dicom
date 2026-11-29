@@ -116,7 +116,7 @@ describe("the File Meta reader", () => {
     try {
       parseDicom(cut);
     } catch (err) {
-      expect((err as DicomParseError).code).toBe("INVALID_FILE_META");
+      expect((err as DicomParseError).code).toBe("DICOM_INVALID_FILE_META");
     }
   });
 });

@@ -16,8 +16,9 @@ import { type Element } from "../../src/dataset/element.js";
 import { type Tag } from "../../src/dictionary/types.js";
 import { DicomParseError } from "../../src/parser/errors.js";
 import { parseDicom } from "../../src/parser/index.js";
-import { WARNING_CODES } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES } from "../../src/parser/warnings.js";
 import { serializeDicom } from "../../src/serialize/serialize.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 /**
  * Reach the protected `_elements` map for verification. Tests cast through a
@@ -45,7 +46,7 @@ describe("parseImplicitLE - Implicit VR LE happy path", () => {
     expect(el?.vr).toBe("PN");
     expect(el?.length).toBe(8);
     expect(el?.byteOffset).toBeGreaterThan(0);
-    expect(el?.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(el?.rawBytes)?.toString("ascii")).toBe("DOE^JANE");
   });
 
   it("Element.byteOffset points at the element header (not the value)", () => {
@@ -85,12 +86,12 @@ describe("parseImplicitLE - buffer-view vs copy", () => {
     const ds = parseDicom(buf, { copyValues: true });
     const el = elementsOf(ds).get("00100010");
     expect(el).toBeDefined();
-    const before = el?.rawBytes.toString("ascii");
+    const before = bufferOf(el?.rawBytes)?.toString("ascii");
     // Smash the source buffer where the value lived. With copyValues=true
     // the Element.rawBytes was Buffer.from(slice) (independent storage)
     // so the read-back must be unchanged.
     buf.fill(0xff, 0, buf.length);
-    expect(el?.rawBytes.toString("ascii")).toBe(before);
+    expect(bufferOf(el?.rawBytes)?.toString("ascii")).toBe(before);
   });
 
   it("default (copyValues=false): mutating the source DOES affect rawBytes (zero-copy view)", () => {
@@ -101,10 +102,10 @@ describe("parseImplicitLE - buffer-view vs copy", () => {
     const ds = parseDicom(buf);
     const el = elementsOf(ds).get("00100010");
     expect(el).toBeDefined();
-    const before = el?.rawBytes.toString("ascii");
+    const before = bufferOf(el?.rawBytes)?.toString("ascii");
     buf.fill(0xff, 0, buf.length);
     // Subarray view sees the mutation.
-    expect(el?.rawBytes.toString("ascii")).not.toBe(before);
+    expect(bufferOf(el?.rawBytes)?.toString("ascii")).not.toBe(before);
   });
 });
 
@@ -117,9 +118,9 @@ describe("parseImplicitLE - group-length-in-dataset", () => {
       elements: [{ tag: "00080000", vr: "UL", value }],
     });
     const ds = parseDicom(buf);
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET)).toBe(
-      true,
-    );
+    expect(
+      ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET),
+    ).toBe(true);
     expect(elementsOf(ds).has("00080000")).toBe(true);
   });
 });
@@ -132,8 +133,8 @@ describe("parseImplicitLE - Case 4a private-tag-no-creator", () => {
     });
     const ds = parseDicom(buf);
     const codes = ds.warnings.map((w) => w.code);
-    expect(codes).toContain(WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR);
-    expect(codes).toContain(WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR);
+    expect(codes).toContain(DICOM_WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR);
+    expect(codes).toContain(DICOM_WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR);
     const el = elementsOf(ds).get("00191000");
     expect(el?.vr).toBe("UN");
   });
@@ -159,9 +160,9 @@ describe("parseImplicitLE - private-creator block-reservation", () => {
     expect(el?.privateCreator).toBe("<withheld>");
     expect(el?.vr).toBe("UN");
     const codes = ds.warnings.map((w) => w.code);
-    expect(codes).not.toContain(WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR);
+    expect(codes).not.toContain(DICOM_WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR);
     // Still flagged, for a profile-supplied VR override.
-    expect(codes).toContain(WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR);
+    expect(codes).toContain(DICOM_WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR);
   });
 
   it("off-by-0x1000 trap: creator at (0019,0010) does NOT cover (0019,2000)", () => {
@@ -176,7 +177,9 @@ describe("parseImplicitLE - private-creator block-reservation", () => {
     const el = elementsOf(ds).get("00192000");
     expect(el).toBeDefined();
     expect(el?.privateCreator).toBeUndefined();
-    expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR);
+    expect(ds.warnings.map((w) => w.code)).toContain(
+      DICOM_WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR,
+    );
   });
 });
 
@@ -195,12 +198,12 @@ describe("parseImplicitLE - a registered tag whose PS3.6 row lists no VR", () =>
       const ds = parseDicom(buf);
       const el = elementsOf(ds).get(tag);
       expect(el?.vr).toBe("UN");
-      expect(el?.rawBytes.equals(value)).toBe(true);
+      expect(bufferOf(el?.rawBytes)?.equals(value)).toBe(true);
       expect(ds.warnings).toEqual([]);
       // Written back under the same transfer syntax, the value round-trips byte for byte.
       const again = elementsOf(parseDicom(serializeDicom(ds))).get(tag);
       expect(again?.vr).toBe("UN");
-      expect(again?.rawBytes.equals(value)).toBe(true);
+      expect(bufferOf(again?.rawBytes)?.equals(value)).toBe(true);
     },
   );
 });
@@ -237,7 +240,7 @@ describe("parseImplicitLE - undefined-length SQ descent (parseSequence)", () => 
   it("explicit-length SQ also descends (defined item body, no SeqDelim)", () => {
     // This test was VACUOUS until Implicit VR SQ descent was fixed, and how it
     // passed is worth more than the case it covers. Its two assertions were
-    // `vr === "SQ"`, which `resolveImplicitVR` answers from PS3.6 whether or not
+    // `vr === "SQ"`, which `resolveImplicitVr` answers from PS3.6 whether or not
     // anything descends, and `vm === 1`, which was the old SCALAR
     // PLACEHOLDER - the literal `vm: 1` every non-SQ element gets. So a test
     // named "also descends" went green against a parser that never opened the
@@ -257,7 +260,7 @@ describe("parseImplicitLE - undefined-length SQ descent (parseSequence)", () => 
     const el = elementsOf(ds).get("0040A730");
     expect(el?.vr).toBe("SQ");
     expect(el?.items).toHaveLength(1);
-    expect(el?.items?.[0]?.get("00080100")?.rawBytes.toString("latin1")).toBe("ABCD");
+    expect(bufferOf(el?.items?.[0]?.get("00080100")?.rawBytes)?.toString("latin1")).toBe("ABCD");
     expect(el?.vm).toBe(1);
   });
 
@@ -283,12 +286,12 @@ describe("parseImplicitLE - undefined-length SQ descent (parseSequence)", () => 
     const before = Buffer.from(el?.rawBytes ?? Buffer.alloc(0));
     // Smash the source; copied composite bytes must be unaffected.
     buf.fill(0xff, 0, buf.length);
-    expect(el?.rawBytes.equals(before)).toBe(true);
+    expect(bufferOf(el?.rawBytes)?.equals(before)).toBe(true);
   });
 });
 
 describe("parseImplicitLE - undefined length on a non-SQ VR is fatal", () => {
-  it("throws INVALID_FILE_META for a non-SQ tag carrying length 0xFFFFFFFF", () => {
+  it("throws DICOM_INVALID_FILE_META for a non-SQ tag carrying length 0xFFFFFFFF", () => {
     // (0010,0010) PatientName resolves to PN, not SQ. Under Implicit VR LE
     // there is no way to encode an explicit UN, so undefined length here is
     // structurally invalid and must not be mistaken for a sequence.
@@ -303,7 +306,7 @@ describe("parseImplicitLE - undefined length on a non-SQ VR is fatal", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("INVALID_FILE_META");
+      expect(err.code).toBe("DICOM_INVALID_FILE_META");
       // The tag is NOT in the message and must not come back; see
       // `src/parser/fatals.ts`. Under Implicit VR LE the VR was resolved by this
       // parser rather than read off the wire, and the message says so.
@@ -315,7 +318,7 @@ describe("parseImplicitLE - undefined length on a non-SQ VR is fatal", () => {
 });
 
 describe("parseImplicitLE - threat model mitigations", () => {
-  it("truncated dataset throws DicomParseError(INVALID_FILE_META) not RangeError", () => {
+  it("truncated dataset throws DicomParseError(DICOM_INVALID_FILE_META) not RangeError", () => {
     const buf = buildDicom({
       transferSyntax: "1.2.840.10008.1.2",
       elements: [{ tag: "00100010", vr: "PN", value: Buffer.from("DOE^JANE", "ascii") }],
@@ -328,11 +331,11 @@ describe("parseImplicitLE - threat model mitigations", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("INVALID_FILE_META");
+      expect(err.code).toBe("DICOM_INVALID_FILE_META");
     }
   });
 
-  it("buffer ending INSIDE an element header (not its value) → INVALID_FILE_META", () => {
+  it("buffer ending INSIDE an element header (not its value) → DICOM_INVALID_FILE_META", () => {
     // Distinct from the value-overflow case: here the 8-byte element header
     // itself is truncated, so the group/element/length cursor reads overrun
     // and the RangeError is caught and re-thrown as a typed fatal.
@@ -344,11 +347,11 @@ describe("parseImplicitLE - threat model mitigations", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("INVALID_FILE_META");
+      expect(err.code).toBe("DICOM_INVALID_FILE_META");
     }
   });
 
-  it("declared element length exceeds remaining buffer → INVALID_FILE_META", () => {
+  it("declared element length exceeds remaining buffer → DICOM_INVALID_FILE_META", () => {
     // Manually craft a buffer: valid Part 10 + File Meta from buildDicom,
     // then a single Implicit-LE header declaring length 999_999 with no
     // value bytes following.
@@ -366,11 +369,11 @@ describe("parseImplicitLE - threat model mitigations", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("INVALID_FILE_META");
+      expect(err.code).toBe("DICOM_INVALID_FILE_META");
     }
   });
 
-  it("unexpected FFFE marker at root throws INVALID_FILE_META", () => {
+  it("unexpected FFFE marker at root throws DICOM_INVALID_FILE_META", () => {
     const headerBuf = buildDicom({
       transferSyntax: "1.2.840.10008.1.2",
       elements: [],
@@ -387,7 +390,7 @@ describe("parseImplicitLE - threat model mitigations", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("INVALID_FILE_META");
+      expect(err.code).toBe("DICOM_INVALID_FILE_META");
       expect(err.message).toContain("FFFE");
     }
   });

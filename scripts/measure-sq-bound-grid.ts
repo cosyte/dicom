@@ -140,7 +140,7 @@
  * refused earlier drafts:
  *
  *  - **0 new lenient fatals.** A bound that converts a file the parser reads
- *    today into a whole-object `INVALID_FILE_META` is the `#49` fail-safe-degrade
+ *    today into a whole-object `DICOM_INVALID_FILE_META` is the `#49` fail-safe-degrade
  *    trap. A bounded undefined-length-item branch was measured at 64 such files.
  *  - **0 PHI regressions and 0 reports that lose an attribute.** A source value
  *    appearing in de-identified output, or an attribute vanishing from the
@@ -185,6 +185,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 import { deidentify, parseDicom, profiles, serializeDicom } from "../src/index.js";
 import { buildDicom } from "../test/_helpers/build-dicom.js";
+import { bufferOf } from "../src/dataset/bytes.js";
 
 const IMPLICIT_LE = "1.2.840.10008.1.2";
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -586,7 +587,7 @@ function legitTilingFixture(ts: string, carrier: (typeof LEGIT_TILING_CARRIERS)[
  * Three refuter passes read "0 PHI regressions" off this harness while that leak
  * was live on the registry, because every fixture above is free of private tags
  * and every `deidentify()` call above runs with **no options**. `RetainSafePrivate`
- * plus a {@link Profile} is the only route in the package that writes a private
+ * plus a {@link DicomProfile} is the only route in the package that writes a private
  * value into de-identified output, so a grid that never enables it is silent on
  * the whole class. That is why this family exists rather than a fixture list.
  *
@@ -725,7 +726,7 @@ function codeOf(err: unknown): string {
 
 /**
  * `deidentify()` options for a cell. Every family above runs with the default
- * `{}` - `RetainSafePrivate` plus a {@link Profile} is the only route that keeps
+ * `{}` - `RetainSafePrivate` plus a {@link DicomProfile} is the only route that keeps
  * a private value, so it is opted into by the reservation family alone and the
  * other populations stay comparable to every earlier snapshot.
  */
@@ -768,7 +769,7 @@ function cell(buf: Buffer, deidOptions: DeidOptions = {}): Record<string, unknow
       // the private value survived into the output stamped
       // `PatientIdentityRemoved = YES`.
       out["removedPriv"] = [...report.removedPrivateTags];
-      const bytes = serializeDicom(dataset as never).toString("latin1");
+      const bytes = bufferOf(serializeDicom(dataset as never)).toString("latin1");
       out["phiLeak"] = PHI_STRINGS.filter((p) => bytes.includes(p));
       // What survives INTO THE DE-IDENTIFIED OUTPUT, which is a different
       // question from `seen` (what survives the parse). The grid could not

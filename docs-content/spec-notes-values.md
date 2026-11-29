@@ -244,8 +244,8 @@ what a source writes, name the set with the `fallbackCharacterSet` option of `pa
 - Nothing written changes. `Element.rawBytes` keeps the bytes as read, `serializeDicom` writes them
   back, and no `(0008,0005)` is added. To declare the set in the output, add the element yourself.
 - A value outside the list is refused before anything is read: `parseDicom` and `readDicomHeader`
-  throw a `TypeError` whose `code` is `"DICOM_INVALID_OPTION"`, and `toDicomJson` throws a
-  `DicomJsonError` with the code `INVALID_OPTION`. Neither message echoes the value.
+  throw a `DicomParseError` whose `code` is `"DICOM_INVALID_OPTION"`, and `toDicomJson` throws a
+  `DicomJsonError` with the code `DICOM_JSON_INVALID_OPTION`. Neither message echoes the value.
 
 ```ts runnable
 import { FALLBACK_CHARACTER_SETS, parseDicom, toDicomJson } from "@cosyte/dicom";
@@ -331,7 +331,7 @@ Limits, stated here because each one is a place the decode is narrower than a re
 
 ## Bulk data stays raw
 
-Pixel Data and other bulk elements decode to `{ kind: "binary", bytes }`: the raw `Buffer`, never
+Pixel Data and other bulk elements decode to `{ kind: "binary", bytes }`: the raw `Uint8Array`, never
 interpreted. This is the metadata-first boundary in the value layer: the bytes are handed to you
 exactly as stored (for encapsulated transfer syntaxes, as their fragments), and pixel decoding is out
 of scope. See [Read raw pixel data without decoding it](./recipes.md#read-raw-pixel-data-without-decoding-it) and the non-goals in

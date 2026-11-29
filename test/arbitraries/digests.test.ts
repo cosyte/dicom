@@ -27,6 +27,7 @@ import {
   truncatedValidFile,
   wellFormedModel,
 } from "../../src/arbitraries/index.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 vi.mock("node:zlib", async (importOriginal) => ({
   ...(await importOriginal<typeof Zlib>()),
@@ -53,14 +54,14 @@ describe("what each generator draws from a fixed seed", () => {
     const models = sample(wellFormedModel(), 300);
     expect({
       wellFormedModel: digest(models.map((m) => Buffer.from(JSON.stringify(m)))),
-      encodeModel: digest(models.map(encodeModel)),
-      recoverableInput: digest(sample(recoverableInput(), 300)),
-      fatalInput: digest(sample(fatalInput(), 100)),
-      arbitraryBytes: digest(sample(arbitraryBytes(), 100)),
-      dicomShapedGarbage: digest(sample(dicomShapedGarbage(), 100)),
-      truncatedValidFile: digest(sample(truncatedValidFile(), 300)),
-      fuzzInput: digest(sample(fuzzInput(), 300)),
-      animalPatientInput: digest(sample(animalPatientInput(), 300)),
+      encodeModel: digest(models.map(encodeModel).map((b) => bufferOf(b))),
+      recoverableInput: digest(sample(recoverableInput(), 300).map((b) => bufferOf(b))),
+      fatalInput: digest(sample(fatalInput(), 100).map((b) => bufferOf(b))),
+      arbitraryBytes: digest(sample(arbitraryBytes(), 100).map((b) => bufferOf(b))),
+      dicomShapedGarbage: digest(sample(dicomShapedGarbage(), 100).map((b) => bufferOf(b))),
+      truncatedValidFile: digest(sample(truncatedValidFile(), 300).map((b) => bufferOf(b))),
+      fuzzInput: digest(sample(fuzzInput(), 300).map((b) => bufferOf(b))),
+      animalPatientInput: digest(sample(animalPatientInput(), 300).map((b) => bufferOf(b))),
     }).toMatchInlineSnapshot(`
       {
         "animalPatientInput": "43d9448d1afa7c87ac8001c959e02afbcfc0797e88198fbcb4c28cee3e7c9217",
@@ -81,6 +82,6 @@ describe("what each generator draws from a fixed seed", () => {
       transferSyntax: "1.2.840.10008.1.2.1.99",
       elements: { "00280010": { tag: "00280010", vr: "US", valueHex: "0002" } },
     });
-    expect(file.subarray(-10).toString("hex")).toBe("28001000555302000002");
+    expect(bufferOf(file.subarray(-10)).toString("hex")).toBe("28001000555302000002");
   });
 });

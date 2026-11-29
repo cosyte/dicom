@@ -24,9 +24,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   DicomParseError,
-  FATAL_CODES,
+  DICOM_FATAL_CODES,
   parseDicom,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   type Element,
 } from "../../src/index.js";
 import { parseDeflatedLEWithCap } from "../../src/parser/deflated-le.js";
@@ -35,6 +35,7 @@ import { makeEmitter } from "../../src/parser/emit.js";
 import { OFFSET_FRAMES } from "../../src/parser/errors.js";
 import { type ParseContext } from "../../src/parser/types.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 // ---------------------------------------------------------------------------
 // Test-only structural accessor for parsed Dataset._elements (mirrors the
@@ -62,7 +63,7 @@ const TS_DEFLATED_LE = "1.2.840.10008.1.2.1.99";
 // ===========================================================================
 
 describe("Security: buffer over-read on truncated input", () => {
-  it("truncated File Meta (declared > buffer remaining) throws INVALID_FILE_META", () => {
+  it("truncated File Meta (declared > buffer remaining) throws DICOM_INVALID_FILE_META", () => {
     // Fixture: declare a 10_000-byte File Meta group with only ~30 bytes
     // actually present after the group-length element. Mirrors the
     //  unit-test fixture in src/parser/file-meta.test.ts.
@@ -78,7 +79,7 @@ describe("Security: buffer over-read on truncated input", () => {
       thrown = err;
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
-    expect((thrown as DicomParseError).code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect((thrown as DicomParseError).code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
   });
 
   it("truncated Implicit-LE dataset throws DicomParseError (not RangeError)", () => {
@@ -102,9 +103,9 @@ describe("Security: buffer over-read on truncated input", () => {
       thrown = err;
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
-    // Truncations inside the dataset are reported as INVALID_FILE_META by
+    // Truncations inside the dataset are reported as DICOM_INVALID_FILE_META by
     // the per-TS parsers (the cursor catch-and-rethrow path).
-    expect((thrown as DicomParseError).code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect((thrown as DicomParseError).code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
   });
 
   it("truncated Explicit-LE dataset throws DicomParseError", () => {
@@ -120,7 +121,7 @@ describe("Security: buffer over-read on truncated input", () => {
       thrown = err;
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
-    expect((thrown as DicomParseError).code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect((thrown as DicomParseError).code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
   });
 
   it("truncated Explicit-BE dataset throws DicomParseError", () => {
@@ -136,13 +137,13 @@ describe("Security: buffer over-read on truncated input", () => {
       thrown = err;
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
-    expect((thrown as DicomParseError).code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect((thrown as DicomParseError).code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
   });
 
   it("truncated Deflated-LE buffer throws DicomParseError (stream corruption)", () => {
     // Build a valid Deflated-LE buffer, then truncate inside the deflate
     // stream - `inflateRawSync` will raise, the parser converts to
-    // INVALID_FILE_META.
+    // DICOM_INVALID_FILE_META.
     const buf = buildDicom({
       transferSyntax: TS_DEFLATED_LE,
       elements: [{ tag: "00100010", vr: "PN", value: Buffer.from("DOE^JANE", "ascii") }],
@@ -155,7 +156,7 @@ describe("Security: buffer over-read on truncated input", () => {
       thrown = err;
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
-    expect((thrown as DicomParseError).code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect((thrown as DicomParseError).code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
   });
 });
 
@@ -181,7 +182,7 @@ describe("Security: SQ stack-overflow protection - 64-depth cap", () => {
     };
   }
 
-  it("65-level deeply-nested SQ throws DicomParseError(INVALID_FILE_META) with 'depth exceeds 64' message", () => {
+  it("65-level deeply-nested SQ throws DicomParseError(DICOM_INVALID_FILE_META) with 'depth exceeds 64' message", () => {
     // 65 `parseSequence` invocations nested - depth-66 push would trigger
     // the cap. Constructing 64-deep means the check at the next descent
     // (depth=65) fires.
@@ -198,7 +199,7 @@ describe("Security: SQ stack-overflow protection - 64-depth cap", () => {
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
     const e = thrown as DicomParseError;
-    expect(e.code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect(e.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
     expect(e.message).toMatch(/depth exceeds 64/i);
   });
 
@@ -213,7 +214,7 @@ describe("Security: SQ stack-overflow protection - 64-depth cap", () => {
 });
 
 // ===========================================================================
-// CP-246 pathological-input bound. tryParseUnAsSQ saves and
+// CP-246 pathological-input bound. tryParseUnAsSq saves and
 // restores parser state on inner-parse failure; the descent must complete
 // in bounded time even for adversarial UN-undefined-length payloads.
 // ===========================================================================
@@ -259,7 +260,9 @@ describe("Security: CP-246 pathological-input bound", () => {
     // CP-246 descent on adversarial input fails → element stored as VR=UN
     // ("restore VR=UN with raw bytes preserved"). No
     // DICOM_UN_PARSED_AS_SQ warning emitted on failure.
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(false);
+    expect(ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(
+      false,
+    );
     const el = elementsOf(ds).get("00091000");
     expect(el).toBeDefined();
     expect(el?.vr).toBe("UN");
@@ -275,7 +278,7 @@ describe("Security: CP-246 pathological-input bound", () => {
 // ===========================================================================
 
 describe("Security: decompression-bomb cap", () => {
-  it("1 KiB cap on a 2 KiB-inflated payload throws INVALID_FILE_META with 'exceeds' + cap value", () => {
+  it("1 KiB cap on a 2 KiB-inflated payload throws DICOM_INVALID_FILE_META with 'exceeds' + cap value", () => {
     // Build a Deflated-LE buffer whose inflated size is ~2 KiB.
     const repeating = Buffer.alloc(2048, 0x41); // 2 KiB of 'A'
     const buf = buildDicom({
@@ -320,7 +323,7 @@ describe("Security: decompression-bomb cap", () => {
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
     const e = thrown as DicomParseError;
-    expect(e.code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect(e.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
     expect(e.message).toMatch(/exceeds/);
     expect(e.message).toMatch(/1024/);
     expect(e.byteOffset).toBe(datasetStart);
@@ -362,7 +365,7 @@ describe("Security: Buffer-slice retention", () => {
     const el = elementsOf(ds).get("00100010");
     expect(el).toBeDefined();
     if (el === undefined) return;
-    expect(el.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(el.rawBytes).toString("ascii")).toBe("DOE^JANE");
 
     // Find the value bytes in the source and mutate them.
     const valueOffset = buf.indexOf(value);
@@ -370,7 +373,7 @@ describe("Security: Buffer-slice retention", () => {
     buf[valueOffset] = "X".charCodeAt(0); // replace 'D' with 'X'
 
     // With zero-copy view, the parsed Element observes the mutation.
-    expect(el.rawBytes.toString("ascii")).toBe("XOE^JANE");
+    expect(bufferOf(el.rawBytes).toString("ascii")).toBe("XOE^JANE");
   });
 
   it("copyValues=true: rawBytes is detached; mutating the source does NOT mutate the parsed Element", () => {
@@ -383,14 +386,14 @@ describe("Security: Buffer-slice retention", () => {
     const el = elementsOf(ds).get("00100010");
     expect(el).toBeDefined();
     if (el === undefined) return;
-    expect(el.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(el.rawBytes).toString("ascii")).toBe("DOE^JANE");
 
     const valueOffset = buf.indexOf(value);
     expect(valueOffset).toBeGreaterThan(0);
     buf[valueOffset] = "X".charCodeAt(0);
 
     // With copy, the parsed Element keeps its own bytes.
-    expect(el.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(el.rawBytes).toString("ascii")).toBe("DOE^JANE");
   });
 
   it("copyValues=true under Deflated-LE: rawBytes detached from inflated buffer", () => {
@@ -408,8 +411,8 @@ describe("Security: Buffer-slice retention", () => {
     if (elCopy === undefined || elView === undefined) return;
 
     // Both yield the same value bytes regardless of copy mode.
-    expect(elCopy.rawBytes.toString("ascii")).toBe("DEFLATE^TEST");
-    expect(elView.rawBytes.toString("ascii")).toBe("DEFLATE^TEST");
+    expect(bufferOf(elCopy.rawBytes).toString("ascii")).toBe("DEFLATE^TEST");
+    expect(bufferOf(elView.rawBytes).toString("ascii")).toBe("DEFLATE^TEST");
     // The underlying ArrayBuffers differ - copyValues=true detaches into a
     // fresh allocation (Buffer.from), copyValues=false views the inflated
     // buffer (Buffer.subarray).

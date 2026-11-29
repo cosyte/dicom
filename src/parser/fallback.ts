@@ -1,5 +1,5 @@
 /**
- * `ParseOptions.fallbackCharacterSet`: the set text reads under where a Data Set declares none,
+ * `DicomParseOptions.fallbackCharacterSet`: the set text reads under where a Data Set declares none,
  * checked before the parse reads a byte, and the one warning that says it was assumed.
  *
  * @internal
@@ -12,26 +12,22 @@ import {
   type DicomPosition,
   type FallbackState,
   type ParseContext,
-  type ParseOptions,
+  type DicomParseOptions,
 } from "./types.js";
+import { callerMistake } from "./fatals.js";
 import { charsetAssumed, type DicomParseWarning } from "./warnings.js";
 
 /**
  * The parse's {@link FallbackState}, or `undefined` when no fallback is asked for. A value the
- * options do not take is refused with a `TypeError` whose `code` is `DICOM_INVALID_OPTION` and
+ * options do not take is refused with a `DicomParseError` whose `code` is `DICOM_INVALID_OPTION` and
  * whose message does not echo it.
  *
  * @internal
  */
-export function fallbackStateOf(options: ParseOptions): FallbackState | undefined {
+export function fallbackStateOf(options: DicomParseOptions): FallbackState | undefined {
   const fallback = fallbackOf(options.fallbackCharacterSet, options.fallbackCharacterSetForUnknown);
   if (fallback === null) {
-    throw Object.assign(
-      new TypeError(
-        'ParseOptions.fallbackCharacterSet must be a term of FALLBACK_CHARACTER_SETS, such as "ISO_IR 100", and fallbackCharacterSetForUnknown a boolean given with it.',
-      ),
-      { code: "DICOM_INVALID_OPTION" },
-    );
+    throw callerMistake("FALLBACK_CHARACTER_SET_INVALID");
   }
   return fallback === undefined ? undefined : { ...fallback, warned: false };
 }

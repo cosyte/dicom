@@ -15,7 +15,7 @@
  *     used for Data Elements having the Value Representation (VR) Sequence of
  *     Items (SQ) and Unknown (UN)", and Table 7.5-2 is an Explicit VR example of
  *     one. Undefined length on any other VR, outside the two cases below, is
- *     still refused with a thrown `INVALID_FILE_META`.
+ *     still refused with a thrown `DICOM_INVALID_FILE_META`.
  *   - CP-246 fallback: when `VR=UN` AND `length=0xFFFFFFFF`, attempt
  *     SQ descent using **Implicit VR LE inner encoding**. On success →
  *     promote element to `VR=SQ` + emit `DICOM_UN_PARSED_AS_SQ` + set
@@ -65,7 +65,7 @@ import { noteAssumedCharset } from "./fallback.js";
 import { parseImplicitLE } from "./implicit-le.js";
 import {
   parseSequence,
-  tryParseUnAsSQ,
+  tryParseUnAsSq,
   type InnerParser,
   type ParseSequenceOptions,
 } from "./sequence.js";
@@ -118,7 +118,7 @@ export function _parseExplicit(
   while (cursor.position < buffer.length) {
     const headerStart = cursor.position;
 
-    // `ParseOptions.stopBeforeTag`: the top-level Data Set ends here when this element is at or
+    // `DicomParseOptions.stopBeforeTag`: the top-level Data Set ends here when this element is at or
     // after the stop tag. See `./stop.ts`.
     if (ctx.stop !== undefined && stopsHere(buffer, headerStart, mode.littleEndian, ctx, emit)) {
       break;
@@ -283,7 +283,7 @@ export function _parseExplicit(
     // CP-246 fallback: VR=UN AND length=0xFFFFFFFF.
     if (vr === "UN" && length === UNDEFINED_LENGTH) {
       const valueStart = cursor.position;
-      const cp246 = tryParseUnAsSQ(
+      const cp246 = tryParseUnAsSq(
         buffer,
         valueStart,
         UNDEFINED_LENGTH,
@@ -387,7 +387,7 @@ export function _parseExplicit(
       );
     }
 
-    // The first text element read under `ParseOptions.fallbackCharacterSet` says so, once.
+    // The first text element read under `DicomParseOptions.fallbackCharacterSet` says so, once.
     if (ctx.fallback !== undefined) {
       noteAssumedCharset(
         ctx.fallback,

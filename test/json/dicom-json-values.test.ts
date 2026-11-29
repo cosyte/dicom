@@ -25,6 +25,7 @@ import {
 } from "../../src/index.js";
 import { type VR } from "../../src/dictionary/types.js";
 import { buildDicom, type BuildDicomElement } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -211,7 +212,9 @@ describe("Specific Character Set", () => {
       LE,
     );
     expect(latin.get("00100010")?.rawBytes).toEqual(bytes);
-    expect(refusal(() => valueBytes("00100010", name))).toBe("UNSUPPORTED_CHARACTER_SET");
+    expect(refusal(() => valueBytes("00100010", name))).toBe(
+      "DICOM_JSON_UNSUPPORTED_CHARACTER_SET",
+    );
     for (const charset of [
       { vr: "CS" },
       { vr: "CS", Value: [null] },
@@ -220,7 +223,7 @@ describe("Specific Character Set", () => {
       expect(
         refusal(() => fromDicomJson({ "00080005": charset, "00100010": name }, LE)),
         JSON.stringify(charset),
-      ).toBe("UNSUPPORTED_CHARACTER_SET");
+      ).toBe("DICOM_JSON_UNSUPPORTED_CHARACTER_SET");
     }
   });
 
@@ -230,10 +233,10 @@ describe("Specific Character Set", () => {
         ...(charset === undefined ? {} : { "00080005": { vr: "CS", Value: [charset] } }),
         "00100010": { vr: "PN", Value: [{ Alphabetic: "Ł" }] },
       };
-      expect(refusal(() => fromDicomJson(json, LE))).toBe("UNSUPPORTED_CHARACTER_SET");
+      expect(refusal(() => fromDicomJson(json, LE))).toBe("DICOM_JSON_UNSUPPORTED_CHARACTER_SET");
     }
     expect(refusal(() => fromDicomJson({ "00080060": { vr: "CS", Value: ["Ł"] } }, LE))).toBe(
-      "UNSUPPORTED_CHARACTER_SET",
+      "DICOM_JSON_UNSUPPORTED_CHARACTER_SET",
     );
   });
 
@@ -243,11 +246,11 @@ describe("Specific Character Set", () => {
     const ds = fromDicomJson({ "00080005": charset, "00100020": ascii }, LE);
     expect(ds.get("00100020")?.rawBytes).toEqual(latin1("SYNTH\u007f"));
     const json = { "00080005": charset, "00100020": { vr: "LO", Value: ["é"] } };
-    expect(refusal(() => fromDicomJson(json, LE))).toBe("UNSUPPORTED_CHARACTER_SET");
+    expect(refusal(() => fromDicomJson(json, LE))).toBe("DICOM_JSON_UNSUPPORTED_CHARACTER_SET");
     // Code extensions are not carried, so even 7-bit text under them is refused.
     const multi = { vr: "CS", Value: ["ISO_IR 100", "ISO 2022 IR 87"] };
     expect(refusal(() => fromDicomJson({ "00080005": multi, "00100020": ascii }, LE))).toBe(
-      "UNSUPPORTED_CHARACTER_SET",
+      "DICOM_JSON_UNSUPPORTED_CHARACTER_SET",
     );
   });
 
@@ -261,7 +264,7 @@ describe("Specific Character Set", () => {
       "0040A730": { vr: "SQ", Value: [item(own)] },
     });
     const value = (json: DicomJsonDataset): Buffer | undefined =>
-      fromDicomJson(json, LE).get("0040A730")?.items?.[0]?.get("00100020")?.rawBytes;
+      bufferOf(fromDicomJson(json, LE).get("0040A730")?.items?.[0]?.get("00100020")?.rawBytes);
     expect(value(sq("ISO_IR 192"))).toEqual(Buffer.from("é", "utf8"));
     expect(value(sq("ISO_IR 192", "ISO_IR 100"))).toEqual(latin1("é "));
     expect(value(sq("ISO_IR 100", "ISO_IR 192"))).toEqual(Buffer.from("é", "utf8"));
@@ -275,7 +278,7 @@ describe("Specific Character Set", () => {
       { vr: "CS", Value: ["ISO_IR 100", 5] },
     ]) {
       const json = { "00080005": charset } as unknown as DicomJsonDataset;
-      expect(refusal(() => fromDicomJson(json, LE))).toBe("INVALID_JSON");
+      expect(refusal(() => fromDicomJson(json, LE))).toBe("DICOM_JSON_INVALID_JSON");
     }
   });
 
@@ -293,7 +296,7 @@ describe("Specific Character Set", () => {
         caught = err;
       }
       expect(caught).toBeInstanceOf(DicomJsonError);
-      expect((caught as DicomJsonError).code).toBe("INVALID_JSON");
+      expect((caught as DicomJsonError).code).toBe("DICOM_JSON_INVALID_JSON");
       expect((caught as DicomJsonError).tag).toBe("00080005");
     }
   });
@@ -317,10 +320,14 @@ describe("numbers", () => {
   it("refuses DS and IS text that is not a number, and writes a DS past a double as text", () => {
     expect(one("00101020", "DS", latin1("1e400 "))).toEqual({ vr: "DS", Value: ["1e400"] });
     for (const text of ["x5", "5x", "0x10", "0b1 ", "1.2.3", "e5 ", "1e ", "1e+", "+", "."]) {
-      expect(refusal(() => one("00101020", "DS", latin1(text)))).toBe("UNREPRESENTABLE_NUMBER");
+      expect(refusal(() => one("00101020", "DS", latin1(text)))).toBe(
+        "DICOM_JSON_UNREPRESENTABLE_NUMBER",
+      );
     }
     for (const text of ["x5", "5x", "0x10", "0b1 ", "1.5 ", "+ "]) {
-      expect(refusal(() => one("00200013", "IS", latin1(text)))).toBe("UNREPRESENTABLE_NUMBER");
+      expect(refusal(() => one("00200013", "IS", latin1(text)))).toBe(
+        "DICOM_JSON_UNREPRESENTABLE_NUMBER",
+      );
     }
   });
 
@@ -336,7 +343,7 @@ describe("numbers", () => {
     expect(valueBytes("00101020", { vr: "DS", Value: [1e16] })).toEqual(latin1("1e16"));
     expect(
       refusal(() => valueBytes("00101020", { vr: "DS", Value: [-1.234567890123456e-300] })),
-    ).toBe("UNREPRESENTABLE_NUMBER");
+    ).toBe("DICOM_JSON_UNREPRESENTABLE_NUMBER");
   });
 
   it("holds each integer VR and IS to its range, both ends included", () => {
@@ -353,7 +360,7 @@ describe("numbers", () => {
       });
       for (const bad of [min - 1, max + 1, 1.5]) {
         expect(refusal(() => fromDicomJson({ [tag]: { vr, Value: [bad] } }, LE))).toBe(
-          "UNREPRESENTABLE_NUMBER",
+          "DICOM_JSON_UNREPRESENTABLE_NUMBER",
         );
       }
     }
@@ -369,21 +376,21 @@ describe("numbers", () => {
     ] as const) {
       for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) {
         expect(refusal(() => fromDicomJson({ [tag]: { vr, Value: [bad] } }, LE))).toBe(
-          "UNREPRESENTABLE_NUMBER",
+          "DICOM_JSON_UNREPRESENTABLE_NUMBER",
         );
       }
       // PS3.18 F.2.3 gives DS and IS a JSON string as well as a number; the binary numbers only
       // a number.
       expect(refusal(() => fromDicomJson({ [tag]: { vr, Value: ["1"] } }, LE))).toBe(
-        vr === "DS" || vr === "IS" ? undefined : "INVALID_JSON",
+        vr === "DS" || vr === "IS" ? undefined : "DICOM_JSON_INVALID_JSON",
       );
     }
     expect(refusal(() => fromDicomJson({ "00089459": { vr: "FL", Value: [1e300] } }, LE))).toBe(
-      "UNREPRESENTABLE_NUMBER",
+      "DICOM_JSON_UNREPRESENTABLE_NUMBER",
     );
     const nan = Buffer.alloc(4);
     nan.writeFloatLE(Number.NaN);
-    expect(refusal(() => one("00089459", "FL", nan))).toBe("UNREPRESENTABLE_NUMBER");
+    expect(refusal(() => one("00089459", "FL", nan))).toBe("DICOM_JSON_UNREPRESENTABLE_NUMBER");
   });
 
   it("writes an empty number, AT, binary, SV and UV value as an attribute with no value", () => {
@@ -400,8 +407,12 @@ describe("numbers", () => {
   });
 
   it("refuses an AT value whose length is not a whole number of tags", () => {
-    expect(refusal(() => one("00209165", "AT", Buffer.alloc(6)))).toBe("MALFORMED_VALUE");
-    expect(refusal(() => one("00209165", "AT", Buffer.alloc(2)))).toBe("MALFORMED_VALUE");
+    expect(refusal(() => one("00209165", "AT", Buffer.alloc(6)))).toBe(
+      "DICOM_JSON_MALFORMED_VALUE",
+    );
+    expect(refusal(() => one("00209165", "AT", Buffer.alloc(2)))).toBe(
+      "DICOM_JSON_MALFORMED_VALUE",
+    );
   });
 });
 
@@ -417,10 +428,12 @@ describe("binary values", () => {
     const bytes = Buffer.from([1, 2, 3, 4, 5, 6, 7, 8]);
     for (const [tag, vr] of swapped) {
       expect(one(tag, vr, bytes)).toEqual({ vr, InlineBinary: bytes.toString("base64") });
-      expect(refusal(() => one(tag, vr, bytes, TS_EXPLICIT_BE))).toBe("UNSUPPORTED_BYTE_ORDER");
+      expect(refusal(() => one(tag, vr, bytes, TS_EXPLICIT_BE))).toBe(
+        "DICOM_JSON_UNSUPPORTED_BYTE_ORDER",
+      );
       expect(
         refusal(() => fromDicomJson({ [tag]: { vr, InlineBinary: bytes.toString("base64") } }, BE)),
-      ).toBe("UNSUPPORTED_BYTE_ORDER");
+      ).toBe("DICOM_JSON_UNSUPPORTED_BYTE_ORDER");
       // Bulk data fetched by URI is Little Endian (PS3.18 8.7.3.3.1), swapped rather than refused.
       expect(
         refusal(() =>
@@ -441,7 +454,9 @@ describe("binary values", () => {
   it("reads only canonical base64, as a string", () => {
     for (const inline of ["AQ=", "AQIDB", "AQ ID", "AQIDBA=", "AQ==\n", 5]) {
       const attr = { vr: "OB", InlineBinary: inline } as unknown as DicomJsonAttribute;
-      expect(refusal(() => fromDicomJson({ "00282000": attr }, LE))).toBe("INVALID_JSON");
+      expect(refusal(() => fromDicomJson({ "00282000": attr }, LE))).toBe(
+        "DICOM_JSON_INVALID_JSON",
+      );
     }
     expect(valueBytes("00282000", { vr: "OB", InlineBinary: "AQIDBAU=" })).toEqual(
       Buffer.from([1, 2, 3, 4, 5, 0]),
@@ -470,7 +485,7 @@ describe("binary values", () => {
       refusal(() =>
         fromDicomJson({ "00282000": uri }, { ...LE, resolveBulkData: () => Buffer.alloc(2) }),
       ),
-    ).toBe("INVALID_JSON");
+    ).toBe("DICOM_JSON_INVALID_JSON");
     expect(
       refusal(() =>
         fromDicomJson(
@@ -478,7 +493,7 @@ describe("binary values", () => {
           { ...LE, resolveBulkData: () => undefined },
         ),
       ),
-    ).toBe("BULK_DATA_UNRESOLVED");
+    ).toBe("DICOM_JSON_BULK_DATA_UNRESOLVED");
   });
 
   it("refuses a binary VR carried as a Value, or both inline and by URI", () => {
@@ -488,7 +503,9 @@ describe("binary values", () => {
       { vr: "OB", Value: [1], InlineBinary: "AQI=" },
     ];
     for (const attr of attrs) {
-      expect(refusal(() => fromDicomJson({ "00282000": attr }, LE))).toBe("INVALID_JSON");
+      expect(refusal(() => fromDicomJson({ "00282000": attr }, LE))).toBe(
+        "DICOM_JSON_INVALID_JSON",
+      );
     }
   });
 });
@@ -513,7 +530,7 @@ describe("structure", () => {
       littleEndian: true,
     });
     const ds = new Dataset({ warnings: [], elements: new Map([["0040A730", sq]]) });
-    expect(refusal(() => toDicomJson(ds))).toBe("UNSUPPORTED_ELEMENT");
+    expect(refusal(() => toDicomJson(ds))).toBe("DICOM_JSON_UNSUPPORTED_ELEMENT");
   });
 
   it("refuses a Sequence of another shape", () => {
@@ -525,7 +542,7 @@ describe("structure", () => {
       { vr: "SQ", BulkDataURI: "https://example.com/bulk/1" },
     ]) {
       expect(refusal(() => fromDicomJson({ "0040A730": attr as DicomJsonAttribute }, LE))).toBe(
-        "INVALID_JSON",
+        "DICOM_JSON_INVALID_JSON",
       );
     }
   });
@@ -547,10 +564,12 @@ describe("structure", () => {
       { "00100010": { vr: "PN", Value: [[]] } },
     ]) {
       expect(refusal(() => fromDicomJson(json as unknown as DicomJsonDataset, LE))).toBe(
-        "INVALID_JSON",
+        "DICOM_JSON_INVALID_JSON",
       );
     }
-    expect(refusal(() => fromDicomJson({ "00100020": { vr: "XX" } }, LE))).toBe("UNSUPPORTED_VR");
+    expect(refusal(() => fromDicomJson({ "00100020": { vr: "XX" } }, LE))).toBe(
+      "DICOM_JSON_UNSUPPORTED_VR",
+    );
   });
 
   it("writes a short-form value up to 65,534 bytes and refuses one past it", () => {
@@ -558,7 +577,7 @@ describe("structure", () => {
     expect(valueBytes("00100020", { vr: "LO", Value: [max] }).length).toBe(0xfffe);
     expect(
       refusal(() => fromDicomJson({ "00100020": { vr: "LO", Value: [`${max}AB`] } }, LE)),
-    ).toBe("VALUE_TOO_LONG");
+    ).toBe("DICOM_JSON_VALUE_TOO_LONG");
     const implicit = { fileMeta: { transferSyntaxUID: TS_IMPLICIT_LE } };
     expect(valueBytes("00100020", { vr: "LO", Value: [`${max}AB`] }, implicit).length).toBe(
       0x10000,
@@ -588,33 +607,34 @@ describe("structure", () => {
 describe("DicomJsonError", () => {
   it("carries the code, the rendered tag and fixed text, and nothing else", () => {
     const messages: Record<string, string> = {
-      UNSUPPORTED_VR:
+      DICOM_JSON_UNSUPPORTED_VR:
         "The element's VR has no DICOM JSON form we write: SV and UV values are refused until we read their form in a pinned copy of PS3.18, since a JSON number holds an integer exactly only up to 2^53, and a VR PS3.5 does not define has none.",
-      UNSUPPORTED_ELEMENT:
+      DICOM_JSON_UNSUPPORTED_ELEMENT:
         "The element's value cannot be held as DICOM JSON metadata: an encapsulated fragment stream with no BulkDataURI, an undefined-length value that is not a Sequence, or a Sequence that was not read.",
-      UNSUPPORTED_BYTE_ORDER:
+      DICOM_JSON_UNSUPPORTED_BYTE_ORDER:
         "An OW, OF, OD, OL or OV value under Explicit VR Big Endian is refused: PS3.18 Annex F leaves the byte order of its InlineBinary open.",
-      UNREPRESENTABLE_NUMBER:
+      DICOM_JSON_UNREPRESENTABLE_NUMBER:
         "A number cannot be carried exactly: NaN, an infinity or an FL or FD negative zero, a DS or IS value that is not a number, an IS value a JSON number does not hold exactly, one too long for its VR, or an FL value outside float32's normal range.",
-      MALFORMED_VALUE:
+      DICOM_JSON_MALFORMED_VALUE:
         "A value is not well formed for its VR: a binary length that is not a whole number of values, a DS or IS string, given or fetched, that is not one or is too long, a Person Name with more than three component groups, text its Specific Character Set does not decode, or a control character the VR does not allow.",
-      INVALID_JSON:
+      DICOM_JSON_INVALID_JSON:
         "The input is not a DICOM JSON Model object of the shape PS3.18 Annex F gives, or one value holds a delimiter its VR splits on.",
-      BULK_DATA_UNRESOLVED:
+      DICOM_JSON_BULK_DATA_UNRESOLVED:
         "A BulkDataURI was not resolved to bytes by the resolveBulkData option.",
-      UNSUPPORTED_CHARACTER_SET:
+      DICOM_JSON_UNSUPPORTED_CHARACTER_SET:
         "The Specific Character Set is not one we carry: only one value, the default repertoire, a single-byte ISO_IR set or ISO_IR 192, with no code extensions; and text outside 7-bit ASCII is written only under the default repertoire, ISO_IR 100 and ISO_IR 192, and only where it reads back as the same text.",
-      UNSUPPORTED_TRANSFER_SYNTAX:
+      DICOM_JSON_UNSUPPORTED_TRANSFER_SYNTAX:
         "fromDicomJson writes only Implicit VR Little Endian, Explicit VR Little Endian, Explicit VR Big Endian and Deflated Explicit VR Little Endian.",
-      VALUE_TOO_LONG: "A value is too long for the Value Length Field of its VR.",
-      BULK_DATA_URI_REQUIRED:
+      DICOM_JSON_VALUE_TOO_LONG: "A value is too long for the Value Length Field of its VR.",
+      DICOM_JSON_BULK_DATA_URI_REQUIRED:
         "A bulk value such as Pixel Data is not written inline unless the inlineBulkData option is set: give it a URI through the bulkDataUri option.",
-      VR_MISMATCH:
+      DICOM_JSON_VR_MISMATCH:
         "The written Data Set reads back with another VR than the JSON gives: under Implicit VR Little Endian the reader takes the VR PS3.5 and the dictionary give the tag, and UN for a private one.",
-      NESTING_TOO_DEEP: "Sequences are nested more than 64 deep, past what parseDicom reads.",
-      INVALID_OPTION:
+      DICOM_JSON_NESTING_TOO_DEEP:
+        "Sequences are nested more than 64 deep, past what parseDicom reads.",
+      DICOM_JSON_INVALID_OPTION:
         "An option is not a value the converter takes: fallbackCharacterSet must be a term of FALLBACK_CHARACTER_SETS, and fallbackCharacterSetForUnknown a boolean given with it.",
-      CONVERSION_FAILED:
+      DICOM_JSON_CONVERSION_FAILED:
         "The conversion failed with an error no other code names, such as one a callback threw; that error is not kept, since its message could hold a value.",
     };
     expect(Object.keys(DICOM_JSON_ERROR_CODES).sort()).toEqual(Object.keys(messages).sort());

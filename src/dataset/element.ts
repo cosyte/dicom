@@ -13,8 +13,11 @@
 
 import { Buffer } from "node:buffer";
 
+import { bufferOf } from "./bytes.js";
+
 import { type Tag, type VR } from "../dictionary/types.js";
 import { type Item } from "./item.js";
+import { freezeTree } from "./freeze.js";
 import { decodeElementValue } from "./vr/decode.js";
 import { type DicomValue } from "./vr/types.js";
 
@@ -32,7 +35,7 @@ export interface ElementInit {
   readonly vr: VR;
   readonly vm: number;
   readonly length: number;
-  readonly rawBytes: Buffer;
+  readonly rawBytes: Uint8Array;
   readonly byteOffset: number;
   readonly privateCreator?: string;
   /**
@@ -71,6 +74,8 @@ export interface ElementInit {
  * range, set once by the class's static block. Not exported from the package.
  */
 let setRange: (el: Element, source: Buffer, start: number, end: number) => void;
+let markRead: (el: Element) => void;
+let isRead: (el: Element) => boolean;
 let rangeSource: (el: Element) => Buffer;
 let rangeStart: (el: Element) => number;
 let rangeEnd: (el: Element) => number;
@@ -100,7 +105,7 @@ let rangeEnd: (el: Element) => number;
  *   byteOffset: 200,
  *   littleEndian: true,
  * });
- * // el.tag === "00100010"; el.rawBytes is a Buffer of 8 bytes.
+ * // el.tag === "00100010"; el.rawBytes is a Uint8Array of 8 bytes.
  * // el.value.kind === "personName".
  * ```
  */
@@ -128,7 +133,8 @@ export class Element {
   public readonly items: readonly Item[] | undefined;
 
   /** Lazily-decoded, memoized {@link DicomValue}. */
-  private _valueCache: DicomValue | undefined;
+  /** The decoded value, once read. A private field, so the frozen instance can still memoize. */
+  #valueCache: DicomValue | undefined;
 
   /**
    * The value's bytes once made: given at construction, or the view of
@@ -140,8 +146,14 @@ export class Element {
   #source: Buffer | undefined;
   #start = 0;
   #end = 0;
+  /** `true` for an Element the parser read off the wire, rather than one built in code. */
+  #read = false;
 
   static {
+    markRead = (el): void => {
+      el.#read = true;
+    };
+    isRead = (el) => el.#read;
     setRange = (el, source, start, end): void => {
       el.#rawBytes = undefined;
       el.#source = source;
@@ -165,22 +177,34 @@ export class Element {
     this.vr = init.vr;
     this.vm = init.vm;
     this.length = init.length;
-    this.#rawBytes = init.rawBytes;
+    this.#rawBytes = bufferOf(init.rawBytes);
     this.byteOffset = init.byteOffset;
     this.privateCreator = init.privateCreator;
     this.cp246Promoted = init.cp246Promoted;
     this.littleEndian = init.littleEndian;
-    this.specificCharacterSet = init.specificCharacterSet;
-    this.items = init.items;
+    this.specificCharacterSet =
+      init.specificCharacterSet === undefined
+        ? undefined
+        : Object.freeze(init.specificCharacterSet);
+    this.items = init.items === undefined ? undefined : Object.freeze(init.items);
+    Object.freeze(this);
   }
 
   /**
-   * The element's bytes, as the parser read them: a zero-copy `Buffer.subarray`
+   * The element's bytes, as the parser read them: a zero-copy `Uint8Array`
    * view of the source buffer by default, made the first time it is read and
-   * the same Buffer every time after; a standalone copy under
-   * `{ copyValues: true }`. See the class doc.
+   * the same view every time after; a standalone copy under
+   * `{ copyValues: true }`. See the class doc. At run time under Node it is a
+   * `Buffer`, but the type is `Uint8Array`: wrap it with
+   * `Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)` for
+   * `Buffer` methods.
    */
-  public get rawBytes(): Buffer {
+  public get rawBytes(): Uint8Array {
+    return this.#bytes();
+  }
+
+  /** `rawBytes`, as the `Buffer` it is at run time. */
+  #bytes(): Buffer {
     let bytes = this.#rawBytes;
     if (bytes === undefined) {
       bytes = (this.#source as Buffer).subarray(this.#start, this.#end);
@@ -206,7 +230,7 @@ export class Element {
    * ```
    */
   public get value(): DicomValue {
-    return (this._valueCache ??= decodeElementValue(this));
+    return (this.#valueCache ??= freezeTree(decodeElementValue(this)));
   }
 }
 
@@ -228,6 +252,27 @@ export function elementOverRange(
   const el = new Element(init);
   setRange(el, source, start, end);
   return el;
+}
+
+/**
+ * Record that the parser read `el` off the wire, so the writer may write its value exactly as it
+ * was read (an odd length included) rather than as a value built in code.
+ *
+ * @internal
+ */
+export function markElementRead(el: Element): Element {
+  markRead(el);
+  return el;
+}
+
+/**
+ * `true` for an Element the parser read off the wire; `false` for one built in code, such as a
+ * value `deidentify` replaced.
+ *
+ * @internal
+ */
+export function elementWasRead(el: Element): boolean {
+  return isRead(el);
 }
 
 /**

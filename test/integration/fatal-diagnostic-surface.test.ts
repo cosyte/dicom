@@ -42,10 +42,10 @@ import { describe, expect, it } from "vitest";
 
 import { deidentify } from "../../src/deident/index.js";
 import { type DeidentifyReport } from "../../src/deident/types.js";
-import { defineProfile } from "../../src/profiles/index.js";
+import { defineDicomProfile } from "../../src/profiles/index.js";
 import { type VR } from "../../src/dictionary/types.js";
 import { KNOWN_VRS } from "../../src/parser/endian.js";
-import { DicomParseError, FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
+import { DicomParseError, DICOM_FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
 import { FATAL_MESSAGES, elementLengthExceedsBuffer } from "../../src/parser/fatals.js";
 import { parseDicom } from "../../src/parser/index.js";
 import { renderTag } from "../../src/parser/tokens.js";
@@ -290,7 +290,7 @@ const REGISTRY_PATTERNS: readonly RegExp[] = Object.values(FATAL_MESSAGES).map((
     .replace(/\\\{zlib\\\}/gu, "(?:[A-Z0-9_]+|<withheld>)")
     .replace(/\\\{ts\\\}/gu, "(?:Transfer Syntax .+|The Transfer Syntax UID)")
     .replace(/\\\{n\\\}/gu, "\\d+");
-  // `NOT_DICOM_PART_10` carries digits, so the code class is not `[A-Z_]+`.
+  // `DICOM_NOT_PART_10` carries digits, so the code class is not `[A-Z_]+`.
   // The suffix carries the frame now (the tenth instance): an offset with no
   // coordinate system is not a locator, so `offsetFrame` is published beside it
   // in the message as well as on the class. The frame class is the closed
@@ -547,7 +547,7 @@ interface UnauditableFixture {
  * One fixture per code, keyed by the code it must raise.
  *
  * Producer 1 is an element whose on-wire VR is outside the 34; producer 2 is a
- * private element a caller `Profile` declares `SQ` while the wire says `OB`, so
+ * private element a caller `DicomProfile` declares `SQ` while the wire says `OB`, so
  * it needs the profile and the retain option. Both fabricated headers carry the
  * same {@link LEN_BYTES}, so one payload shape covers both.
  */
@@ -561,7 +561,7 @@ function unauditableFixtures(): Readonly<Record<string, UnauditableFixture>> {
     ]),
     Buffer.alloc(FABRICATED_LENGTH, 0x41),
   );
-  const profile = defineProfile({
+  const profile = defineDicomProfile({
     name: "acme-fabricated",
     description: "Synthetic vendor block declared SQ.",
     privateTags: { ACME: { "0009XX01": { vr: "SQ", keyword: "AcmeSeq", name: "Acme Seq" } } },
@@ -642,7 +642,7 @@ function errorFrom(raw: Buffer, strict = false): DicomParseError {
  * pins that as open rather than letting this file imply it is closed.
  */
 function isTierThree(err: DicomParseError): boolean {
-  return (Object.values(FATAL_CODES) as readonly string[]).includes(err.code);
+  return (Object.values(DICOM_FATAL_CODES) as readonly string[]).includes(err.code);
 }
 
 /** Parse and return the Tier-3 fatal, failing loudly if the fixture reached none. */
@@ -1059,7 +1059,7 @@ describe("PHI: Tier-3 fatal messages carry no document bytes", () => {
     // THE CLOSURE. Three positions inside the Item, three different shifts.
     for (const lead of [0, 24, 40]) {
       const err = fatalFrom(overDeclareInsideAnItem(lead).raw);
-      expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
+      expect(err.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
       expect(err.byteOffset, `lead ${String(lead)}`).toBe(lead);
       expect(recovered(err.message, err.byteOffset), `lead ${String(lead)}`).toStrictEqual([]);
       expect(leaksIn(err.message, overDeclareInsideAnItem(lead).payload)).toStrictEqual([]);
@@ -1287,7 +1287,7 @@ describe("PHI: Tier-3 fatal messages carry no document bytes", () => {
 
     for (const cut of [2, 4, 6, 8, 10]) {
       const err = fatalFrom(whole.subarray(0, whole.length - cut));
-      expect(err.code, `cut ${String(cut)}`).toBe(FATAL_CODES.INVALID_FILE_META);
+      expect(err.code, `cut ${String(cut)}`).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
       expect(err.message, `cut ${String(cut)}`).toContain(
         FATAL_MESSAGES.ELEMENT_LENGTH_EXCEEDS_BUFFER.message,
       );
@@ -1439,18 +1439,16 @@ describe("PHI: a byteOffset names the frame it is counted in", () => {
     const { raw } = overDeclareInsideAnItem(24);
     const err = fatalFrom(raw);
 
-    // What the error names, read in the frame it names: the `(0008,0060)`
-    // short-form header whose 16-bit Value Length is `0xFFFE`.
+    // What the error names, read in the frame it names, against what a consumer
+    // reading `byteOffset` as a file offset would get: two different windows.
     const inTheFrame = raw.subarray(
       ITEM_SLICE_STARTS_AT + err.byteOffset,
       ITEM_SLICE_STARTS_AT + err.byteOffset + 16,
     );
-    expect(err.snippet).toBe([...inTheFrame].map((b) => b.toString(16).padStart(2, "0")).join(" "));
-
-    // What a consumer reading `byteOffset` as a file offset would have got
-    // instead: a different sixteen bytes entirely.
     const inTheInput = raw.subarray(err.byteOffset, err.byteOffset + 16);
     expect(inTheInput.equals(inTheFrame)).toBe(false);
+    // Neither window travels on the error.
+    expect(err.snippet).toBe("");
   });
 
   it("is input at the root, where the two frames were always the same", () => {
@@ -1465,11 +1463,8 @@ describe("PHI: a byteOffset names the frame it is counted in", () => {
     const raw = whole.subarray(0, whole.length - 6);
     const err = fatalFrom(raw);
     expect(err.offsetFrame).toBe(OFFSET_FRAMES.INPUT);
-    expect(err.snippet).toBe(
-      [...raw.subarray(err.byteOffset, err.byteOffset + 16)]
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join(" "),
-    );
+    expect(err.byteOffset).toBeLessThan(raw.length);
+    expect(err.snippet).toBe("");
   });
 
   it("is inflated-dataset inside a Deflated TS object, where the input holds no such byte", () => {
@@ -1496,11 +1491,7 @@ describe("PHI: a byteOffset names the frame it is counted in", () => {
     // bounds - which is exactly why a label was needed and a range check is not
     // a substitute.
     expect(err.byteOffset).toBeLessThan(raw.length);
-    expect(err.snippet).not.toBe(
-      [...raw.subarray(err.byteOffset, err.byteOffset + 16)]
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join(" "),
-    );
+    expect(err.snippet).toBe("");
   });
 
   it("publishes the frame's NAME and never its ORIGIN", () => {
@@ -1522,9 +1513,7 @@ describe("PHI: a byteOffset names the frame it is counted in", () => {
 
     // The origin, searched for over EVERY digit run of the message rather than
     // over a slot this test names, so it cannot pass by looking at the wrong
-    // number. The search does not cover `snippet`: that is 16 raw document bytes
-    // rendered as hex and already disclosed as PHI, not a place this
-    // library publishes anything.
+    // number. `snippet` is always empty, so it has nothing to search.
     const { raw } = overDeclareInsideAnItem(24);
     const err = fatalFrom(raw);
     expect(raw.readUInt32LE(ITEM_LENGTH_FIELD_AT)).toBe(DECLARED_ITEM_LENGTH);
@@ -1538,24 +1527,17 @@ describe("PHI: a byteOffset names the frame it is counted in", () => {
     expect(digitRuns(wouldPublish).map(Number)).toContain(ITEM_SLICE_STARTS_AT);
   });
 
-  it("the snippet agrees with the frame on every fatal BUT UNSUPPORTED_TRANSFER_SYNTAX", () => {
-    // 🛑 A UNIVERSAL ABOUT `snippet` WRITTEN WITHOUT THIS EXCEPTION IS FALSE,
-    // AND A GRADED PASS CAUGHT ONE IN THIS CHANGE'S OWN CLASS JSDOC. The claim
-    // "the snippet is already cut in the frame `offsetFrame` names, so a
-    // consumer that only wants the bytes does not need the frame" reads as a
-    // convenience and is a false universal: `unsupportedTransferSyntax` puts
-    // PS3.6's own NAME for the UID in the snippet slot when the registry
-    // publishes one, which is the behavior every released version has and is
-    // deliberate. It is pinned here rather than only disclosed, because a
-    // prose-only exception is what "corrected twice then deleted" is made of.
+  it("no fatal carries a byte of the input, DICOM_UNSUPPORTED_TRANSFER_SYNTAX included", () => {
+    // `unsupportedTransferSyntax` once put PS3.6's own NAME for the UID in the
+    // snippet slot, and every other fatal 16 bytes of the input. The slot is
+    // now empty on both, and the name is in the message.
     const raw = buildDicom({
       transferSyntax: TS_EXPLICIT_LE,
       elements: [{ tag: "00100010", vr: "PN" as VR, value: val(NAME) }],
     });
     // The same Data Set under an unsupported UID PS3.6 DOES name, written by the
-    // builder rather than patched in place: no registered UID the parser refuses
-    // is as long as `TS_EXPLICIT_LE`, so an equal-length substitution has none
-    // to substitute. SMPTE ST 2110-20 (PS3.5 section A.8) is one it refuses.
+    // builder rather than patched in place. SMPTE ST 2110-20 (PS3.5 section
+    // A.8) is one it refuses.
     const unsupported = buildDicom({
       transferSyntax: "1.2.840.10008.1.2.7.1",
       elements: [{ tag: "00100010", vr: "PN" as VR, value: val(NAME) }],
@@ -1563,27 +1545,16 @@ describe("PHI: a byteOffset names the frame it is counted in", () => {
     expect(unsupported.includes(Buffer.from(NAME, "latin1"))).toBe(true);
 
     const err = fatalFrom(unsupported);
-    expect(err.code).toBe(FATAL_CODES.UNSUPPORTED_TRANSFER_SYNTAX);
+    expect(err.code).toBe(DICOM_FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX);
     expect(err.offsetFrame).toBe(OFFSET_FRAMES.INPUT);
-    // The exception itself: the slot holds a registry constant, not a cut.
-    expect(err.snippet).toBe("SMPTE ST 2110-20 Uncompressed Progressive Active Video");
-    const frameCut = [...unsupported.subarray(err.byteOffset, err.byteOffset + 16)]
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join(" ");
-    expect(err.snippet).not.toBe(frameCut);
-    // ...and the UID itself is still never echoed, which is the older bound this
-    // row must not be read as loosening.
+    expect(err.snippet).toBe("");
+    expect(err.message).toContain("SMPTE ST 2110-20 Uncompressed Progressive Active Video");
+    // ...and the UID itself is still never echoed.
     expect(err.message).not.toContain("1.2.840.10008.1.2.7.1");
 
-    // Non-vacuity, and it is what makes the row above a scope rather than a
-    // hole: on a fatal that does cut bytes, the snippet and the frame agree
-    // exactly. A green run here cannot mean "no fatal cuts anything".
+    // A fatal that once cut bytes cuts none.
     const truncated = fatalFrom(raw.subarray(0, raw.length - 6));
-    expect(truncated.snippet).toBe(
-      [...raw.subarray(truncated.byteOffset, truncated.byteOffset + 16)]
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join(" "),
-    );
+    expect(truncated.snippet).toBe("");
   });
 
   it("the frame name is chosen by the parser, so no document byte can compose one", () => {
@@ -1607,7 +1578,7 @@ describe("PHI: a byteOffset names the frame it is counted in", () => {
   });
 });
 
-describe("PHI: the {strict:true} snippet is cut in the frame its offset names", () => {
+describe("PHI: the {strict:true} escalation carries no byte of the input", () => {
   const { raw } = oneFileTwoFrames();
 
   it("the fixture really does collide, so this suite is not vacuous", () => {
@@ -1621,39 +1592,25 @@ describe("PHI: the {strict:true} snippet is cut in the frame its offset names", 
     expect(atSameOffsetInTheFile).toContain("SMITHSON");
   });
 
-  it("returns the element it names, not whatever sits at that offset in the file", () => {
+  it("carries neither the element it names nor whatever sits at that offset in the file", () => {
     const err = errorFrom(raw, true);
-    const ascii = snippetAscii(err.snippet);
-
-    // What the code is about: the `(0010,0020)` header and its value, read in
-    // the item's own frame. `LO` plus the odd-length `MRN-1111` is the element
-    // the warning was raised for.
-    expect(ascii).toContain("LO");
-    expect(ascii).toContain("MRN-1111");
-
-    // What it must NOT be: the root Patient Name that shares the number.
-    expect(ascii).not.toContain("SMITHSON");
-    expect(ascii).not.toContain("BRAIN");
-    expect(err.snippet).not.toBe(
-      Buffer.from(raw.subarray(err.byteOffset, err.byteOffset + 16))
-        .toJSON()
-        .data.map((b) => b.toString(16).padStart(2, "0"))
-        .join(" "),
-    );
+    expect(err.snippet).toBe("");
+    const text = JSON.stringify({ ...err, message: err.message, stack: err.stack });
+    // Neither the `(0010,0020)` value the warning was raised for, nor the root
+    // Patient Name that shares the number.
+    expect(text).not.toContain("MRN-1111");
+    expect(text).not.toContain("SMITHSON");
+    expect(snippetAscii(err.snippet)).toBe("");
   });
 
-  it("is unchanged at the root, where the two frames were always the same", () => {
-    // The other direction, so the fix is not mistaken for one that moved every
-    // snippet. A root-level odd-length element still reports file-absolute bytes.
+  it("carries no byte at the root either", () => {
     const rootOnly = buildDicom({
       transferSyntax: TS_EXPLICIT_LE,
       elements: [{ tag: "00100020", vr: "LO" as VR, value: Buffer.from("MRN-1111X", "latin1") }],
     });
     const err = errorFrom(rootOnly, true);
-    const expected = [...rootOnly.subarray(err.byteOffset, err.byteOffset + 16)]
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join(" ");
-    expect(err.snippet).toBe(expected);
+    expect(err.snippet).toBe("");
+    expect(err.message).not.toContain("MRN-1111");
   });
 
   it("and now SAYS which frame, on the one fixture where the wrong reading is a name", () => {
@@ -1682,13 +1639,11 @@ describe("PHI: the {strict:true} snippet is cut in the frame its offset names", 
     expect(errorFrom(rootOnly, true).offsetFrame).toBe(OFFSET_FRAMES.INPUT);
   });
 
-  it("still carries raw source bytes, and the docs must keep saying so", () => {
-    // The claim this change does NOT make. `snippet` is 16 unredacted bytes
-    //; making the frame honest made it MORE certainly the element's own
-    // content, not less. A future reader who takes "the frame is fixed" for "the
-    // snippet is safe" is the failure this test exists to name.
+  it("carries no raw source bytes, though the fixture holds them", () => {
+    // Non-vacuity: the value is in the input the escalation was raised over.
+    expect(raw.includes(Buffer.from("MRN-1111", "latin1"))).toBe(true);
     const err = errorFrom(raw, true);
-    expect(err.snippet).toMatch(/^(?:[0-9a-f]{2} )*[0-9a-f]{2}$/u);
-    expect(snippetAscii(err.snippet)).toContain("MRN-1111");
+    expect(err.snippet).toBe("");
+    expect(err.message).not.toContain("MRN-1111");
   });
 });

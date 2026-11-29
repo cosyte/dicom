@@ -37,6 +37,7 @@ import { type VR } from "../dictionary/types.js";
 import { LONG_FORM_VRS } from "../parser/element-header.js";
 import { BE_VR_STRIDE, isRecognizedVr } from "../parser/endian.js";
 import { DicomSerializeError, SERIALIZE_ERROR_CODES } from "./errors.js";
+import { bufferOf } from "../dataset/bytes.js";
 
 /** `0xFFFFFFFF` - the undefined-length sentinel (PS3.5 §7.1.1). */
 const UNDEFINED_LENGTH = 0xffffffff;
@@ -58,18 +59,18 @@ const FILE_META_TOO_LONG_MESSAGE =
   "A File Meta Information element carries a value longer than 65,534 bytes in a VR whose Explicit VR Value Length Field is 16 bits. PS3.5 section 6.2.2 has such a value written with VR UN, but says UN shall not be used for a File Meta Information element, so the value has no encoding and nothing is written.";
 
 /**
- * Throw `VALUE_TOO_LONG_FOR_VR` for a value past {@link MAX_SHORT_FORM_LENGTH} in a 16-bit-length
+ * Throw `DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR` for a value past {@link MAX_SHORT_FORM_LENGTH} in a 16-bit-length
  * VR that PS3.5 2026c section 6.2.2 forbids writing as `UN`: a Private Creator Data Element, or a
  * File Meta Information element (any tag `(0002,xxxx)`). The message names which of the two, and
  * nothing else.
  *
- * @throws {DicomSerializeError} `VALUE_TOO_LONG_FOR_VR`, always.
+ * @throws {DicomSerializeError} `DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR`, always.
  *
  * @internal
  */
 export function refuseTooLongForVr(kind: "privateCreator" | "fileMeta"): never {
   throw new DicomSerializeError(
-    SERIALIZE_ERROR_CODES.VALUE_TOO_LONG_FOR_VR,
+    SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR,
     kind === "privateCreator" ? PRIVATE_CREATOR_TOO_LONG_MESSAGE : FILE_META_TOO_LONG_MESSAGE,
   );
 }
@@ -245,7 +246,7 @@ export function isFullSpanElement(el: Element, encoding: BodyEncoding): boolean 
 export function encodeDatasetElement(
   el: Element,
   encoding: BodyEncoding,
-  rawBytes: Buffer = el.rawBytes,
+  rawBytes: Buffer = bufferOf(el.rawBytes),
 ): Buffer {
   const out = Buffer.allocUnsafe(writeDatasetElement(el, encoding, rawBytes, undefined, 0));
   writeDatasetElement(el, encoding, rawBytes, out, 0);
@@ -268,6 +269,7 @@ export function writeDatasetElement(
   rawBytes: Buffer,
   out: Buffer | undefined,
   at: number,
+  pad = true,
 ): number {
   if (isFullSpanElement(el, encoding)) {
     // Verbatim passthrough - already in the output transfer syntax (no
@@ -278,7 +280,9 @@ export function writeDatasetElement(
   }
 
   const { group, element } = tagParts(el.tag);
-  const valueLength = rawBytes.length + (rawBytes.length % 2);
+  const paddedLength = rawBytes.length + (rawBytes.length % 2);
+  // Unpadded, an odd value is written at the odd length it was read with.
+  const valueLength = pad ? paddedLength : rawBytes.length;
 
   if (encoding === "implicit") {
     const header = out ?? scratchOf(8);
@@ -286,7 +290,7 @@ export function writeDatasetElement(
     header.writeUInt16LE(group, h);
     header.writeUInt16LE(element, h + 2);
     header.writeUInt32LE(valueLength, h + 4);
-    if (out !== undefined) writePadded(out, at + 8, rawBytes, el.vr);
+    if (out !== undefined) writeValue(out, at + 8, rawBytes, el.vr, pad);
     return 8 + valueLength;
   }
 
@@ -307,7 +311,7 @@ export function writeDatasetElement(
     vrBuf.copy(header, h + 4);
     header.writeUInt16LE(0, h + 4 + vrBuf.length); // reserved (PS3.5 §7.1.2)
     writeUint32(header, valueLength, h + 6 + vrBuf.length, littleEndian);
-    if (out !== undefined) writePadded(out, at + headerLength, rawBytes, el.vr);
+    if (out !== undefined) writeValue(out, at + headerLength, rawBytes, el.vr, pad);
     return headerLength + valueLength;
   }
   // PS3.5 2026c section 6.2.2: a Data Element whose VR has a 16-bit Value Length Field under
@@ -327,12 +331,13 @@ export function writeDatasetElement(
     writeUint16(header, element, h + 2, littleEndian);
     header.write("UN", h + 4, "ascii");
     header.writeUInt16LE(0, h + 6); // reserved (PS3.5 §7.1.2)
-    writeUint32(header, valueLength, h + 8, littleEndian);
+    // Re-encoded as `UN` either way, so the value is padded either way.
+    writeUint32(header, paddedLength, h + 8, littleEndian);
     // Swapped as one unit sequence over the padded value, as the copy it always was.
     if (out !== undefined) {
       littleEndianValue(padValue(rawBytes, el.vr), el.vr, littleEndian).copy(out, at + 12);
     }
-    return 12 + valueLength;
+    return 12 + paddedLength;
   }
   const headerLength = 4 + vrBuf.length + 2;
   const header = out ?? scratchOf(headerLength);
@@ -341,6 +346,12 @@ export function writeDatasetElement(
   writeUint16(header, element, h + 2, littleEndian);
   vrBuf.copy(header, h + 4);
   writeUint16(header, valueLength, h + 4 + vrBuf.length, littleEndian);
-  if (out !== undefined) writePadded(out, at + headerLength, rawBytes, el.vr);
+  if (out !== undefined) writeValue(out, at + headerLength, rawBytes, el.vr, pad);
   return headerLength + valueLength;
+}
+
+/** Write `value` at `at`, padded to even length when `pad` is set. */
+function writeValue(out: Buffer, at: number, value: Buffer, vr: VR, pad: boolean): void {
+  if (pad) writePadded(out, at, value, vr);
+  else out.set(value, at);
 }

@@ -24,9 +24,9 @@
  *     {@link parseDeflatedLEWithCap}. On exceed, Node throws a `RangeError`
  *     carrying `code === 'ERR_BUFFER_TOO_LARGE'` (or analogous on older
  *     versions); the parser converts to
- *     `DicomParseError(INVALID_FILE_META, ...)`.
+ *     `DicomParseError(DICOM_INVALID_FILE_META, ...)`.
  *   - Stream corruption. Any inflate failure is wrapped in
- *     `DicomParseError(INVALID_FILE_META, 'Failed to inflate Deflated TS
+ *     `DicomParseError(DICOM_INVALID_FILE_META, 'Failed to inflate Deflated TS
  *     payload: <message>', ...)` - never a raw zlib `RangeError`.
  *   - Inflated buffer retention. Element `rawBytes` are subarrays of the
  *     inflated buffer; the inflated buffer is held in memory until every
@@ -55,7 +55,7 @@ import { type DicomParseWarning } from "./warnings.js";
  * security threat model. Exposed via
  * {@link parseDeflatedLEWithCap} so the test suite can override the cap to
  * a small value (~1 KiB) for tractable bomb-cap tests; v1.x may expose
- * this through `ParseOptions`.
+ * this through `DicomParseOptions`.
  *
  * @internal
  */
@@ -76,7 +76,7 @@ export const DEFAULT_MAX_INFLATED_BYTES = 256 * 1024 * 1024;
  * the inflated buffer immediately after parse.
  *
  * Decompression-bomb mitigation: caps inflated output at 256 MiB. On
- * exceed, throws `DicomParseError(INVALID_FILE_META, '... exceeds cap')`.
+ * exceed, throws `DicomParseError(DICOM_INVALID_FILE_META, '... exceeds cap')`.
  *
  * @internal
  */
@@ -145,11 +145,11 @@ export function parseDeflatedLEWithCap(
   // ds.warnings push semantics).
   //
   // It builds a chokepoint over `innerCtx` rather than forwarding to the outer
-  // one, and that is not cosmetic: `makeEmitter` closes over `ctx.frame` to cut
-  // the strict-mode snippet and to name the offset's frame, so forwarding meant
-  // slicing the COMPRESSED source at an offset that indexes the INFLATED stream
-  // and labeling it `"input"`. The snippet was confidently wrong. `innerCtx` shares the outer `warnings` array, `onWarning` and
-  // `strict`, so every other semantic is unchanged.
+  // one, and that is not cosmetic: `makeEmitter` closes over `ctx.frame` to
+  // name the offset's frame, so forwarding meant labeling an offset that
+  // indexes the INFLATED stream `"input"`. `innerCtx` shares the outer
+  // `warnings` array, `onWarning` and `strict`, so every other semantic is
+  // unchanged.
   const innerChokepoint = makeEmitter(innerCtx);
   const innerEmit = (w: DicomParseWarning): void => {
     const wrapped: DicomParseWarning = {

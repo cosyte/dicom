@@ -22,8 +22,8 @@ import { describe, expect, it } from "vitest";
 
 import { type DeidentifyOptions } from "../../src/deident/types.js";
 import {
-  WARNING_CODES,
-  defineProfile,
+  DICOM_WARNING_CODES,
+  defineDicomProfile,
   deidentify,
   parseDicom,
   serializeDicom,
@@ -33,6 +33,7 @@ import {
   type BuildDicomElement,
   type BuildDicomSqItem,
 } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
 
@@ -69,7 +70,7 @@ const UNSAFE_TAG = "00091301";
 const PATIENT_NAME_TAG = "00100010";
 const PRIVATE_GROUP = 0x0009;
 
-const DECLARATION_NOT_RESOLVED = WARNING_CODES.DICOM_DEIDENT_PRIVATE_DECLARATION_NOT_RESOLVED;
+const DECLARATION_NOT_RESOLVED = DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_DECLARATION_NOT_RESOLVED;
 
 const RETAIN: DeidentifyOptions = { retain: ["RetainSafePrivate"] };
 
@@ -77,7 +78,7 @@ const RETAIN: DeidentifyOptions = { retain: ["RetainSafePrivate"] };
  * A profile vouching for the block the declaration calls `UNSAFE`, so can
  * show the two routes are independent.
  */
-const VOUCHING_PROFILE = defineProfile({
+const VOUCHING_PROFILE = defineDicomProfile({
   name: "acme-unsafe-vouch",
   privateTags: {
     [UNSAFE_CREATOR]: {
@@ -216,8 +217,8 @@ function run(buf: Buffer, options: DeidentifyOptions): Outcome {
     unenumerable: report.unenumerablePrivateRemovals.map((removal) => removal.tag),
     warningCodes: report.warnings.map((warning) => warning.code),
     warningMessages: report.warnings.map((warning) => warning.message),
-    bytes: serializeDicom(dataset),
-    value: (tag: string): Buffer | undefined => dataset.get(tag)?.rawBytes,
+    bytes: bufferOf(serializeDicom(dataset)),
+    value: (tag: string): Buffer | undefined => bufferOf(dataset.get(tag)?.rawBytes),
   };
 }
 

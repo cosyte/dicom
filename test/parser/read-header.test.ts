@@ -19,14 +19,20 @@ import {
   DicomParseError,
   parseDicom,
   readDicomHeader,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   type Dataset,
   type DicomFileHandle,
-  type ParseOptions,
+  type DicomParseOptions,
 } from "../../src/index.js";
 import { buildDicom, type BuildDicomElement } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
+
+/** What a caller's mistake is refused with: the library's own error, with a code. */
+function coded(code: string): Partial<DicomParseError> {
+  return { name: "DicomParseError", code: code as DicomParseError["code"] };
+}
 const IMPLICIT_LE = "1.2.840.10008.1.2";
 const DEFLATED_LE = "1.2.840.10008.1.2.1.99";
 
@@ -52,7 +58,9 @@ function file(transferSyntax: string, pixelBytes: number, headerPadBytes = 0): B
 function summary(ds: Dataset): unknown {
   return {
     fileMeta: ds.fileMeta?.transferSyntaxUID,
-    elements: ds.elements().map((e) => [e.tag, e.vr, e.byteOffset, e.rawBytes.toString("hex")]),
+    elements: ds
+      .elements()
+      .map((e) => [e.tag, e.vr, e.byteOffset, bufferOf(e.rawBytes).toString("hex")]),
     warnings: ds.warnings,
   };
 }
@@ -118,7 +126,7 @@ describe("readDicomHeader", () => {
     }
     expect(summary(await readDicomHeader(Readable.from([big])))).toEqual(expected);
     const last = (await readDicomHeader(bigPath)).warnings.at(-1);
-    expect(last?.code).toBe(WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG);
+    expect(last?.code).toBe(DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG);
   });
 
   it("does not read the Pixel Data: 8 MiB of it, and only the first 64 KiB of the file is read", async () => {
@@ -155,14 +163,14 @@ describe("readDicomHeader", () => {
 
   it("takes another stop tag and the other parse options", async () => {
     const seen: string[] = [];
-    const options: ParseOptions = {
+    const options: DicomParseOptions = {
       stopBeforeTag: "00100020",
       onWarning: (w) => seen.push(w.code),
     };
     const ds = await readDicomHeader(countingHandle(big), options);
     expect(summary(ds)).toEqual(summary(parseDicom(big, { stopBeforeTag: "00100020" })));
     // Called once for each warning of the parse it kept, not once for each prefix tried.
-    expect(seen).toEqual([WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG]);
+    expect(seen).toEqual([DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG]);
   });
 
   it("reads the whole file when nothing reaches the stop tag", async () => {
@@ -181,7 +189,7 @@ describe("readDicomHeader", () => {
 
   it("throws the error parseDicom throws on the whole file", async () => {
     await expect(readDicomHeader(countingHandle(Buffer.alloc(0)))).rejects.toMatchObject({
-      code: "EMPTY_INPUT",
+      code: "DICOM_EMPTY_INPUT",
     });
     const notDicom = Buffer.alloc(200_000, 0x41);
     await expect(readDicomHeader(countingHandle(notDicom))).rejects.toBeInstanceOf(DicomParseError);
@@ -212,14 +220,20 @@ describe("readDicomHeader", () => {
   });
 
   it("refuses a malformed stop tag and an unknown source before reading", async () => {
-    await expect(readDicomHeader(null as unknown as string)).rejects.toBeInstanceOf(TypeError);
+    await expect(readDicomHeader(null as unknown as string)).rejects.toMatchObject(
+      coded("DICOM_INVALID_SOURCE"),
+    );
     const handle = countingHandle(big);
-    await expect(readDicomHeader(handle, { stopBeforeTag: "PIXEL" })).rejects.toBeInstanceOf(
-      TypeError,
+    await expect(readDicomHeader(handle, { stopBeforeTag: "PIXEL" })).rejects.toMatchObject(
+      coded("DICOM_INVALID_OPTION"),
     );
     expect(handle.furthest).toBe(0);
-    await expect(readDicomHeader(42 as unknown as string)).rejects.toBeInstanceOf(TypeError);
-    await expect(readDicomHeader(Readable.from(["text"]))).rejects.toBeInstanceOf(TypeError);
+    await expect(readDicomHeader(42 as unknown as string)).rejects.toMatchObject(
+      coded("DICOM_INVALID_SOURCE"),
+    );
+    await expect(readDicomHeader(Readable.from(["text"]))).rejects.toMatchObject(
+      coded("DICOM_INVALID_SOURCE"),
+    );
   });
 });
 
@@ -231,7 +245,7 @@ describe("readDicomHeader with maxBytes", () => {
   it("stops reading at the limit and throws when the stop is not found within it", async () => {
     const handle = countingHandle(longHeader);
     const read = readDicomHeader(handle, { maxBytes: 128 * KIB });
-    await expect(read).rejects.toBeInstanceOf(RangeError);
+    await expect(read).rejects.toMatchObject(coded("DICOM_HEADER_LIMIT_REACHED"));
     await expect(read).rejects.toThrow(/maxBytes \(131072\)/u);
     // The limit, and one byte more to learn that the file goes on past it.
     expect(handle.furthest).toBe(128 * KIB + 1);
@@ -241,14 +255,14 @@ describe("readDicomHeader with maxBytes", () => {
     const handle = countingHandle(longHeader);
     await expect(
       readDicomHeader(handle, { stopBeforeTag: "FFFFFFFF", maxBytes: 100 * KIB }),
-    ).rejects.toBeInstanceOf(RangeError);
+    ).rejects.toMatchObject(coded("DICOM_HEADER_LIMIT_REACHED"));
     expect(handle.furthest).toBe(100 * KIB + 1);
   });
 
   it("bounds a stream, cutting a chunk that crosses the limit", async () => {
     const { iterable, state } = chunked(longHeader, 48 * KIB);
-    await expect(readDicomHeader(iterable, { maxBytes: 100 * KIB })).rejects.toBeInstanceOf(
-      RangeError,
+    await expect(readDicomHeader(iterable, { maxBytes: 100 * KIB })).rejects.toMatchObject(
+      coded("DICOM_HEADER_LIMIT_REACHED"),
     );
     expect(state.pulled).toBe(3);
     expect(state.returned).toBe(true);
@@ -280,7 +294,7 @@ describe("readDicomHeader with maxBytes", () => {
         stopBeforeTag: "FFFFFFFF",
         maxBytes: small.length - 1,
       }),
-    ).rejects.toBeInstanceOf(RangeError);
+    ).rejects.toMatchObject(coded("DICOM_HEADER_LIMIT_REACHED"));
   });
 
   it("refuses a limit that is not a positive whole number before reading", async () => {
@@ -288,7 +302,7 @@ describe("readDicomHeader with maxBytes", () => {
       const handle = countingHandle(longHeader);
       await expect(
         readDicomHeader(handle, { maxBytes: maxBytes as unknown as number }),
-      ).rejects.toBeInstanceOf(TypeError);
+      ).rejects.toMatchObject(coded("DICOM_INVALID_OPTION"));
       expect(handle.furthest).toBe(0);
     }
   });

@@ -44,6 +44,7 @@ import {
   isSwappedBinaryVr,
   numberWidth,
 } from "./vr.js";
+import { bufferOf } from "../dataset/bytes.js";
 
 /** `0xFFFFFFFF` - the undefined-length sentinel (PS3.5 section 7.1.1). */
 const UNDEFINED_LENGTH = 0xffffffff;
@@ -88,17 +89,18 @@ function trimEnd(text: string): string {
  */
 export function textOf(
   el: Element,
-  undecodable: DicomJsonErrorCode = DICOM_JSON_ERROR_CODES.MALFORMED_VALUE,
+  undecodable: DicomJsonErrorCode = DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE,
   fallback?: Fallback,
 ): string {
-  const bytes = el.rawBytes;
+  const bytes = bufferOf(el.rawBytes);
   if (!isCharsetVr(el.vr)) return bytes.toString("latin1");
   const declared = el.specificCharacterSet;
   const terms =
     fallback !== undefined && fallbackApplies(declared, fallback)
       ? fallback.terms
       : (declared ?? []);
-  if (!carriesCharset(terms)) refuse(DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET, el);
+  if (!carriesCharset(terms))
+    refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET, el);
   const set = singleByteSetIn(terms);
   if (set !== undefined) {
     // A single-byte set reads each byte as one character, or as U+FFFD where it has none. Under
@@ -114,7 +116,8 @@ export function textOf(
   const text = decodeText(body, terms);
   // Valid UTF-8, and only that, encodes back (as UTF-8, the default) to the same bytes: a real
   // U+FFFD is kept.
-  if (!Buffer.from(text).equals(body)) refuse(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE, el);
+  if (!Buffer.from(text).equals(body))
+    refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE, el);
   return bom ? `${BYTE_ORDER_MARK}${text}` : text;
 }
 
@@ -122,7 +125,7 @@ function personName(el: Element, text: string): DicomJsonPersonName | null {
   const groups = text.split("=");
   // PS3.5 section 6.2: "There shall be no more than two component group delimiters". A fourth
   // group is refused, never dropped.
-  if (groups.length > 3) refuse(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE, el);
+  if (groups.length > 3) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE, el);
   // `split` returns at least one string, so the first group needs no default.
   const [alphabetic, ideographic = "", phonetic = ""] = groups as [string, ...string[]];
   const out: { Alphabetic?: string; Ideographic?: string; Phonetic?: string } = {};
@@ -148,20 +151,20 @@ function numberString(
 ): number | string | null {
   const trimmed = text.trim();
   if (trimmed === "") return null;
-  if (!valid(trimmed)) refuse(DICOM_JSON_ERROR_CODES.UNREPRESENTABLE_NUMBER, el);
+  if (!valid(trimmed)) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNREPRESENTABLE_NUMBER, el);
   const n = Number(trimmed);
   if (!Number.isFinite(n) || decimalKey(String(n)) !== decimalKey(trimmed)) {
     // The string is written only where `fromDicomJson` reads it back as this text: a DS of at most
     // the 16 bytes PS3.5 section 6.2 allows it.
     if (el.vr === "DS" && trimmed.length <= DS_MAX_LENGTH) return trimmed;
-    refuse(DICOM_JSON_ERROR_CODES.UNREPRESENTABLE_NUMBER, el);
+    refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNREPRESENTABLE_NUMBER, el);
   }
   // `-0` is zero, and JSON writes it as `0`.
   return n === 0 ? 0 : n;
 }
 
 function binaryNumbers(el: Element, bytes: Buffer, width: 2 | 4 | 8): number[] {
-  if (bytes.length % width !== 0) refuse(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE, el);
+  if (bytes.length % width !== 0) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE, el);
   const le = el.littleEndian;
   const vr: string = el.vr;
   const out: number[] = [];
@@ -188,7 +191,7 @@ function binaryNumbers(el: Element, bytes: Buffer, width: 2 | 4 | 8): number[] {
     }
     // JSON writes -0 as 0, which is another FL or FD value: refused, like NaN and the infinities.
     if (!Number.isFinite(n) || Object.is(n, -0)) {
-      refuse(DICOM_JSON_ERROR_CODES.UNREPRESENTABLE_NUMBER, el);
+      refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNREPRESENTABLE_NUMBER, el);
     }
     out.push(n);
   }
@@ -196,7 +199,7 @@ function binaryNumbers(el: Element, bytes: Buffer, width: 2 | 4 | 8): number[] {
 }
 
 function attributeTags(el: Element, bytes: Buffer): string[] {
-  if (bytes.length % 4 !== 0) refuse(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE, el);
+  if (bytes.length % 4 !== 0) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE, el);
   const le = el.littleEndian;
   const out: string[] = [];
   for (let at = 0; at < bytes.length; at += 4) {
@@ -238,30 +241,30 @@ function scalarAttribute(
   fallback: Fallback | undefined,
 ): DicomJsonAttribute {
   const vr = el.vr;
-  const bytes = el.rawBytes;
+  const bytes = bufferOf(el.rawBytes);
   // An empty value has no form in question, whatever its VR: an empty SV or UV is written too.
   if (bytes.length === 0) return { vr };
   if (isBinaryVr(vr)) {
     if (!el.littleEndian && isSwappedBinaryVr(vr)) {
-      refuse(DICOM_JSON_ERROR_CODES.UNSUPPORTED_BYTE_ORDER, el);
+      refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_BYTE_ORDER, el);
     }
     const uri = options.bulkDataUri?.(el);
     if (uri !== undefined) return { vr, BulkDataURI: uri };
     // Pixel Data and the other bulk values go inline only when the caller asks for it.
     if (isBulkTag(el.tag) && options.inlineBulkData !== true) {
-      refuse(DICOM_JSON_ERROR_CODES.BULK_DATA_URI_REQUIRED, el);
+      refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_BULK_DATA_URI_REQUIRED, el);
     }
     return { vr, InlineBinary: bytes.toString("base64") };
   }
-  if (!hasValueForm(vr)) refuse(DICOM_JSON_ERROR_CODES.UNSUPPORTED_VR, el);
+  if (!hasValueForm(vr)) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_VR, el);
   const width = numberWidth(vr);
   if (width !== undefined) return { vr, Value: binaryNumbers(el, bytes, width) };
   if (vr === "AT") return { vr, Value: attributeTags(el, bytes) };
   if (isSingleStringVr(vr)) {
-    const text = trimEnd(textOf(el, DICOM_JSON_ERROR_CODES.MALFORMED_VALUE, fallback));
+    const text = trimEnd(textOf(el, DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE, fallback));
     return text === "" ? { vr } : { vr, Value: [text] };
   }
-  const values = textOf(el, DICOM_JSON_ERROR_CODES.MALFORMED_VALUE, fallback)
+  const values = textOf(el, DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE, fallback)
     .split("\\")
     .map(trimEnd);
   let out: DicomJsonValue[];
@@ -281,7 +284,7 @@ function attributeOf(
 ): DicomJsonAttribute {
   if (el.vr === "SQ") {
     const items = el.items;
-    if (items === undefined) refuse(DICOM_JSON_ERROR_CODES.UNSUPPORTED_ELEMENT, el);
+    if (items === undefined) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_ELEMENT, el);
     if (items.length === 0) return { vr: "SQ" };
     return { vr: "SQ", Value: items.map((item) => datasetOf(item, options, fallback)) };
   }
@@ -289,7 +292,7 @@ function attributeOf(
     // Encapsulated Pixel Data has no inline form in PS3.18 Annex F: it goes out by URI, or not at
     // all. The URI's resource carries the whole fragment stream, as the caller serves it.
     const uri = el.tag === "7FE00010" ? options.bulkDataUri?.(el) : undefined;
-    if (uri === undefined) refuse(DICOM_JSON_ERROR_CODES.UNSUPPORTED_ELEMENT, el);
+    if (uri === undefined) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_ELEMENT, el);
     return { vr: el.vr, BulkDataURI: uri };
   }
   return scalarAttribute(el, options, fallback);
@@ -314,7 +317,7 @@ function datasetOf(
       const declared = parseSpecificCharacterSet(el.rawBytes);
       const replaced = fallback !== undefined && fallbackApplies(declared, fallback);
       if (!replaced && !carriesCharset(declared)) {
-        refuse(DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET, el);
+        refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET, el);
       }
     }
     out[el.tag] = attributeOf(el, options, fallback);
@@ -354,18 +357,18 @@ function datasetOf(
  * @param options - Where to hand binary values out as a `BulkDataURI`, and whether bulk values may
  *   go inline.
  * @returns The Data Set as a DICOM JSON object.
- * @throws {DicomJsonError} rather than change or guess a value: `UNSUPPORTED_VR` for `SV`
- *   and `UV` values, whose form we have not read in a pinned copy of PS3.18, `UNSUPPORTED_ELEMENT` for encapsulated Pixel Data the `bulkDataUri` option gives no
- *   URI, or another undefined-length value that is not a read Sequence, `UNSUPPORTED_BYTE_ORDER` for an `OW`, `OF`, `OD`, `OL` or `OV`
- *   value under Explicit VR Big Endian, `UNREPRESENTABLE_NUMBER` for NaN, an infinity, an `FL` or
+ * @throws {DicomJsonError} rather than change or guess a value: `DICOM_JSON_UNSUPPORTED_VR` for `SV`
+ *   and `UV` values, whose form we have not read in a pinned copy of PS3.18, `DICOM_JSON_UNSUPPORTED_ELEMENT` for encapsulated Pixel Data the `bulkDataUri` option gives no
+ *   URI, or another undefined-length value that is not a read Sequence, `DICOM_JSON_UNSUPPORTED_BYTE_ORDER` for an `OW`, `OF`, `OD`, `OL` or `OV`
+ *   value under Explicit VR Big Endian, `DICOM_JSON_UNREPRESENTABLE_NUMBER` for NaN, an infinity, an `FL` or
  *   `FD` negative zero, a `DS` or `IS` value that is not a number, or an `IS` that no JSON number
- *   holds exactly, `MALFORMED_VALUE` for a binary value whose length is not a whole number of values, a
+ *   holds exactly, `DICOM_JSON_MALFORMED_VALUE` for a binary value whose length is not a whole number of values, a
  *   Person Name of more than three groups or text its Specific Character Set does not decode,
- *   `UNSUPPORTED_CHARACTER_SET` for a Specific Character Set of more than one value or one we do
- *   not carry, at any depth, `BULK_DATA_URI_REQUIRED` for a bulk value with no URI and no
- *   `inlineBulkData`, `INVALID_OPTION` for a `fallbackCharacterSet` outside
+ *   `DICOM_JSON_UNSUPPORTED_CHARACTER_SET` for a Specific Character Set of more than one value or one we do
+ *   not carry, at any depth, `DICOM_JSON_BULK_DATA_URI_REQUIRED` for a bulk value with no URI and no
+ *   `inlineBulkData`, `DICOM_JSON_INVALID_OPTION` for a `fallbackCharacterSet` outside
  *   `FALLBACK_CHARACTER_SETS` or a `fallbackCharacterSetForUnknown` that is not a boolean given with
- *   one, and `CONVERSION_FAILED` for any other error, one the `bulkDataUri` option
+ *   one, and `DICOM_JSON_CONVERSION_FAILED` for any other error, one the `bulkDataUri` option
  *   threw included.
  * @example
  * ```ts
@@ -384,7 +387,7 @@ export function toDicomJson(ds: Dataset, options: ToDicomJsonOptions = {}): Dico
       options.fallbackCharacterSetForUnknown,
     );
     if (fallback === null)
-      throw new DicomJsonError(DICOM_JSON_ERROR_CODES.INVALID_OPTION, WITHHELD);
+      throw new DicomJsonError(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_OPTION, WITHHELD);
     return datasetOf(ds, options, fallback);
   } catch (err) {
     throw codedError(err);

@@ -22,6 +22,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { Dataset, Element, parseDicom, serializeDicom } from "../../src/index.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
@@ -96,22 +97,22 @@ describe("serializeDicom without compare over a source range", () => {
   ] as const) {
     it(`writes a file in ${label} whose values were read first`, () => {
       const input = fixture(ts);
-      const expected = serializeDicom(parseDicom(input));
+      const expected = serializeDicom(parseDicom(input), { normalize: true });
       const ds = parseDicom(input);
       readEveryValue(ds);
-      const out = withoutRangeCompare(() => serializeDicom(ds));
-      expect(out.equals(expected)).toBe(true);
-      expect(parseDicom(out).get("00100010")?.rawBytes.toString("latin1")).toBe(
+      const out = withoutRangeCompare(() => serializeDicom(ds, { normalize: true }));
+      expect(bufferOf(out).equals(expected)).toBe(true);
+      expect(bufferOf(parseDicom(out).get("00100010")?.rawBytes)?.toString("latin1")).toBe(
         "SYNTHETIC^PATIENT ",
       );
     });
 
     it(`writes a file in ${label} whose values were never read`, () => {
       const input = fixture(ts);
-      const expected = serializeDicom(parseDicom(input));
+      const expected = serializeDicom(parseDicom(input), { normalize: true });
       const ds = parseDicom(input);
-      const out = withoutRangeCompare(() => serializeDicom(ds));
-      expect(out.equals(expected)).toBe(true);
+      const out = withoutRangeCompare(() => serializeDicom(ds, { normalize: true }));
+      expect(bufferOf(out).equals(expected)).toBe(true);
     });
   }
 });
@@ -178,9 +179,9 @@ describe("serializeDicom compares an element's value from its first byte to its 
       warnings: [],
       elements: new Map([[SEQUENCE, element]]),
     });
-    const written = serializeDicom(ds);
+    const written = serializeDicom(ds, { normalize: true });
     // The Sequence is the last thing written.
-    return { given: raw, out: written.subarray(written.length - raw.length) };
+    return { given: raw, out: bufferOf(written.subarray(written.length - raw.length)) };
   }
 
   /** The tags of the one Item in the written Sequence, in written order. */

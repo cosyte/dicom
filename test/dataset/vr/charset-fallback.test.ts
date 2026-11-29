@@ -27,13 +27,14 @@ import {
   toDicomJson,
   type Dataset,
   type Element,
-  type ParseOptions,
+  type DicomParseOptions,
 } from "../../../src/index.js";
 import {
   buildDicom,
   type BuildDicomElement,
   type BuildDicomSqElement,
 } from "../../_helpers/build-dicom.js";
+import { bufferOf } from "../../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -91,7 +92,7 @@ function codes(ds: Dataset): readonly string[] {
   return ds.warnings.map((w) => w.code);
 }
 
-const LATIN1: ParseOptions = { fallbackCharacterSet: "ISO_IR 100" };
+const LATIN1: DicomParseOptions = { fallbackCharacterSet: "ISO_IR 100" };
 
 describe("a Latin-1 name with no Specific Character Set", () => {
   const buf = file([PATIENT_NAME, PATIENT_ID, COMMENTS]);
@@ -404,7 +405,7 @@ describe("writing back out", () => {
     const buf = file([PATIENT_NAME, PATIENT_ID, COMMENTS]);
     const plain = serializeDicom(parseDicom(buf));
     const assumed = serializeDicom(parseDicom(buf, LATIN1));
-    expect(assumed.equals(plain)).toBe(true);
+    expect(bufferOf(assumed).equals(plain)).toBe(true);
     const back = parseDicom(assumed);
     expect(back.has("00080005")).toBe(false);
     expect(Buffer.from(back.get("00100010")?.rawBytes ?? []).equals(NAME_BYTES)).toBe(true);
@@ -413,7 +414,7 @@ describe("writing back out", () => {
   it("keeps an empty (0008,0005) empty", () => {
     const buf = file([cs(""), PATIENT_NAME]);
     const out = serializeDicom(parseDicom(buf, LATIN1));
-    expect(out.equals(serializeDicom(parseDicom(buf)))).toBe(true);
+    expect(bufferOf(out).equals(serializeDicom(parseDicom(buf)))).toBe(true);
     expect(Buffer.from(parseDicom(out).get("00080005")?.rawBytes ?? [1]).length).toBe(0);
   });
 });
@@ -423,7 +424,7 @@ describe("toDicomJson", () => {
 
   it("refuses the undeclared Latin-1 name by default", () => {
     expect(() => toDicomJson(parseDicom(buf))).toThrow(
-      expect.objectContaining({ code: DICOM_JSON_ERROR_CODES.MALFORMED_VALUE }),
+      expect.objectContaining({ code: DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE }),
     );
   });
 
@@ -444,7 +445,9 @@ describe("toDicomJson", () => {
     expect(empty["00100010"]).toEqual({ vr: "PN", Value: [{ Alphabetic: NAME }] });
     const unknown = parseDicom(file([cs("ISO_IR 9999"), PATIENT_NAME]));
     expect(() => toDicomJson(unknown, LATIN1)).toThrow(
-      expect.objectContaining({ code: DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET }),
+      expect.objectContaining({
+        code: DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET,
+      }),
     );
     const json = toDicomJson(unknown, { ...LATIN1, fallbackCharacterSetForUnknown: true });
     expect(json["00100010"]).toEqual({ vr: "PN", Value: [{ Alphabetic: NAME }] });
@@ -459,7 +462,7 @@ describe("toDicomJson", () => {
     const item = (json["00081115"]?.Value as Record<string, { Value?: unknown[] }>[])[0];
     expect(item?.["00104000"]?.Value).toEqual([COMMENT]);
     expect(() => toDicomJson(parseDicom(file([cs("ISO_IR 6"), COMMENTS])), LATIN1)).toThrow(
-      expect.objectContaining({ code: DICOM_JSON_ERROR_CODES.MALFORMED_VALUE }),
+      expect.objectContaining({ code: DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE }),
     );
   });
 });
@@ -478,25 +481,25 @@ describe("an invalid option is refused with a coded error", () => {
     { fallbackCharacterSetForUnknown: true },
   ];
 
-  it("parseDicom throws a TypeError whose code is DICOM_INVALID_OPTION, echoing no value", () => {
+  it("parseDicom throws a DicomParseError whose code is DICOM_INVALID_OPTION, echoing no value", () => {
     for (const options of invalid) {
       let thrown: unknown;
       try {
-        parseDicom(buf, options as ParseOptions);
+        parseDicom(buf, options);
       } catch (err) {
         thrown = err;
       }
-      expect(thrown, JSON.stringify(options)).toBeInstanceOf(TypeError);
-      expect(thrown).not.toBeInstanceOf(DicomParseError);
+      expect(thrown, JSON.stringify(options)).toBeInstanceOf(DicomParseError);
+      expect(thrown).not.toBeInstanceOf(TypeError);
       expect((thrown as { code?: string }).code).toBe("DICOM_INVALID_OPTION");
       expect((thrown as Error).message).not.toContain("9999");
       expect((thrown as Error).message).toContain(
-        "ParseOptions.fallbackCharacterSet must be a term of FALLBACK_CHARACTER_SETS",
+        "DicomParseOptions.fallbackCharacterSet must be a term of FALLBACK_CHARACTER_SETS",
       );
     }
   });
 
-  it("toDicomJson throws INVALID_OPTION", () => {
+  it("toDicomJson throws DICOM_JSON_INVALID_OPTION", () => {
     const ds = parseDicom(buf);
     for (const options of invalid) {
       let thrown: unknown;
@@ -506,14 +509,16 @@ describe("an invalid option is refused with a coded error", () => {
         thrown = err;
       }
       expect(thrown, JSON.stringify(options)).toBeInstanceOf(DicomJsonError);
-      expect((thrown as DicomJsonError).code).toBe(DICOM_JSON_ERROR_CODES.INVALID_OPTION);
+      expect((thrown as DicomJsonError).code).toBe(
+        DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_OPTION,
+      );
       expect((thrown as DicomJsonError).tag).toBe("<withheld>");
     }
   });
 
   it("an omitted option, or undefined, is no option", () => {
     expect(
-      nameOf(parseDicom(buf, { fallbackCharacterSet: undefined } as unknown as ParseOptions)),
+      nameOf(parseDicom(buf, { fallbackCharacterSet: undefined } as unknown as DicomParseOptions)),
     ).toBe("DOE^JOS�E");
   });
 

@@ -6,7 +6,7 @@
  *  - `Dictionary` namespace - Part 6 + UID + Annex E lookups.
  *  - the parser entry, the `Dataset` model, encapsulated Pixel Data fragments as
  *    raw bytes, and the warning / error registries.
- *  - VR value decoding, the safety-critical domain helpers, the spec-clean
+ *  - VR value decoding, the safety-critical domain helpers, the Part 10
  *    serializer, the source/vendor profile system, and de-identification.
  */
 
@@ -45,17 +45,21 @@ export type { DicomDirectory, DirectoryRecord } from "./dataset/directory.js";
 // Encapsulated Pixel Data as raw, undecoded bytes (PS3.5 section A.4).
 export { readPixelDataFragments, type PixelDataFragments } from "./dataset/pixel-data.js";
 
-export { WARNING_CODES, type WarningCode, type DicomParseWarning } from "./parser/warnings.js";
+export {
+  DICOM_WARNING_CODES,
+  type DicomWarningCode,
+  type DicomParseWarning,
+} from "./parser/warnings.js";
 
 export {
-  FATAL_CODES,
-  type FatalCode,
+  DICOM_FATAL_CODES,
+  type DicomFatalCode,
   OFFSET_FRAMES,
   type OffsetFrame,
   DicomParseError,
 } from "./parser/errors.js";
 
-export type { DicomPosition, ParseOptions, OnWarningCallback } from "./parser/types.js";
+export type { DicomPosition, DicomParseOptions, OnWarningCallback } from "./parser/types.js";
 
 // === VR value decode surface ===
 
@@ -103,9 +107,9 @@ export {
   DicomValueError,
 } from "./dataset/helpers/errors.js";
 
-// === Spec-clean serializer surface ===
+// === Serializer surface ===
 
-export { serializeDicom } from "./serialize/serialize.js";
+export { serializeDicom, type SerializeDicomOptions } from "./serialize/serialize.js";
 export {
   SERIALIZE_ERROR_CODES,
   type SerializeErrorCode,
@@ -129,18 +133,28 @@ export type {
 
 // === Source/vendor profile surface ===
 
-export { defineProfile, profiles, ProfileDefinitionError } from "./profiles/index.js";
+export {
+  defineDicomProfile,
+  profiles,
+  DicomProfileDefinitionError,
+  DICOM_PROFILE_ERROR_CODES,
+  type DicomProfileErrorCode,
+} from "./profiles/index.js";
 export type {
-  Profile,
+  DicomProfile,
   PrivateTagDefinition,
-  DefineProfileOptions,
+  DefineDicomProfileOptions,
   ProfilePrivateTags,
 } from "./profiles/index.js";
 
 // === Metadata de-identification surface (PS3.15 Annex E) ===
 
 export { deidentify, makeUidRemapper, DEFAULT_UID_ROOT } from "./deident/index.js";
-export { DEIDENTIFY_OPTIONS, DEIDENTIFY_ERROR_CODES, DeidentifyError } from "./deident/index.js";
+export {
+  DEIDENTIFY_OPTIONS,
+  DEIDENTIFY_ERROR_CODES,
+  DicomDeidentifyError,
+} from "./deident/index.js";
 export { DEIDENTIFICATION_METHOD_CODES } from "./deident/index.js";
 export type {
   UidRemapper,
@@ -160,3 +174,18 @@ export type {
   UnenumerablePrivateRemoval,
   UnregisteredElementRemoval,
 } from "./deident/index.js";
+
+// === Names renamed in this release, kept for one minor release ===
+
+export {
+  defineProfile,
+  type DefineProfileOptions,
+  type Profile,
+  ProfileDefinitionError,
+  DeidentifyError,
+  FATAL_CODES,
+  type FatalCode,
+  WARNING_CODES,
+  type WarningCode,
+  type ParseOptions,
+} from "./deprecated.js";

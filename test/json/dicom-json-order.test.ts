@@ -306,7 +306,7 @@ describe("attribute order (PS3.18 F.2.2)", () => {
       } catch (err) {
         code = err instanceof DicomJsonError ? err.code : "other";
       }
-      expect(code).toBe("CONVERSION_FAILED");
+      expect(code).toBe("DICOM_JSON_CONVERSION_FAILED");
     }
   });
 });

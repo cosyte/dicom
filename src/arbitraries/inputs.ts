@@ -98,9 +98,9 @@ function recoverable(): Arbitrary<Buffer> {
 
 /**
  * Input the reader refuses with a fatal `DicomParseError`, each with its code: no bytes
- * (`EMPTY_INPUT`), text that is not Part 10 (`NOT_DICOM_PART_10`), a File Meta group with no
- * Transfer Syntax UID (`INVALID_FILE_META`), and a transfer syntax the reader does not support
- * (`UNSUPPORTED_TRANSFER_SYNTAX`).
+ * (`DICOM_EMPTY_INPUT`), text that is not Part 10 (`DICOM_NOT_PART_10`), a File Meta group with no
+ * Transfer Syntax UID (`DICOM_INVALID_FILE_META`), and a transfer syntax the reader does not support
+ * (`DICOM_UNSUPPORTED_TRANSFER_SYNTAX`).
  *
  * @returns The generator.
  * @example
@@ -121,7 +121,7 @@ function recoverable(): Arbitrary<Buffer> {
  * );
  * ```
  */
-export function fatalInput(): Arbitrary<Buffer> {
+export function fatalInput(): Arbitrary<Uint8Array> {
   return fc.oneof(
     fc.constant(Buffer.alloc(0)),
     fc
@@ -148,7 +148,7 @@ export function fatalInput(): Arbitrary<Buffer> {
  * fc.sample(arbitraryBytes(), 3).every((bytes) => bytes.length <= 512); // true
  * ```
  */
-export function arbitraryBytes(): Arbitrary<Buffer> {
+export function arbitraryBytes(): Arbitrary<Uint8Array> {
   return fc.uint8Array({ maxLength: 512, size: "max" }).map((bytes) => Buffer.from(bytes));
 }
 
@@ -165,7 +165,7 @@ export function arbitraryBytes(): Arbitrary<Buffer> {
  * fc.sample(dicomShapedGarbage(), 1)[0]?.subarray(128, 132).toString(); // "DICM"
  * ```
  */
-export function dicomShapedGarbage(): Arbitrary<Buffer> {
+export function dicomShapedGarbage(): Arbitrary<Uint8Array> {
   return fc
     .uint8Array({ maxLength: 400, size: "max" })
     .map((bytes) => Buffer.concat([Buffer.alloc(128), Buffer.from("DICM"), bytes]));
@@ -194,7 +194,7 @@ export function dicomShapedGarbage(): Arbitrary<Buffer> {
  * );
  * ```
  */
-export function truncatedValidFile(): Arbitrary<Buffer> {
+export function truncatedValidFile(): Arbitrary<Uint8Array> {
   return fc
     .constantFrom(IMPLICIT_LE, EXPLICIT_LE, EXPLICIT_BE, DEFLATED_LE)
     .map((transferSyntax) =>
@@ -237,7 +237,7 @@ export function truncatedValidFile(): Arbitrary<Buffer> {
  * );
  * ```
  */
-export function recoverableInput(): Arbitrary<Buffer> {
+export function recoverableInput(): Arbitrary<Uint8Array> {
   return fc.oneof(
     { weight: 5, arbitrary: recoverable() },
     { weight: 2, arbitrary: fatalInput() },
@@ -267,7 +267,7 @@ export function recoverableInput(): Arbitrary<Buffer> {
  * );
  * ```
  */
-export function fuzzInput(): Arbitrary<Buffer> {
+export function fuzzInput(): Arbitrary<Uint8Array> {
   return fc.oneof(
     { weight: 2, arbitrary: arbitraryBytes() },
     { weight: 2, arbitrary: dicomShapedGarbage() },

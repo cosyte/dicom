@@ -118,17 +118,17 @@ describe("resolveFrame (enhanced multi-frame, Per-Frame-else-Shared)", () => {
     expect(ds.image.frame(0).pixelMeasures?.pixelSpacing).toEqual([0.9, 0.9]);
   });
 
-  it("throws FRAME_INDEX_OUT_OF_RANGE for an index outside [0, numberOfFrames)", () => {
+  it("throws DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE for an index outside [0, numberOfFrames)", () => {
     const ds = enhanced({
       numberOfFrames: "2",
       shared: [pixelMeasuresShared, planeOrientationShared],
       perFrame: [[planePositionPerFrame("0")], [planePositionPerFrame("1")]],
     });
     expect(() => ds.image.frame(2)).toThrow(DicomValueError);
-    expect(() => ds.image.frame(-1)).toThrow(/FRAME_INDEX_OUT_OF_RANGE/u);
+    expect(() => ds.image.frame(-1)).toThrow(/DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE/u);
   });
 
-  it("throws MISSING_REQUIRED_FUNCTIONAL_GROUP when a geometry macro is absent in both groups", () => {
+  it("throws DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP when a geometry macro is absent in both groups", () => {
     // Plane Position present in neither shared nor per-frame.
     const ds = enhanced({
       numberOfFrames: "1",
@@ -141,14 +141,14 @@ describe("resolveFrame (enhanced multi-frame, Per-Frame-else-Shared)", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(DicomValueError);
       if (err instanceof DicomValueError) {
-        expect(err.code).toBe("MISSING_REQUIRED_FUNCTIONAL_GROUP");
+        expect(err.code).toBe("DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP");
         // PHI discipline: message carries only structural facts, no values.
         expect(err.message).toContain("Plane Position");
       }
     }
   });
 
-  it("throws MISSING_REQUIRED_FUNCTIONAL_GROUP naming Pixel Measures when it is absent in both groups", () => {
+  it("throws DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP naming Pixel Measures when it is absent in both groups", () => {
     // Pixel Measures (the first required geometry macro checked) present nowhere.
     const ds = enhanced({
       numberOfFrames: "1",
@@ -161,13 +161,13 @@ describe("resolveFrame (enhanced multi-frame, Per-Frame-else-Shared)", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(DicomValueError);
       if (err instanceof DicomValueError) {
-        expect(err.code).toBe("MISSING_REQUIRED_FUNCTIONAL_GROUP");
+        expect(err.code).toBe("DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP");
         expect(err.message).toContain("Pixel Measures");
       }
     }
   });
 
-  it("throws MISSING_REQUIRED_FUNCTIONAL_GROUP naming Plane Orientation when it is absent in both groups", () => {
+  it("throws DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP naming Plane Orientation when it is absent in both groups", () => {
     // Pixel Measures + Plane Position present; Plane Orientation present nowhere.
     const ds = enhanced({
       numberOfFrames: "1",
@@ -180,7 +180,7 @@ describe("resolveFrame (enhanced multi-frame, Per-Frame-else-Shared)", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(DicomValueError);
       if (err instanceof DicomValueError) {
-        expect(err.code).toBe("MISSING_REQUIRED_FUNCTIONAL_GROUP");
+        expect(err.code).toBe("DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP");
         expect(err.message).toContain("Plane Orientation");
       }
     }

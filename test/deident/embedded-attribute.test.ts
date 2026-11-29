@@ -28,9 +28,10 @@ import { deidentify } from "../../src/deident/deidentify.js";
 import { findEmbeddedAttributes } from "../../src/deident/embedded.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import { parseDicom } from "../../src/parser/index.js";
-import { WARNING_CODES } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES } from "../../src/parser/warnings.js";
 import { serializeDicom } from "../../src/serialize/serialize.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -110,7 +111,7 @@ function itemSwallow(transferSyntax: string): Buffer {
 
 function deidBytes(raw: Buffer): string {
   const { dataset } = deidentify(parseDicom(raw));
-  return serializeDicom(dataset).toString("latin1");
+  return bufferOf(serializeDicom(dataset)).toString("latin1");
 }
 
 describe("deidentify: an over-declared Value Length that swallowed the next element", () => {
@@ -135,7 +136,7 @@ describe("deidentify: an over-declared Value Length that swallowed the next elem
     const ds = parseDicom(rootSwallow(TS_EXPLICIT_LE));
     expect(ds.warnings).toHaveLength(0);
     expect(ds.get(PATIENT_ID_TAG)).toBeUndefined();
-    expect(ds.get(CARRIER)?.rawBytes.toString("latin1")).toContain(PATIENT_ID);
+    expect(bufferOf(ds.get(CARRIER)?.rawBytes)?.toString("latin1")).toContain(PATIENT_ID);
   });
 
   it("reports the carrier, its VR and the tag that was hidden inside it", () => {
@@ -148,7 +149,7 @@ describe("deidentify: an over-declared Value Length that swallowed the next elem
   it("warns with a message that names the carrier and no value", () => {
     const { report } = deidentify(parseDicom(rootSwallow(TS_EXPLICIT_LE)));
     const warning = report.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DEIDENT_EMBEDDED_ATTRIBUTE_REMOVED,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_EMBEDDED_ATTRIBUTE_REMOVED,
     );
     expect(warning).toBeDefined();
     expect(warning?.message).toContain(CARRIER);
@@ -164,9 +165,9 @@ describe("deidentify: an over-declared Value Length that swallowed the next elem
 
   it("does not mutate the input dataset", () => {
     const ds = parseDicom(rootSwallow(TS_EXPLICIT_LE));
-    const before = ds.get(CARRIER)?.rawBytes.toString("hex");
+    const before = bufferOf(ds.get(CARRIER)?.rawBytes)?.toString("hex");
     deidentify(ds);
-    expect(ds.get(CARRIER)?.rawBytes.toString("hex")).toBe(before);
+    expect(bufferOf(ds.get(CARRIER)?.rawBytes)?.toString("hex")).toBe(before);
   });
 
   // -------------------------------------------------------------------------
@@ -205,9 +206,9 @@ describe("deidentify: an over-declared Value Length that swallowed the next elem
     });
     const { report } = deidentify(parseDicom(raw));
     expect(report.embeddedAttributes).toHaveLength(1);
-    expect(serializeDicom(deidentify(parseDicom(raw)).dataset).toString("latin1")).not.toContain(
-      STUDY_UID,
-    );
+    expect(
+      bufferOf(serializeDicom(deidentify(parseDicom(raw)).dataset)).toString("latin1"),
+    ).not.toContain(STUDY_UID);
   });
 
   it("...and is kept under RetainUIDs, because that Option resolves it to K", () => {
@@ -226,7 +227,7 @@ describe("deidentify: an over-declared Value Length that swallowed the next elem
     });
     const { report, dataset } = deidentify(parseDicom(raw), { retain: ["RetainUIDs"] });
     expect(report.embeddedAttributes).toEqual([]);
-    expect(dataset.get(CARRIER)?.rawBytes.toString("latin1")).toContain(STUDY_UID);
+    expect(bufferOf(dataset.get(CARRIER)?.rawBytes)?.toString("latin1")).toContain(STUDY_UID);
   });
 
   // -------------------------------------------------------------------------
@@ -244,7 +245,7 @@ describe("deidentify: an over-declared Value Length that swallowed the next elem
     const { dataset, report } = deidentify(parseDicom(raw));
     expect(report.embeddedAttributes).toEqual([]);
     expect(report.warnings).toEqual([]);
-    expect(dataset.get(CARRIER)?.rawBytes.toString("latin1")).toBe("ORIGINAL");
+    expect(bufferOf(dataset.get(CARRIER)?.rawBytes)?.toString("latin1")).toBe("ORIGINAL");
   });
 
   it("a swallowed element nothing acts on leaves the carrier alone", () => {

@@ -74,7 +74,7 @@ The VR the data dictionary gives the tag, `"PN"` for Patient's Name.
 
 ### animalPatientInput()
 
-> **animalPatientInput**(): `Arbitrary`\<`Buffer`\<`ArrayBufferLike`\>\>
+> **animalPatientInput**(): `Arbitrary`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 Files carrying the non-human patient attributes: Patient Species Description `(0010,2201)` and
 Code Sequence `(0010,2202)`, Patient's Sex Neutered `(0010,2203)`, Patient Breed Description
@@ -87,7 +87,7 @@ read on `patient.issues` with a code from `PATIENT_ISSUE_CODES`. Every value is 
 
 #### Returns
 
-`Arbitrary`\<`Buffer`\<`ArrayBufferLike`\>\>
+`Arbitrary`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 The generator.
 
@@ -110,14 +110,14 @@ fc.assert(
 
 ### arbitraryBytes()
 
-> **arbitraryBytes**(): `Arbitrary`\<`Buffer`\<`ArrayBufferLike`\>\>
+> **arbitraryBytes**(): `Arbitrary`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 Random bytes, 0 to 512 of them, with no structure at all. Each length bound in this module is
 drawn at fast-check's `"max"` size, so the whole range is reached, not only the short end.
 
 #### Returns
 
-`Arbitrary`\<`Buffer`\<`ArrayBufferLike`\>\>
+`Arbitrary`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 The generator.
 
@@ -134,14 +134,14 @@ fc.sample(arbitraryBytes(), 3).every((bytes) => bytes.length <= 512); // true
 
 ### dicomShapedGarbage()
 
-> **dicomShapedGarbage**(): `Arbitrary`\<`Buffer`\<`ArrayBufferLike`\>\>
+> **dicomShapedGarbage**(): `Arbitrary`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 A preamble and the `DICM` prefix followed by up to 400 random bytes, so the reader gets past the
 Part 10 check and reads garbage as File Meta and Data Set.
 
 #### Returns
 
-`Arbitrary`\<`Buffer`\<`ArrayBufferLike`\>\>
+`Arbitrary`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 The generator.
 
@@ -158,7 +158,7 @@ fc.sample(dicomShapedGarbage(), 1)[0]?.subarray(128, 132).toString(); // "DICM"
 
 ### encodeModel()
 
-> **encodeModel**(`model`): `Buffer`
+> **encodeModel**(`model`): `Uint8Array`
 
 The Part 10 bytes of a model: a preamble, a File Meta group naming the model's transfer syntax,
 and the elements in ascending tag order. The same model always encodes to the same bytes.
@@ -173,7 +173,7 @@ The model, usually from [wellFormedModel](#wellformedmodel).
 
 #### Returns
 
-`Buffer`
+`Uint8Array`
 
 The file's bytes.
 
@@ -191,16 +191,16 @@ parseDicom(bytes).warnings.length; // 0
 
 ### fatalInput()
 
-> **fatalInput**(): `Arbitrary`\<`Buffer`\<`ArrayBufferLike`\>\>
+> **fatalInput**(): `Arbitrary`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 Input the reader refuses with a fatal `DicomParseError`, each with its code: no bytes
-(`EMPTY_INPUT`), text that is not Part 10 (`NOT_DICOM_PART_10`), a File Meta group with no
-Transfer Syntax UID (`INVALID_FILE_META`), and a transfer syntax the reader does not support
-(`UNSUPPORTED_TRANSFER_SYNTAX`).
+(`DICOM_EMPTY_INPUT`), text that is not Part 10 (`DICOM_NOT_PART_10`), a File Meta group with no
+Transfer Syntax UID (`DICOM_INVALID_FILE_META`), and a transfer syntax the reader does not support
+(`DICOM_UNSUPPORTED_TRANSFER_SYNTAX`).
 
 #### Returns
 
-`Arbitrary`\<`Buffer`\<`ArrayBufferLike`\>\>
+`Arbitrary`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 The generator.
 
@@ -227,13 +227,13 @@ fc.assert(
 
 ### fuzzInput()
 
-> **fuzzInput**(): `Arbitrary`\<`Buffer`\<`ArrayBufferLike`\>\>
+> **fuzzInput**(): `Arbitrary`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 What a fuzz run feeds the reader: random bytes, `DICM`-prefixed garbage and truncated files.
 
 #### Returns
 
-`Arbitrary`\<`Buffer`\<`ArrayBufferLike`\>\>
+`Arbitrary`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 The generator.
 
@@ -259,7 +259,7 @@ fc.assert(
 
 ### recoverableInput()
 
-> **recoverableInput**(): `Arbitrary`\<`Buffer`\<`ArrayBufferLike`\>\>
+> **recoverableInput**(): `Arbitrary`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 Everything a lenient reader is fed: mostly files with one recoverable deviation, then refused
 input, truncated files and random bytes. Reading any of them either returns a `Dataset` whose
@@ -267,7 +267,7 @@ warnings carry registered codes, or throws a fatal `DicomParseError`, and nothin
 
 #### Returns
 
-`Arbitrary`\<`Buffer`\<`ArrayBufferLike`\>\>
+`Arbitrary`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 The generator.
 
@@ -293,7 +293,7 @@ fc.assert(
 
 ### truncatedValidFile()
 
-> **truncatedValidFile**(): `Arbitrary`\<`Buffer`\<`ArrayBufferLike`\>\>
+> **truncatedValidFile**(): `Arbitrary`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 A well-formed file cut at a random point: a Patient's Name, Rows, Modality and a sequence of
 undefined length, under each of the four uncompressed transfer syntaxes, cut anywhere from no
@@ -301,7 +301,7 @@ bytes to the whole file. The shape a partial file on disk or a short read takes.
 
 #### Returns
 
-`Arbitrary`\<`Buffer`\<`ArrayBufferLike`\>\>
+`Arbitrary`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 The generator.
 

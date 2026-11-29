@@ -26,6 +26,7 @@ import { type DicomValue, type PersonNameGroup } from "../../../src/dataset/vr/t
 import { type VR } from "../../../src/dictionary/types.js";
 import { parseDicom } from "../../../src/index.js";
 import { buildDicom } from "../../_helpers/build-dicom.js";
+import { bufferOf } from "../../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const REPLACEMENT = String.fromCharCode(0xfffd);
@@ -366,7 +367,7 @@ describe("bytes no designated set decodes are U+FFFD, never another set's readin
     const element = parsed("\\ISO 2022 IR 87", "LT", bytes);
     expect(textOf(element.value)).toBe(REPLACEMENT);
     expect(codes(element.value)).toStrictEqual(["DICOM_CHARSET_BYTES_UNDECODABLE"]);
-    expect(element.rawBytes.equals(bytes)).toBe(true);
+    expect(bufferOf(element.rawBytes).equals(bytes)).toBe(true);
     expect(decodeText(bytes, terms("\\ISO 2022 IR 87"))).toBe(REPLACEMENT);
   });
 
@@ -388,7 +389,7 @@ describe("bytes no designated set decodes are U+FFFD, never another set's readin
     expect(name?.ideographic?.familyName).toBe("洪");
     expect(name?.phonetic?.familyName).toBe("홍");
     expect(codes(element.value)).toStrictEqual(["DICOM_CHARSET_BYTES_UNDECODABLE"]);
-    expect(element.rawBytes.equals(bytes)).toBe(true);
+    expect(bufferOf(element.rawBytes).equals(bytes)).toBe(true);
   });
 
   it("a lone E at a character boundary of ISO-IR 87 is U+FFFD after the whole character", () => {

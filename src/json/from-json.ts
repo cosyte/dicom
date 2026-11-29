@@ -151,7 +151,7 @@ class Writer {
  * The Specific Character Set terms a JSON Data Set names, or `inherited` when it names none.
  * {@link encodeText} reads a `null` first term as the empty one. A term that is neither a string
  * nor `null` is refused as another shape; more than one term, or a set we do not carry (an ISO
- * 2022 term with its code extensions, `GB18030`, `GBK`), as `UNSUPPORTED_CHARACTER_SET`.
+ * 2022 term with its code extensions, `GB18030`, `GBK`), as `DICOM_JSON_UNSUPPORTED_CHARACTER_SET`.
  */
 function charsetOf(
   json: Record<string, unknown>,
@@ -161,13 +161,13 @@ function charsetOf(
   if (!isRecord(attr)) return inherited;
   const value = attr["Value"];
   if (value === undefined) return [];
-  if (!Array.isArray(value)) refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, "00080005");
+  if (!Array.isArray(value)) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, "00080005");
   const terms: readonly unknown[] = value;
   if (terms.some((term) => term !== null && typeof term !== "string")) {
-    refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, "00080005");
+    refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, "00080005");
   }
   if (!carriesCharset(terms.map((term) => term ?? ""))) {
-    refuse(DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET, "00080005");
+    refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET, "00080005");
   }
   return terms;
 }
@@ -191,7 +191,7 @@ function encodeText(text: string, vr: string, terms: readonly unknown[], tag: st
     return Buffer.from(text, "latin1");
   }
   if (first === "ISO_IR 192") return Buffer.from(text);
-  return refuse(DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET, tag);
+  return refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET, tag);
 }
 
 /**
@@ -201,29 +201,29 @@ function encodeText(text: string, vr: string, terms: readonly unknown[], tag: st
  */
 function stringValue(value: unknown, vr: string, tag: string): string {
   if (value === null) return "";
-  if (typeof value !== "string") refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+  if (typeof value !== "string") refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
   if (!isSingleStringVr(vr) && value.includes("\\")) {
-    refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+    refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
   }
   return value;
 }
 
 function personNameText(value: unknown, tag: string): string {
   if (value === null) return "";
-  if (!isRecord(value)) refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+  if (!isRecord(value)) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
   const groups = ["Alphabetic", "Ideographic", "Phonetic"].map((key) => {
     const group = value[key];
     if (group === undefined) return "";
-    if (typeof group !== "string") refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+    if (typeof group !== "string") refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
     // `=` splits the groups and a backslash the values: inside a group, either would change them.
     if (group.includes("=") || group.includes("\\")) {
-      refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+      refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
     }
     return group;
   });
   for (const key of Object.keys(value)) {
     if (key !== "Alphabetic" && key !== "Ideographic" && key !== "Phonetic") {
-      refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+      refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
     }
   }
   // A group the value leaves out after the last it carries writes no `=` (two at most, so linear).
@@ -232,12 +232,13 @@ function personNameText(value: unknown, tag: string): string {
 
 /** A number the JSON gave, checked as a JSON number and against the range of its VR. */
 function numberOf(value: unknown, vr: string, tag: string): number {
-  if (typeof value !== "number") refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
-  if (!Number.isFinite(value)) refuse(DICOM_JSON_ERROR_CODES.UNREPRESENTABLE_NUMBER, tag);
+  if (typeof value !== "number") refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
+  if (!Number.isFinite(value))
+    refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNREPRESENTABLE_NUMBER, tag);
   const range = rangeOf(vr);
   if (range !== undefined) {
     if (!Number.isInteger(value) || value < range[0] || value > range[1]) {
-      refuse(DICOM_JSON_ERROR_CODES.UNREPRESENTABLE_NUMBER, tag);
+      refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNREPRESENTABLE_NUMBER, tag);
     }
   }
   return value;
@@ -247,8 +248,8 @@ function numberOf(value: unknown, vr: string, tag: string): number {
  * A `DS` or `IS` value given as a JSON string, which PS3.18 F.2.3 allows beside a JSON number: its
  * text is written as it is, so the form and the precision of a decimal string are kept. It must be
  * a value of its VR as PS3.5 section 6.2 gives it, leading and trailing spaces aside, and no longer
- * than the 16 bytes of a `DS` or the 12 of an `IS`, or it is `MALFORMED_VALUE`; an `IS` past the
- * range PS3.5 gives it is `UNREPRESENTABLE_NUMBER`, as a JSON number there is. An empty string is
+ * than the 16 bytes of a `DS` or the 12 of an `IS`, or it is `DICOM_JSON_MALFORMED_VALUE`; an `IS` past the
+ * range PS3.5 gives it is `DICOM_JSON_UNREPRESENTABLE_NUMBER`, as a JSON number there is. An empty string is
  * an empty value.
  */
 function numberStringText(value: string, vr: string, tag: string): string {
@@ -259,7 +260,7 @@ function numberStringText(value: string, vr: string, tag: string): string {
     !(ds ? isDecimalString(trimmed) : isIntegerString(trimmed)) ||
     value.length > (ds ? 16 : 12)
   ) {
-    refuse(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE, tag);
+    refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE, tag);
   }
   if (!ds) numberOf(Number(trimmed), vr, tag);
   return value;
@@ -275,7 +276,7 @@ function numberText(value: unknown, vr: string, tag: string): string {
   // Past 16 characters, the same value in the fewest: its significant digits and a power of ten,
   // so 1e16, whose shortest text is 17 digits, is written as "1e16".
   const compact = `${text.startsWith("-") ? "-" : ""}${decimalKey(text)}`;
-  if (compact.length > 16) refuse(DICOM_JSON_ERROR_CODES.UNREPRESENTABLE_NUMBER, tag);
+  if (compact.length > 16) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNREPRESENTABLE_NUMBER, tag);
   return compact;
 }
 
@@ -309,7 +310,7 @@ function binaryNumbers(values: readonly unknown[], vr: string, le: boolean, tag:
         // smallest positive normal value.
         const single = Math.fround(value);
         if (!Number.isFinite(single) || (single !== value && Math.abs(single) < 2 ** -126)) {
-          refuse(DICOM_JSON_ERROR_CODES.UNREPRESENTABLE_NUMBER, tag);
+          refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNREPRESENTABLE_NUMBER, tag);
         }
         if (le) out.writeFloatLE(value, at);
         else out.writeFloatBE(value, at);
@@ -327,7 +328,7 @@ function attributeTags(values: readonly unknown[], le: boolean, tag: string): Bu
   const out = Buffer.alloc(values.length * 4);
   values.forEach((value, i) => {
     if (typeof value !== "string" || !isTagKey(value)) {
-      refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+      refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
     }
     const group = parseInt(value.slice(0, 4), 16);
     const element = parseInt(value.slice(4), 16);
@@ -346,17 +347,18 @@ function attributeTags(values: readonly unknown[], le: boolean, tag: string): Bu
  * The bytes `resolveBulkData` gives for a `BulkDataURI`. PS3.18 section 8.7.3.3.1 serves
  * uncompressed bulk data in Little Endian byte order, so under Explicit VR Big Endian each value of
  * a VR wider than a byte is swapped into the order the Data Set is written in, and bytes that are
- * not a whole number of such values are `MALFORMED_VALUE`. A number VR's bytes must be a whole
+ * not a whole number of such values are `DICOM_JSON_MALFORMED_VALUE`. A number VR's bytes must be a whole
  * number of values in either order. The resolver's own bytes are never changed.
  */
 function bulkData(uri: unknown, vr: string, tag: string, ctx: Context): Buffer {
-  if (typeof uri !== "string") refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+  if (typeof uri !== "string") refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
   const resolved = ctx.resolveBulkData?.(uri, vr);
-  if (resolved === undefined) refuse(DICOM_JSON_ERROR_CODES.BULK_DATA_UNRESOLVED, tag);
+  if (resolved === undefined) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_BULK_DATA_UNRESOLVED, tag);
   const bytes = Buffer.from(resolved);
   const width = bulkDataWidth(vr);
   const checked = !ctx.encoding.le || !isBinaryVr(vr);
-  if (checked && bytes.length % width !== 0) refuse(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE, tag);
+  if (checked && bytes.length % width !== 0)
+    refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE, tag);
   if (ctx.encoding.le) return bytes;
   if (width === 2) return bytes.swap16();
   if (width === 4) return bytes.swap32();
@@ -379,16 +381,18 @@ function scalarValue(
   if (isBinaryVr(vr)) {
     // A binary VR carries its bytes one way: never as a Value, never both inline and by URI.
     if (value !== undefined || (inline !== undefined && uri !== undefined)) {
-      refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+      refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
     }
     if (inline !== undefined) {
       // PS3.18 F.2.7 defers the form of an InlineBinary to PS3.19, which names no byte order:
       // under Big Endian a value whose bytes would need swapping is refused, never guessed at.
-      if (!le && isSwappedBinaryVr(vr)) refuse(DICOM_JSON_ERROR_CODES.UNSUPPORTED_BYTE_ORDER, tag);
-      if (typeof inline !== "string") refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+      if (!le && isSwappedBinaryVr(vr))
+        refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_BYTE_ORDER, tag);
+      if (typeof inline !== "string") refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
       const bytes = Buffer.from(inline, "base64");
       // Node's decoder skips what is not base64, so only the canonical encoding of the bytes is read.
-      if (bytes.toString("base64") !== inline) refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+      if (bytes.toString("base64") !== inline)
+        refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
       return bytes;
     }
     if (uri !== undefined) return bulkData(uri, vr, tag, ctx);
@@ -396,19 +400,19 @@ function scalarValue(
   }
   // InlineBinary is for the binary VRs only, and a BulkDataURI for the VRs PS3.18 F.2.2 names,
   // never beside a Value.
-  if (inline !== undefined) refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+  if (inline !== undefined) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
   if (uri !== undefined) {
     if (value !== undefined || !takesBulkDataUri(vr)) {
-      refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+      refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
     }
     const bytes = bulkData(uri, vr, tag, ctx);
     if (isTextVr(vr)) fetchedText(bytes, vr, tag);
     return bytes;
   }
   if (value === undefined && (vr === "SV" || vr === "UV")) return Buffer.alloc(0);
-  if (!hasValueForm(vr)) refuse(DICOM_JSON_ERROR_CODES.UNSUPPORTED_VR, tag);
+  if (!hasValueForm(vr)) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_VR, tag);
   if (value === undefined) return Buffer.alloc(0);
-  if (!Array.isArray(value)) refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+  if (!Array.isArray(value)) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
   const values: readonly unknown[] = value;
   if (numberWidth(vr) !== undefined) return binaryNumbers(values, vr, le, tag);
   if (vr === "AT") return attributeTags(values, le, tag);
@@ -437,7 +441,7 @@ function fetchedText(bytes: Buffer, vr: string, tag: string): void {
 /** The text of a text VR's values: joined by backslashes, before it is encoded. */
 function textValue(values: readonly unknown[], vr: string, tag: string): string {
   if (isSingleStringVr(vr) && values.length > 1) {
-    refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+    refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
   }
   let texts: string[];
   if (vr === "PN") texts = values.map((v) => personNameText(v, tag));
@@ -446,7 +450,7 @@ function textValue(values: readonly unknown[], vr: string, tag: string): string 
   const text = texts.join("\\");
   // PS3.5 section 6.2: no control character but TAB, LF, FF and CR in LT, ST and UT, none in
   // another VR, and ESC only for code extensions, which are not carried.
-  if (hasForbiddenControl(text, vr)) refuse(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE, tag);
+  if (hasForbiddenControl(text, vr)) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE, tag);
   return text;
 }
 
@@ -460,7 +464,7 @@ function writeItems(
   depth: number,
 ): void {
   for (const item of items) {
-    if (!isRecord(item)) refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+    if (!isRecord(item)) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
     w.u16(0xfffe);
     w.u16(0xe000);
     if (ctx.undefinedLength) {
@@ -480,7 +484,7 @@ function writeItems(
 
 /** Refuse a value longer than the largest even length its Value Length Field holds. */
 function refuseIfLonger(length: number, max: number, tag: string): void {
-  if (length > max) refuse(DICOM_JSON_ERROR_CODES.VALUE_TOO_LONG, tag);
+  if (length > max) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_VALUE_TOO_LONG, tag);
 }
 
 function writeHeader(
@@ -559,18 +563,19 @@ function writeDataset(
   const entries: [number, string, unknown][] = [];
   const seen = new Set<string>();
   for (const [key, attr] of Object.entries(json)) {
-    if (!isTagKey(key)) refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, undefined);
+    if (!isTagKey(key)) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, undefined);
     const tag = key.toUpperCase();
-    if (seen.has(tag)) refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+    if (seen.has(tag)) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
     seen.add(tag);
     const n = parseInt(tag, 16);
     const group = Math.floor(n / 0x10000);
     // File Meta Information is not part of a Data Set, and FFFE tags are item delimitation.
-    if (group === 0x0002 || group === 0xfffe) refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+    if (group === 0x0002 || group === 0xfffe)
+      refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
     // PS3.5 section 7.8.1: "Elements with Tags (0001,xxxx), (0003,xxxx), (0005,xxxx), (0007,xxxx)
     // and (FFFF,xxxx) shall not be used."
     if ((group <= 0x0007 && group % 2 === 1) || group === 0xffff) {
-      refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+      refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
     }
     entries.push([n, tag, attr]);
   }
@@ -579,16 +584,17 @@ function writeDataset(
     const group = Math.floor(n / 0x10000);
     const element = n % 0x10000;
     if (!isRecord(attr) || typeof attr["vr"] !== "string") {
-      refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+      refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
     }
     const vr = attr["vr"];
     if (vr === "SQ") {
       if (attr["InlineBinary"] !== undefined || attr["BulkDataURI"] !== undefined) {
-        refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
+        refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
       }
       const items = attr["Value"] ?? [];
-      if (!Array.isArray(items)) refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, tag);
-      if (depth >= NESTING_DEPTH_LIMIT) refuse(DICOM_JSON_ERROR_CODES.NESTING_TOO_DEEP, tag);
+      if (!Array.isArray(items)) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, tag);
+      if (depth >= NESTING_DEPTH_LIMIT)
+        refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_NESTING_TOO_DEEP, tag);
       writeSequence(w, group, element, items, tag, terms, ctx, depth + 1);
       continue;
     }
@@ -608,10 +614,10 @@ function writeDataset(
  *
  * - The VR: under Implicit VR Little Endian no VR is written, and the reader takes the one PS3.5
  *   and the dictionary give the tag (`UN` for a private one), so a value written as one VR would be
- *   read as another: `SS` -1 as `US` 65535. That is `VR_MISMATCH`.
+ *   read as another: `SS` -1 as `US` 65535. That is `DICOM_JSON_VR_MISMATCH`.
  * - The text of a text VR, as {@link textOf} reads it through the reader's own decoder under the
  *   Specific Character Set the reader gives the element, against the text the JSON asked for and
- *   the one pad character an odd length takes. Any difference is `UNSUPPORTED_CHARACTER_SET`: the
+ *   the one pad character an odd length takes. Any difference is `DICOM_JSON_UNSUPPORTED_CHARACTER_SET`: the
  *   set the text was encoded in does not give it back (a character past U+007F under the default
  *   repertoire, a C1 code point under `ISO_IR 100`, a lone surrogate under `ISO_IR 192`).
  *
@@ -626,7 +632,7 @@ function refuseChangedElements(json: Record<string, unknown>, ds: Dataset): void
     const el = ds.get(tag);
     // Stryker disable next-line OptionalChaining: equivalent, the reader reads back every element written; the check is there so a dropped one is refused with a code
     const vr = el?.vr;
-    if (vr !== fields["vr"]) refuse(DICOM_JSON_ERROR_CODES.VR_MISMATCH, tag);
+    if (vr !== fields["vr"]) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_VR_MISMATCH, tag);
     const read = el as Element;
     if (vr === "SQ") {
       // The reader descends every Sequence it reads as SQ, one Item for each the JSON gives.
@@ -640,16 +646,16 @@ function refuseChangedElements(json: Record<string, unknown>, ds: Dataset): void
     if (fields["BulkDataURI"] !== undefined) {
       // Text fetched by URI has no JSON text to compare, and `fetchedText` has checked its form:
       // bytes its set does not define are refused as inline text its set does not encode is.
-      textOf(read, DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET);
+      textOf(read, DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET);
       continue;
     }
     // `writeDataset` has already refused a `Value` that is not an array, and wrote this text.
     const text = textValue((fields["Value"] ?? []) as readonly unknown[], read.vr, tag);
     // Bytes the set does not define are text it does not encode, refused as such.
-    const back = textOf(read, DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET);
+    const back = textOf(read, DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET);
     const pad = read.vr === "UI" ? "\0" : " ";
     if (back !== text && back !== `${text}${pad}`) {
-      refuse(DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET, tag);
+      refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET, tag);
     }
   }
 }
@@ -678,34 +684,34 @@ function refuseChangedElements(json: Record<string, unknown>, ds: Dataset): void
  * @param options - The File Meta to write under, how to delimit Sequences, and how to resolve a
  *   `BulkDataURI`. Optional: every field has a default.
  * @returns The Data Set, read by `parseDicom`.
- * @throws {DicomJsonError} rather than guess: `INVALID_JSON` for an object of another shape,
- *   `UNSUPPORTED_TRANSFER_SYNTAX` for a Transfer Syntax other than the four uncompressed and
- *   Deflated ones, `UNSUPPORTED_VR` for an `SV` or `UV` `Value`, whose form we have not read in a
+ * @throws {DicomJsonError} rather than guess: `DICOM_JSON_INVALID_JSON` for an object of another shape,
+ *   `DICOM_JSON_UNSUPPORTED_TRANSFER_SYNTAX` for a Transfer Syntax other than the four uncompressed and
+ *   Deflated ones, `DICOM_JSON_UNSUPPORTED_VR` for an `SV` or `UV` `Value`, whose form we have not read in a
  *   pinned copy of PS3.18 and which a JSON number does not hold past 2^53, or a VR PS3.5 does not
  *   define,
- *   `BULK_DATA_UNRESOLVED` for a `BulkDataURI` nothing resolved, `UNSUPPORTED_CHARACTER_SET` for
+ *   `DICOM_JSON_BULK_DATA_UNRESOLVED` for a `BulkDataURI` nothing resolved, `DICOM_JSON_UNSUPPORTED_CHARACTER_SET` for
  *   text its Specific Character Set is not encoded under here or that the written Data Set does
  *   not read back as (a character past U+007F under the default repertoire, which is ISO-IR 6, a
  *   C1 code point under `ISO_IR 100`, which no set defines, or a lone surrogate under
- *   `ISO_IR 192`), `UNSUPPORTED_BYTE_ORDER` for an
+ *   `ISO_IR 192`), `DICOM_JSON_UNSUPPORTED_BYTE_ORDER` for an
  *   `OW`, `OF`, `OD`, `OL` or `OV` `InlineBinary` under Explicit VR Big Endian, whose byte order
- *   the annex leaves open, `UNREPRESENTABLE_NUMBER` for
+ *   the annex leaves open, `DICOM_JSON_UNREPRESENTABLE_NUMBER` for
  *   a number out of its VR's range (an `IS` string's included) or an `FL` number float32 does not
- *   hold, `MALFORMED_VALUE` for a `DS` or `IS` string, given or fetched, that is not one or is
- *   longer than its VR allows, or bulk data that is not a whole number of values of its VR, `VALUE_TOO_LONG` for a
- *   value its Value Length Field cannot hold, and `VR_MISMATCH` for an attribute whose VR the
+ *   hold, `DICOM_JSON_MALFORMED_VALUE` for a `DS` or `IS` string, given or fetched, that is not one or is
+ *   longer than its VR allows, or bulk data that is not a whole number of values of its VR, `DICOM_JSON_VALUE_TOO_LONG` for a
+ *   value its Value Length Field cannot hold, and `DICOM_JSON_VR_MISMATCH` for an attribute whose VR the
  *   written Data Set does not read back with, as under Implicit VR Little Endian, where no VR is
  *   written. One value holding a delimiter its VR splits on (a backslash in a multi-valued string
- *   or a Person Name, an `=` in a Person Name group) is `INVALID_JSON`, never split, and so is a
+ *   or a Person Name, an `=` in a Person Name group) is `DICOM_JSON_INVALID_JSON`, never split, and so is a
  *   tag in group `0001`, `0003`, `0005`, `0007` or `FFFF`. A Specific
  *   Character Set of more than one value, or one we do not carry (an ISO 2022 term, `GB18030`,
- *   `GBK`), at any depth, is `UNSUPPORTED_CHARACTER_SET`; an `InlineBinary` on a VR that is not
- *   binary, or a `BulkDataURI` on a VR F.2.2 does not name or beside a `Value`, is `INVALID_JSON`;
+ *   `GBK`), at any depth, is `DICOM_JSON_UNSUPPORTED_CHARACTER_SET`; an `InlineBinary` on a VR that is not
+ *   binary, or a `BulkDataURI` on a VR F.2.2 does not name or beside a `Value`, is `DICOM_JSON_INVALID_JSON`;
  *   text, given or fetched, holding a control character its VR does not allow, ESC among them, is
- *   `MALFORMED_VALUE`, and fetched text bytes its set does not define are
- *   `UNSUPPORTED_CHARACTER_SET` (bytes that are not UTF-8 under `ISO_IR 192` `MALFORMED_VALUE`); Sequences nested more than 64 deep
- *   are `NESTING_TOO_DEEP`; and any other error, one the `resolveBulkData` option threw included,
- *   is `CONVERSION_FAILED`: no other error leaves this function.
+ *   `DICOM_JSON_MALFORMED_VALUE`, and fetched text bytes its set does not define are
+ *   `DICOM_JSON_UNSUPPORTED_CHARACTER_SET` (bytes that are not UTF-8 under `ISO_IR 192` `DICOM_JSON_MALFORMED_VALUE`); Sequences nested more than 64 deep
+ *   are `DICOM_JSON_NESTING_TOO_DEEP`; and any other error, one the `resolveBulkData` option threw included,
+ *   is `DICOM_JSON_CONVERSION_FAILED`: no other error leaves this function.
  * @example
  * ```ts
  * import { fromDicomJson, parseDicom, serializeDicom, toDicomJson } from "@cosyte/dicom";
@@ -729,8 +735,9 @@ function datasetFrom(json: DicomJsonDataset, options: FromDicomJsonOptions): Dat
   // element, when the caller names no File Meta.
   const fileMeta: FileMeta = options.fileMeta ?? { transferSyntaxUID: "1.2.840.10008.1.2.1" };
   const encoding = encodingOf(fileMeta.transferSyntaxUID);
-  if (encoding === undefined) refuse(DICOM_JSON_ERROR_CODES.UNSUPPORTED_TRANSFER_SYNTAX, undefined);
-  if (!isRecord(json)) refuse(DICOM_JSON_ERROR_CODES.INVALID_JSON, undefined);
+  if (encoding === undefined)
+    refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_TRANSFER_SYNTAX, undefined);
+  if (!isRecord(json)) refuse(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON, undefined);
   const ctx: Context = {
     encoding,
     undefinedLength: options.sequenceLength === "undefined",

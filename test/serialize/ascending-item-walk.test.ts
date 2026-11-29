@@ -20,6 +20,7 @@ import { describe, expect, it } from "vitest";
 import { Dataset, Element, Item, parseDicom, serializeDicom } from "../../src/index.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const TS_EXPLICIT_BE = "1.2.840.10008.1.2.2";
@@ -121,7 +122,7 @@ function holding(sq: Element, transferSyntax = TS_EXPLICIT_LE): Dataset {
 
 /** The tags of each Item of the written Sequence, in the order they were written. */
 function writtenItems(ds: Dataset): readonly (readonly Tag[])[] {
-  const items = parseDicom(serializeDicom(ds)).get(SEQUENCE)?.items ?? [];
+  const items = parseDicom(serializeDicom(ds, { normalize: true })).get(SEQUENCE)?.items ?? [];
   return items.map((item) => item.elements().map((el) => el.tag));
 }
 
@@ -221,14 +222,14 @@ describe("an ascending Item with elements whose own bytes do not show where they
       sequence([item], [itemModel(0, [value.model, first.model, second.model, meaning.model])]),
     );
 
-    const written = serializeDicom(ds);
-    const at = (bytes: Buffer): number => written.indexOf(bytes);
+    const written = serializeDicom(ds, { normalize: true });
+    const at = (bytes: Buffer): number => bufferOf(written).indexOf(bytes);
 
     expect(at(value.bytes)).toBeLessThan(at(meaning.bytes));
     expect(at(meaning.bytes)).toBeLessThan(at(first.bytes));
     expect(at(first.bytes)).toBeLessThan(at(second.bytes));
     // The Item's length is unchanged: only whole spans moved inside it.
-    expect(written.includes(item.subarray(0, 8))).toBe(true);
+    expect(bufferOf(written).includes(item.subarray(0, 8))).toBe(true);
   });
 });
 
@@ -259,12 +260,16 @@ describe("a hand-built Sequence whose declared length runs past its own bytes", 
 
     it(`${order}: an Item tag cut in half`, () => {
       const raw = Buffer.concat([header(100), wireTag("FFFEE000", littleEndian).subarray(0, 2)]);
-      expect(() => serializeDicom(holding(element(raw), syntax))).toThrow(RangeError);
+      expect(() => serializeDicom(holding(element(raw), syntax), { normalize: true })).toThrow(
+        RangeError,
+      );
     });
 
     it(`${order}: an Item with no room for its length`, () => {
       const raw = Buffer.concat([header(100), wireTag("FFFEE000", littleEndian)]);
-      expect(() => serializeDicom(holding(element(raw), syntax))).toThrow(RangeError);
+      expect(() => serializeDicom(holding(element(raw), syntax), { normalize: true })).toThrow(
+        RangeError,
+      );
     });
   }
 });

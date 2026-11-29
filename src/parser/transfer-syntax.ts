@@ -2,7 +2,7 @@
  * Transfer Syntax dispatch table: maps TS UIDs to per-strategy parsers.
  *
  * A frozen `Readonly<Record<string, ParserStrategy>>`. Three groups of UIDs are
- * registered, and every other UID is refused with `UNSUPPORTED_TRANSFER_SYNTAX`:
+ * registered, and every other UID is refused with `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`:
  *
  *   - The four native syntaxes, each with its own reader: Implicit VR LE,
  *     Explicit VR LE, Explicit VR BE and Deflated Explicit VR LE (the
@@ -70,7 +70,7 @@ function entriesFor(uids: readonly string[], strategy: ParserStrategy): [string,
  * Referenced UIDs of sections A.6, A.7, A.11 and A.12, the two Explicit VR LE
  * ones on that reader and the two Deflate ones on the Deflated reader. Any other
  * UID, including the SMPTE ST 2110 syntaxes and every retired UID, is a fatal
- * `UNSUPPORTED_TRANSFER_SYNTAX` from `parseDicom`.
+ * `DICOM_UNSUPPORTED_TRANSFER_SYNTAX` from `parseDicom`.
  * @internal
  */
 export const TRANSFER_SYNTAX_PARSERS: Readonly<Record<string, ParserStrategy>> = Object.freeze({

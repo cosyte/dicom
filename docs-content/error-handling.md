@@ -11,34 +11,36 @@ Every error the library throws is one of the typed classes below, each exported 
 
 ## `DicomParseError`
 
-Thrown by `parseDicom` on a Tier-3 fatal code, and on an escalated warning ([below](#when-a-warning-becomes-a-throw)). Carries the byte position, the **frame** that position is counted in, a registry-composed message, and a 16-byte hex `snippet` of the source. A code can stand for several structural reasons, and `INVALID_FILE_META` stands for most of them: a File Meta group that cannot be read, and a Data Set after it that is cut short or malformed, such as an element or Item whose declared length reaches past the end of the bytes. The message says which reason; nothing else on the error names it. **The message is looked up in a frozen registry and its factories take no tag, no wire-length parameter and no count of the bytes left in the buffer**, so none of them can be interpolated. The reason is not that such a fatal fires only on a lying length field: it fires on an honestly truncated file too, where nothing is fabricated and the transport simply lost bytes. Measured on a spec-clean object cut short by two bytes, `parseDicom` throws `INVALID_FILE_META` for an element whose Value Length reaches past the end of the input, with every declared length in the file honest. The bound covers both because the withheld numbers are four bytes a sender wrote either way, and because on the desynchronized reading those four bytes are somebody's name: an under-declaring `ST` carrier holding `"MR BRAIN SMITHSON "` once rendered `declared length=1330858068`, which is `"THSO"`.
+Thrown by `parseDicom` on a Tier-3 fatal code, and on an escalated warning ([below](#when-a-warning-becomes-a-throw)). Carries the byte position, the **frame** that position is counted in, and a registry-composed message. It carries no byte of the input. A code can stand for several structural reasons, and `DICOM_INVALID_FILE_META` stands for most of them: a File Meta group that cannot be read, and a Data Set after it that is cut short or malformed, such as an element or Item whose declared length reaches past the end of the bytes. The message says which reason; nothing else on the error names it. **The message is looked up in a frozen registry and its factories take no tag, no wire-length parameter and no count of the bytes left in the buffer**, so none of them can be interpolated. The reason is not that such a fatal fires only on a lying length field: it fires on an honestly truncated file too, where nothing is fabricated and the transport simply lost bytes. Measured on a spec-clean object cut short by two bytes, `parseDicom` throws `DICOM_INVALID_FILE_META` for an element whose Value Length reaches past the end of the input, with every declared length in the file honest. The bound covers both because the withheld numbers are four bytes a sender wrote either way, and because on the desynchronized reading those four bytes are somebody's name: an under-declaring `ST` carrier holding `"MR BRAIN SMITHSON "` once rendered `declared length=1330858068`, which is `"THSO"`.
 
-`err.byteOffset` locates the element, and **`err.offsetFrame` says which coordinate system that number is counted in** (`OFFSET_FRAMES`: `"input"`, `"inflated-dataset"`, `"value-slice"`). Only in `"input"` is it an index into the buffer you passed in. A defined-length Sequence Item is parsed from a slice, so an offset raised inside one counts from that Item, and the same file reports `0`, `24`, or `40` for the same defect depending on where in the Item it sits. **Where a slice begins is deliberately not published**, because the distance between two frames is a declared Value Length off the wire. The frame is in the `Error.message` suffix too, which now reads `(offset=N frame=F)`, so a string match on that suffix stops matching. `err.code` is unchanged. `DicomParseWarning.position` still carries no frame beyond its `deflated` flag, and `Element.byteOffset` carries none at all: both are pre-existing and neither is closed here. On every fatal but one the snippet is raw input, cut in the frame that offset is counted in: treat it as PHI and redact it at your own boundary. The exception is `UNSUPPORTED_TRANSFER_SYNTAX`, where the slot carries PS3.6's own name for the unsupported UID (`"SMPTE ST 2110-20 Uncompressed Progressive Active Video"`) when the registry publishes one, and 16 raw bytes only when it does not. That is deliberate, it predates the frame, and it is named here rather than left to a universal that would be false on the first code an object under a refused syntax reaches.
+A caller's own mistake is a `DicomParseError` too, at offset 0 in the `"input"` frame, so nothing the library throws is a native `TypeError` or `RangeError`: `DICOM_INVALID_OPTION` for an option the call does not take (a `stopBeforeTag` that is not eight hexadecimal digits, a `fallbackCharacterSet` outside `FALLBACK_CHARACTER_SETS`, a `maxBytes` that is not a positive whole number), `DICOM_INVALID_SOURCE` for a `readDicomHeader` source, or a chunk of one, that is not bytes, and `DICOM_HEADER_LIMIT_REACHED` when `readDicomHeader` reads `maxBytes` without reaching its stop. None of the messages echoes the value refused. An error from the file system that `readDicomHeader` opens a path on (a file that does not exist, say) reaches you as Node raised it.
+
+`err.byteOffset` locates the element, and **`err.offsetFrame` says which coordinate system that number is counted in** (`OFFSET_FRAMES`: `"input"`, `"inflated-dataset"`, `"value-slice"`). Only in `"input"` is it an index into the buffer you passed in. A defined-length Sequence Item is parsed from a slice, so an offset raised inside one counts from that Item, and the same file reports `0`, `24`, or `40` for the same defect depending on where in the Item it sits. **Where a slice begins is deliberately not published**, because the distance between two frames is a declared Value Length off the wire. The frame is in the `Error.message` suffix too, which now reads `(offset=N frame=F)`, so a string match on that suffix stops matching. `err.code` is unchanged. `DicomParseWarning.position` still carries no frame beyond its `deflated` flag, and `Element.byteOffset` carries none at all: both are pre-existing and neither is closed here. `err.snippet` is deprecated and always the empty string; it once held up to 16 bytes of the input as hex, and it is removed in the next minor release.
 
 ```ts runnable
-import { parseDicom, DicomParseError, FATAL_CODES } from "@cosyte/dicom";
+import { parseDicom, DicomParseError, DICOM_FATAL_CODES } from "@cosyte/dicom";
 
 let caught: string | undefined;
 try {
   parseDicom(Buffer.alloc(0));
 } catch (err) {
-  if (err instanceof DicomParseError && err.code === FATAL_CODES.EMPTY_INPUT) {
+  if (err instanceof DicomParseError && err.code === DICOM_FATAL_CODES.DICOM_EMPTY_INPUT) {
     caught = err.code;
   }
 }
-caught; // => "EMPTY_INPUT"
+caught; // => "DICOM_EMPTY_INPUT"
 ```
 
 ## When a warning becomes a throw
 
-A Tier-2 warning is escalated to a throw in two ways: `{ strict: true }` escalates every warning, and a profile's `escalate` list escalates the codes it names (`profiles.strict` names a set of them). **An escalated warning is thrown as a `DicomParseError` whose `code` is the warning's own code**, such as `DICOM_MISSING_PREAMBLE`, not a member of `FATAL_CODES`. Its `message` is the warning's registry message, and `byteOffset`, `offsetFrame` and `snippet` locate the warning the same way they locate a fatal. The warning is not also added to `ds.warnings`, and `onWarning` does not fire for it.
+A Tier-2 warning is escalated to a throw in two ways: `{ strict: true }` escalates every warning, and a profile's `escalate` list escalates the codes it names (`profiles.strict` names a set of them). **An escalated warning is thrown as a `DicomParseError` whose `code` is the warning's own code**, such as `DICOM_MISSING_PREAMBLE`, not a member of `DICOM_FATAL_CODES`. Its `message` is the warning's registry message, and `byteOffset` and `offsetFrame` locate the warning the same way they locate a fatal. The warning is not also added to `ds.warnings`, and `onWarning` does not fire for it.
 
 `DICOM_PARSE_STOPPED_BEFORE_TAG` and `DICOM_CHARSET_ASSUMED` are the exceptions and are never escalated. `DICOM_PARSE_STOPPED_BEFORE_TAG` says a parse given `stopBeforeTag` stopped where it was asked to, and `DICOM_CHARSET_ASSUMED` says a parse given `fallbackCharacterSet` read text under that set. Neither reports a fault in the file, so `{ strict: true }` and a profile's `escalate` list both leave them warnings.
 
-So `err.code` is typed `FatalCode | WarningCode`, not `FatalCode` alone. Test for the fatal codes you handle and treat any other `code` as an escalated warning: `err.code in FATAL_CODES` tells the two apart, and a `switch` over `err.code` needs a `default` branch. Do not list every warning code instead: the warning registry grows between releases, so that union is open (see [Compatibility](./compatibility.md#exports-that-grow-between-releases)).
+So `err.code` is typed `DicomFatalCode | DicomWarningCode`, not `DicomFatalCode` alone. Test for the fatal codes you handle and treat any other `code` as an escalated warning: `err.code in DICOM_FATAL_CODES` tells the two apart, and a `switch` over `err.code` needs a `default` branch. Do not list every warning code instead: the warning registry grows between releases, so that union is open (see [Compatibility](./compatibility.md#exports-that-grow-between-releases)).
 
 ```ts runnable
-import { parseDicom, DicomParseError, FATAL_CODES } from "@cosyte/dicom";
+import { parseDicom, DicomParseError, DICOM_FATAL_CODES } from "@cosyte/dicom";
 
 // Synthetic object with the preamble omitted: a tolerated quirk, escalated here.
 const buf = Buffer.from(
@@ -53,7 +55,7 @@ try {
 } catch (err) {
   if (err instanceof DicomParseError) {
     code = err.code;
-    fatal = err.code in FATAL_CODES;
+    fatal = err.code in DICOM_FATAL_CODES;
   }
 }
 code; // => "DICOM_MISSING_PREAMBLE"
@@ -62,15 +64,15 @@ fatal; // => false
 
 ## `DicomValueError`
 
-Thrown only by `image.frame(i)`: `FRAME_INDEX_OUT_OF_RANGE` for an index outside `[0, numberOfFrames)`, or `MISSING_REQUIRED_FUNCTIONAL_GROUP` when an enhanced object lacks a required geometry macro in both the Per-Frame and Shared groups. Value decode (`element.value`) never throws. It warns and returns `null`/typed-absent instead.
+Thrown only by `image.frame(i)`: `DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE` for an index outside `[0, numberOfFrames)`, or `DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP` when an enhanced object lacks a required geometry macro in both the Per-Frame and Shared groups. Value decode (`element.value`) never throws. It warns and returns `null`/typed-absent instead.
 
 ## `DicomSerializeError`
 
-Thrown by `serializeDicom` for `MISSING_TRANSFER_SYNTAX` (the dataset names no transfer syntax to write in), `UNSUPPORTED_TRANSFER_SYNTAX`, or `INVALID_ENCAPSULATED_PIXEL_DATA` (a PS3.5 2026c section A.4 object whose top-level Pixel Data is absent, native, beside Float or Double Float Pixel Data, or a fragment stream section A.4 does not allow: undelimited, an odd or undefined Item Length, or an empty fragment), `DIRECTORY_OFFSET_UNRESOLVED` (a DICOMDIR offset the writer cannot tie to a Directory Record the dataset holds, refused rather than written stale or as zero) `DIRECTORY_OFFSET_DEFLATED` (a Deflated DICOMDIR carrying a non-zero record offset), or `VALUE_TOO_LONG_FOR_VR` (a Private Creator or File Meta value past 65,534 bytes in a VR with a 16-bit length, which PS3.5 forbids writing as `UN`). The message is a fixed string.
+Thrown by `serializeDicom` for `DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX` (the dataset names no transfer syntax to write in), `DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX`, or `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA` (a PS3.5 2026c section A.4 object whose top-level Pixel Data is absent, native, beside Float or Double Float Pixel Data, or a fragment stream section A.4 does not allow: undelimited, an odd or undefined Item Length, or an empty fragment), `DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED` (a DICOMDIR offset the writer cannot tie to a Directory Record the dataset holds, refused rather than written stale or as zero) `DICOM_SERIALIZE_DIRECTORY_OFFSET_DEFLATED` (a Deflated DICOMDIR carrying a non-zero record offset), or `DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR` (a Private Creator or File Meta value past 65,534 bytes in a VR with a 16-bit length, which PS3.5 forbids writing as `UN`). The message is a fixed string.
 
 ## `DicomJsonError`
 
-Thrown by `toDicomJson` and `fromDicomJson` when a value cannot cross between Part 10 and the DICOM JSON Model without being changed or guessed at: `UNSUPPORTED_VR`, `UNSUPPORTED_ELEMENT`, `UNSUPPORTED_BYTE_ORDER`, `UNREPRESENTABLE_NUMBER`, `MALFORMED_VALUE`, `INVALID_JSON`, `BULK_DATA_UNRESOLVED`, `BULK_DATA_URI_REQUIRED`, `UNSUPPORTED_CHARACTER_SET`, `UNSUPPORTED_TRANSFER_SYNTAX`, `VALUE_TOO_LONG`, `VR_MISMATCH`, `NESTING_TOO_DEEP` and `CONVERSION_FAILED` (`DICOM_JSON_ERROR_CODES`). No other error leaves either converter: one a callback throws is replaced by `CONVERSION_FAILED`, and not kept. The message is fixed text and `err.tag` is the element's tag only when PS3.6 registers it one at a time, `"<withheld>"` otherwise, so neither carries a value. [Serialization](./serialization.md#the-dicom-json-model) says what each code refuses.
+Thrown by `toDicomJson` and `fromDicomJson` when a value cannot cross between Part 10 and the DICOM JSON Model without being changed or guessed at: `DICOM_JSON_UNSUPPORTED_VR`, `DICOM_JSON_UNSUPPORTED_ELEMENT`, `DICOM_JSON_UNSUPPORTED_BYTE_ORDER`, `DICOM_JSON_UNREPRESENTABLE_NUMBER`, `DICOM_JSON_MALFORMED_VALUE`, `DICOM_JSON_INVALID_JSON`, `DICOM_JSON_BULK_DATA_UNRESOLVED`, `DICOM_JSON_BULK_DATA_URI_REQUIRED`, `DICOM_JSON_UNSUPPORTED_CHARACTER_SET`, `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`, `DICOM_JSON_VALUE_TOO_LONG`, `DICOM_JSON_VR_MISMATCH`, `DICOM_JSON_NESTING_TOO_DEEP` and `DICOM_JSON_CONVERSION_FAILED` (`DICOM_JSON_ERROR_CODES`). No other error leaves either converter: one a callback throws is replaced by `DICOM_JSON_CONVERSION_FAILED`, and not kept. The message is fixed text and `err.tag` is the element's tag only when PS3.6 registers it one at a time, `"<withheld>"` otherwise, so neither carries a value. [Serialization](./serialization.md#the-dicom-json-model) says what each code refuses.
 
 ```ts runnable
 import { fromDicomJson, DicomJsonError } from "@cosyte/dicom";
@@ -84,12 +86,12 @@ try {
 } catch (err) {
   if (err instanceof DicomJsonError) code = err.code;
 }
-code; // => "INVALID_JSON"
+code; // => "DICOM_JSON_INVALID_JSON"
 ```
 
-## `ProfileDefinitionError` · `DeidentifyError`
+## `DicomProfileDefinitionError` · `DicomDeidentifyError`
 
-`defineProfile()` throws `ProfileDefinitionError` for a structurally invalid profile; `deidentify()` throws `DeidentifyError` (`INVALID_OPTIONS`) for an unknown Retain option or malformed UID root, and `DeidentifyError` (`UNSUPPORTED_TRANSFER_SYNTAX`) for a `Dataset` under one of the four JPIP Referenced syntaxes, whatever the options, because its Pixel Data Provider URL `(0028,7FE0)` has no PS3.15 Table E.1-1 action and would be kept by omission. Both messages carry only structural facts (option names, the UID root) or a fixed string, never a decoded value.
+`defineDicomProfile()` throws `DicomProfileDefinitionError` (`DICOM_PROFILE_INVALID_DEFINITION`, from `DICOM_PROFILE_ERROR_CODES`) for a structurally invalid profile; `deidentify()` throws `DicomDeidentifyError` (`DICOM_DEIDENT_INVALID_OPTIONS`) for an unknown Retain option or malformed UID root, and `DicomDeidentifyError` (`DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`) for a `Dataset` under one of the four JPIP Referenced syntaxes, whatever the options, because its Pixel Data Provider URL `(0028,7FE0)` has no PS3.15 Table E.1-1 action and would be kept by omission. Both messages carry only structural facts (option names, the UID root) or a fixed string, never a decoded value.
 
 ## What is safe to log
 
@@ -140,7 +142,7 @@ What sits behind the table:
   those bytes. `Element.privateCreator` is safe to log: it reads `<withheld>` unless the active
   profile names the creator.
 - `FileMeta.transferSyntaxUID` is one of a closed set of syntaxes, safe to log: a parse goes on
-  only for a syntax it supports and throws `UNSUPPORTED_TRANSFER_SYNTAX` for any other. The other
+  only for a syntax it supports and throws `DICOM_UNSUPPORTED_TRANSFER_SYNTAX` for any other. The other
   File Meta UIDs, the implementation name and the Application Entity Title are what the sender
   wrote, and `fileMetaInformationVersion` is two bytes it wrote.
 - `ImageView.rescaleType` is a Long String (LO) the sender writes. `modalityLutSequence` and
@@ -163,17 +165,19 @@ What sits behind the table:
 **A warning**, `DicomParseWarning`, on `ds.warnings`, through `onWarning`, and on a decoded value's
 own `warnings`:
 
-| Type                | Safe to log                                                                                                 | File content |
-| ------------------- | ----------------------------------------------------------------------------------------------------------- | ------------ |
-| `DicomParseWarning` | `DicomParseWarning.code`, `DicomParseWarning.message`, `DicomParseWarning.position`                         | none         |
-| `DicomPosition`     | `DicomPosition.byteOffset`, `DicomPosition.fileMeta`, `DicomPosition.deflated`, `DicomPosition.contextPath` | none         |
+| Type                | Safe to log                                                                                                                                    | File content |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `DicomParseWarning` | `DicomParseWarning.code`, `DicomParseWarning.message`, `DicomParseWarning.position`, `DicomParseWarning.expected`, `DicomParseWarning.profile` | none         |
+| `DicomPosition`     | `DicomPosition.byteOffset`, `DicomPosition.fileMeta`, `DicomPosition.deflated`, `DicomPosition.contextPath`                                    | none         |
 
-- `DicomParseWarning.code`: safe to log, a member of `WARNING_CODES`.
+- `DicomParseWarning.code`: safe to log, a member of `DICOM_WARNING_CODES`.
 - `DicomParseWarning.message`: safe to log. It comes from a frozen registry, and the only things
   substituted into it are a tag PS3.6 registers, one of the 34 VRs and numbers the parser counted.
   The one exception is named in the `WARNING_MESSAGES` docblock in
   [`src/parser/warnings.ts`](https://github.com/cosyte/dicom/blob/main/src/parser/warnings.ts): the
   File Meta group length a sender declared.
+- `DicomParseWarning.expected` and `DicomParseWarning.profile`: safe to log. A flag, and the name
+  of the profile that expected the warning, which is the name you gave the profile, never the file.
 - `DicomParseWarning.position.byteOffset`: safe to log, an offset the parser counted.
 - `DicomParseWarning.position.fileMeta` and `DicomParseWarning.position.deflated`: safe to log,
   flags the parser sets when the offset is inside the File Meta group or into the inflated data set.
@@ -182,21 +186,20 @@ own `warnings`:
 
 **Each error:**
 
-| Error                    | Safe to log                                                                                                                                   | File content                                                 |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `DicomParseError`        | `DicomParseError.code`, `DicomParseError.message`, `DicomParseError.byteOffset`, `DicomParseError.offsetFrame`, `DicomParseError.contextPath` | `DicomParseError.snippet`: up to 16 bytes of the file as hex |
-| `DicomValueError`        | `DicomValueError.code`, `DicomValueError.message`: a frame index and a frame count                                                            | none                                                         |
-| `DicomSerializeError`    | `DicomSerializeError.code`, `DicomSerializeError.message`: fixed text                                                                         | none                                                         |
-| `DicomJsonError`         | `DicomJsonError.code`, `DicomJsonError.message`, `DicomJsonError.tag`: a tag PS3.6 registers one at a time, else `"<withheld>"`               | none                                                         |
-| `ProfileDefinitionError` | `ProfileDefinitionError.message`, `ProfileDefinitionError.profileName`: what the profile's author wrote, never the file                       | none                                                         |
-| `DeidentifyError`        | `DeidentifyError.code`, `DeidentifyError.message`: the option names and the UID root you passed, or fixed text                                | none                                                         |
+| Error                         | Safe to log                                                                                                                                                                                         | File content |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `DicomParseError`             | `DicomParseError.code`, `DicomParseError.message`, `DicomParseError.byteOffset`, `DicomParseError.offsetFrame`, `DicomParseError.contextPath`, `DicomParseError.snippet` (deprecated, always empty) | none         |
+| `DicomValueError`             | `DicomValueError.code`, `DicomValueError.message`: a frame index and a frame count                                                                                                                  | none         |
+| `DicomSerializeError`         | `DicomSerializeError.code`, `DicomSerializeError.message`: fixed text                                                                                                                               | none         |
+| `DicomJsonError`              | `DicomJsonError.code`, `DicomJsonError.message`, `DicomJsonError.tag`: a tag PS3.6 registers one at a time, else `"<withheld>"`                                                                     | none         |
+| `DicomProfileDefinitionError` | `DicomProfileDefinitionError.code`, `DicomProfileDefinitionError.message`, `DicomProfileDefinitionError.profileName`: what the profile's author wrote, never the file                               | none         |
+| `DicomDeidentifyError`        | `DicomDeidentifyError.code`, `DicomDeidentifyError.message`: the option names and the UID root you passed, or fixed text                                                                            | none         |
 
 `DicomParseError.contextPath` is the warning's own `position.contextPath` when the error is an
 escalated warning, and absent on a fatal. An escalated warning keeps its warning's message, so
 under `strict` or a profile that escalates it, `DICOM_FILE_META_GROUP_LENGTH_MISMATCH` throws a
 `DicomParseError` whose message holds the File Meta group length the sender declared, as the
-warning's message does. On `UNSUPPORTED_TRANSFER_SYNTAX`, `snippet` holds PS3.6's
-name for the refused syntax when PS3.6 has one, and 16 bytes of the file when it does not.
+warning's message does.
 
 **The de-identifier's report**, `DeidentifyReport`, is not safe to log whole. `DeidentifyReport.uidMap`
 holds the source UIDs read from the file, which is file content, and the other fields that can hold

@@ -13,7 +13,7 @@
  * @module
  */
 
-import { type PrivateTagDefinition, type Profile } from "../parser/types.js";
+import { type PrivateTagDefinition, type DicomProfile } from "../parser/types.js";
 import { type Tag } from "../dictionary/types.js";
 
 /**
@@ -44,7 +44,7 @@ export function canonicalPrivateKey(tag: Tag): string {
  * @internal
  */
 export function resolvePrivateTag(
-  profile: Profile,
+  profile: DicomProfile,
   tag: Tag,
   creator: string,
 ): PrivateTagDefinition | undefined {

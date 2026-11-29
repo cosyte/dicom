@@ -22,8 +22,8 @@
  * written, so every copy of a repeated attribute is tied on its own value.
  *
  * **Refuse, never repair.** An offset it cannot tie is refused with
- * `DIRECTORY_OFFSET_UNRESOLVED`, written neither stale nor as zero; under
- * Deflated Explicit VR LE any non-zero offset is `DIRECTORY_OFFSET_DEFLATED`,
+ * `DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED`, written neither stale nor as zero; under
+ * Deflated Explicit VR LE any non-zero offset is `DICOM_SERIALIZE_DIRECTORY_OFFSET_DEFLATED`,
  * because a position in a deflated stream names no Item a reader can seek to.
  * Both are checked before a byte is patched, and `serializeDicom` returns
  * nothing on a throw.
@@ -97,9 +97,12 @@ const DEFLATED_MESSAGE =
 
 function refuse(deflated: boolean): never {
   throw deflated
-    ? new DicomSerializeError(SERIALIZE_ERROR_CODES.DIRECTORY_OFFSET_DEFLATED, DEFLATED_MESSAGE)
+    ? new DicomSerializeError(
+        SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_DIRECTORY_OFFSET_DEFLATED,
+        DEFLATED_MESSAGE,
+      )
     : new DicomSerializeError(
-        SERIALIZE_ERROR_CODES.DIRECTORY_OFFSET_UNRESOLVED,
+        SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED,
         UNRESOLVED_MESSAGE,
       );
 }
@@ -118,8 +121,8 @@ function readValue(body: Buffer, at: number, littleEndian: boolean): OffsetValue
  * `bodyFileOffset` is the file offset of the body's first byte (the preamble,
  * `DICM` and File Meta group come before it).
  *
- * @throws {DicomSerializeError} `DIRECTORY_OFFSET_UNRESOLVED` or
- *   `DIRECTORY_OFFSET_DEFLATED`, before any byte of `body` is changed.
+ * @throws {DicomSerializeError} `DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED` or
+ *   `DICOM_SERIALIZE_DIRECTORY_OFFSET_DEFLATED`, before any byte of `body` is changed.
  *
  * @internal
  */

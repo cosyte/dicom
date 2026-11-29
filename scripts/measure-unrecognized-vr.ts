@@ -69,6 +69,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 import { deidentify, parseDicom, serializeDicom } from "../src/index.js";
 import { buildDicom } from "../test/_helpers/build-dicom.js";
+import { bufferOf } from "../src/dataset/bytes.js";
 
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const EXPLICIT_BE = "1.2.840.10008.1.2.2";
@@ -328,7 +329,7 @@ function cell(buf: Buffer): Record<string, unknown> {
         report: { attributes: readonly { tag: string; action: string }[] };
       };
       out["report"] = report.attributes.map((a) => `${a.tag}:${a.action}`);
-      const bytes = serializeDicom(dataset as never).toString("latin1");
+      const bytes = bufferOf(serializeDicom(dataset as never)).toString("latin1");
       out["phiLeak"] = PHI_STRINGS.filter((p) => bytes.includes(p));
       out["deidSeen"] = MARKERS.filter((m) => bytes.includes(m));
     } catch (err) {

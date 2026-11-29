@@ -2,12 +2,12 @@
  * Fatal error taxonomy for the `@cosyte/dicom` parser pipeline.
  *
  * Two rules hold the taxonomy in place:
- *   - `FATAL_CODES` is a frozen `as const` registry with EXACTLY four codes;
- *     anything less severe MUST be a Tier-2 warning.
- *   - `DicomParseError` carries `code` (a `FatalCode`, or the `WarningCode`
- *     of an escalated warning), `byteOffset`, `offsetFrame`,
- *     `snippet` (up to 16 source bytes, space-separated lowercase hex), and
- *     an optional `contextPath`. The thrown `Error.message` is formatted
+ *   - `DICOM_FATAL_CODES` is a frozen `as const` registry: four structural codes
+ *     (anything less severe MUST be a Tier-2 warning) and three for a caller
+ *     mistake refused before or while reading (an option, a source, a limit).
+ *   - `DicomParseError` carries `code` (a `DicomFatalCode`, or the `DicomWarningCode`
+ *     of an escalated warning), `byteOffset`, `offsetFrame`, and an optional
+ *     `contextPath`. It carries no byte of the input. The thrown `Error.message` is formatted
  *     `[CODE] msg (offset=N frame=F)` with `… in path/segments` appended when
  *     `contextPath` is provided.
  *
@@ -16,7 +16,7 @@
 
 import { type Buffer } from "node:buffer";
 
-import { type WarningCode } from "./warnings.js";
+import { type DicomWarningCode } from "./warnings.js";
 
 /**
  * Stable string codes for every Tier-3 fatal the parser may throw.
@@ -27,25 +27,31 @@ import { type WarningCode } from "./warnings.js";
  *
  * @example
  * ```ts
- * import { parseDicom, FATAL_CODES, DicomParseError } from "@cosyte/dicom";
+ * import { parseDicom, DICOM_FATAL_CODES, DicomParseError } from "@cosyte/dicom";
  * try {
  *   parseDicom(Buffer.alloc(0));
  * } catch (err) {
- *   if (err instanceof DicomParseError && err.code === FATAL_CODES.EMPTY_INPUT) {
+ *   if (err instanceof DicomParseError && err.code === DICOM_FATAL_CODES.DICOM_EMPTY_INPUT) {
  *     // handle empty input
  *   }
  * }
  * ```
  */
-export const FATAL_CODES = {
-  NOT_DICOM_PART_10: "NOT_DICOM_PART_10",
-  INVALID_FILE_META: "INVALID_FILE_META",
-  UNSUPPORTED_TRANSFER_SYNTAX: "UNSUPPORTED_TRANSFER_SYNTAX",
-  EMPTY_INPUT: "EMPTY_INPUT",
+export const DICOM_FATAL_CODES = {
+  DICOM_NOT_PART_10: "DICOM_NOT_PART_10",
+  DICOM_INVALID_FILE_META: "DICOM_INVALID_FILE_META",
+  DICOM_UNSUPPORTED_TRANSFER_SYNTAX: "DICOM_UNSUPPORTED_TRANSFER_SYNTAX",
+  DICOM_EMPTY_INPUT: "DICOM_EMPTY_INPUT",
+  /** An option the call does not take, refused before a byte is read. */
+  DICOM_INVALID_OPTION: "DICOM_INVALID_OPTION",
+  /** A `readDicomHeader` source, or a chunk of one, that is not bytes. */
+  DICOM_INVALID_SOURCE: "DICOM_INVALID_SOURCE",
+  /** `readDicomHeader` read `maxBytes` without reaching the tag it stops before. */
+  DICOM_HEADER_LIMIT_REACHED: "DICOM_HEADER_LIMIT_REACHED",
 } as const;
 
 /**
- * The Tier-3 fatal codes, the type over the `FATAL_CODES` registry.
+ * The Tier-3 fatal codes, the type over the `DICOM_FATAL_CODES` registry.
  *
  * **Treat the union as open.** A release can add a code, which widens this
  * union, so a `switch` that lists every current member stops compiling, or
@@ -55,18 +61,18 @@ export const FATAL_CODES = {
  * **It is not the whole type of `DicomParseError.code`.** A Tier-2 warning
  * escalated by `{ strict: true }` or by a profile's `escalate` list is
  * thrown as a `DicomParseError` whose `code` is that warning's
- * {@link WarningCode}, so `DicomParseError.code` is
- * `FatalCode | WarningCode`. A `switch` over a caught error's `code` needs a
+ * {@link DicomWarningCode}, so `DicomParseError.code` is
+ * `DicomFatalCode | DicomWarningCode`. A `switch` over a caught error's `code` needs a
  * `default` branch for the escalated warnings; see {@link DicomParseError}.
  *
  * @example
  * ```ts
- * import type { FatalCode } from "@cosyte/dicom";
- * function describe(code: FatalCode): string {
+ * import type { DicomFatalCode } from "@cosyte/dicom";
+ * function describe(code: DicomFatalCode): string {
  *   switch (code) {
- *     case "EMPTY_INPUT":
+ *     case "DICOM_EMPTY_INPUT":
  *       return "input was empty";
- *     case "NOT_DICOM_PART_10":
+ *     case "DICOM_NOT_PART_10":
  *       return "input is not a DICOM Part 10 file";
  *     default:
  *       return `cannot read: ${code}`;
@@ -74,7 +80,7 @@ export const FATAL_CODES = {
  * }
  * ```
  */
-export type FatalCode = (typeof FATAL_CODES)[keyof typeof FATAL_CODES];
+export type DicomFatalCode = (typeof DICOM_FATAL_CODES)[keyof typeof DICOM_FATAL_CODES];
 
 /**
  * The coordinate systems a `byteOffset` this parser publishes can be counted
@@ -241,25 +247,21 @@ export function fileOffsetIn(frame: ParseFrame, offset: number): number | undefi
  * unrecoverable Tier-3 structural rules, or when a Tier-2 warning is
  * escalated through the single `emit` chokepoint, which `{ strict: true }`
  * does for every warning and a profile's `escalate` list does for the codes
- * it names. Carries byte-offset positional context plus a short
- * source snippet so consumers can log actionable errors.
+ * it names. Carries a code and byte-offset positional context, and no byte
+ * of the input.
  *
  * Message format: `[CODE] msg (offset=N frame=F)`, with `… in a/b/c`
  * appended when `contextPath` is provided.
  *
- * **`code` is a {@link FatalCode} or, for an escalated warning, that
- * warning's {@link WarningCode}.** The escalated error keeps the warning's
+ * **`code` is a {@link DicomFatalCode} or, for an escalated warning, that
+ * warning's {@link DicomWarningCode}.** The escalated error keeps the warning's
  * own code and registry message rather than mapping it onto one of the four
- * fatal codes, so `err.code` can be any member of `FATAL_CODES` or
- * `WARNING_CODES`. Test for the fatal codes you handle and give a `switch`
+ * fatal codes, so `err.code` can be any member of `DICOM_FATAL_CODES` or
+ * `DICOM_WARNING_CODES`. Test for the fatal codes you handle and give a `switch`
  * a `default` branch for the escalated warnings: the warning registry grows
- * between releases, so the union is open (see `WarningCode`).
+ * between releases, so the union is open (see `DicomWarningCode`).
  *
  * @remarks
- * Snippets may contain PHI when parsing real clinical files: redact at
- * the call site if required by your compliance posture. The library does
- * not redact snippets itself.
- *
  * **`byteOffset` is only an index into your own buffer when `offsetFrame` is
  * `"input"`.** This parser reads a Data Set out of a slice in two situations
  * (a defined-length Sequence Item, and an `SQ`/`UN` descent) and out of an
@@ -268,17 +270,11 @@ export function fileOffsetIn(frame: ParseFrame, offset: number): number | undefi
  * begins is deliberately not published, because the distance between two
  * frames is a declared length off the wire.
  *
- * **`snippet` is cut in the frame `offsetFrame` names, on every fatal but one.**
- * The exception is `UNSUPPORTED_TRANSFER_SYNTAX`, whose snippet slot carries
- * PS3.6's own NAME for the unsupported UID when the registry publishes one
- * (`"SMPTE ST 2110-20 Uncompressed Progressive Active Video"`), and 16 raw
- * bytes only when it does not. That is
- * deliberate and predates the frame; it is named here because a universal about
- * `snippet` written without it is false on the code an object under a refused
- * Transfer Syntax reaches first. Everywhere else the two agree, so a consumer
- * that only wants the bytes at the offset already has them. **The frame is what
- * a consumer needs before indexing anything of its OWN by `byteOffset`**, which
- * is the case no field on this class used to cover.
+ * **`snippet` is deprecated and is always the empty string.** It once carried
+ * up to 16 bytes of the input rendered as hex, which a caller that ships errors
+ * to a reporter sent along with them. To look at the bytes, index your own
+ * buffer by `byteOffset` where `offsetFrame` is `"input"`. The field is removed
+ * in the next minor release.
  *
  * @example
  * ```ts
@@ -286,8 +282,8 @@ export function fileOffsetIn(frame: ParseFrame, offset: number): number | undefi
  * try {
  *   parseDicom(buffer);
  * } catch (err) {
- *   if (err instanceof DicomParseError && err.code === "NOT_DICOM_PART_10") {
- *     // err.byteOffset, err.offsetFrame, err.snippet, err.contextPath
+ *   if (err instanceof DicomParseError && err.code === "DICOM_NOT_PART_10") {
+ *     // err.byteOffset, err.offsetFrame, err.contextPath
  *     if (err.offsetFrame !== OFFSET_FRAMES.INPUT) {
  *       // `byteOffset` counts from somewhere inside the file, not from its start.
  *     }
@@ -303,14 +299,14 @@ export function fileOffsetIn(frame: ParseFrame, offset: number): number | undefi
  * } catch (err) {
  *   if (err instanceof DicomParseError) {
  *     switch (err.code) {
- *       case "EMPTY_INPUT":
- *       case "NOT_DICOM_PART_10":
- *       case "INVALID_FILE_META":
- *       case "UNSUPPORTED_TRANSFER_SYNTAX":
+ *       case "DICOM_EMPTY_INPUT":
+ *       case "DICOM_NOT_PART_10":
+ *       case "DICOM_INVALID_FILE_META":
+ *       case "DICOM_UNSUPPORTED_TRANSFER_SYNTAX":
  *         // a Tier-3 fatal: the input could not be read
  *         break;
  *       default:
- *         // an escalated warning: err.code is its WarningCode,
+ *         // an escalated warning: err.code is its DicomWarningCode,
  *         // such as "DICOM_MISSING_PREAMBLE"
  *         break;
  *     }
@@ -320,17 +316,24 @@ export function fileOffsetIn(frame: ParseFrame, offset: number): number | undefi
  */
 export class DicomParseError extends Error {
   /**
-   * A {@link FatalCode}, or the {@link WarningCode} of a Tier-2 warning that
+   * A {@link DicomFatalCode}, or the {@link DicomWarningCode} of a Tier-2 warning that
    * `{ strict: true }` or a profile's `escalate` list escalated.
    */
-  public readonly code: FatalCode | WarningCode;
+  public readonly code: DicomFatalCode | DicomWarningCode;
   public readonly byteOffset: number;
   /**
    * The coordinate system {@link DicomParseError.byteOffset} is counted in.
    * See {@link OFFSET_FRAMES}.
    */
   public readonly offsetFrame: OffsetFrame;
-  public readonly snippet: string;
+  /**
+   * Always the empty string. It once held up to 16 bytes of the input as hex.
+   *
+   * @deprecated No error carries a byte of the input. Index your own buffer by
+   * `byteOffset` where `offsetFrame` is `"input"`. Removed in the next minor
+   * release.
+   */
+  public readonly snippet: string = "";
   public readonly contextPath: readonly string[] | undefined;
 
   /**
@@ -343,11 +346,10 @@ export class DicomParseError extends Error {
    * @internal
    */
   public constructor(
-    code: FatalCode | WarningCode,
+    code: DicomFatalCode | DicomWarningCode,
     message: string,
     byteOffset: number,
     offsetFrame: OffsetFrame,
-    snippet: string,
     contextPath?: readonly string[],
   ) {
     const formatted =
@@ -358,28 +360,6 @@ export class DicomParseError extends Error {
     this.code = code;
     this.byteOffset = byteOffset;
     this.offsetFrame = offsetFrame;
-    this.snippet = snippet;
     this.contextPath = contextPath;
   }
-}
-
-/**
- * Build a 16-byte hex snippet from `buffer` starting at `offset`. Returns
- * an empty string when the offset is out of range; otherwise returns up
- * to 16 bytes rendered as space-separated lowercase 2-char hex.
- *
- * Used by the strict-mode escalation chokepoint to attach a short source
- * snippet to every thrown `DicomParseError`.
- *
- * @internal
- */
-export function buildSnippet(buffer: Buffer, offset: number): string {
-  if (offset < 0 || offset >= buffer.length) return "";
-  const end = Math.min(offset + 16, buffer.length);
-  const slice = buffer.subarray(offset, end);
-  const parts: string[] = [];
-  for (const b of slice) {
-    parts.push(b.toString(16).padStart(2, "0"));
-  }
-  return parts.join(" ");
 }

@@ -1,5 +1,5 @@
 /**
- * Tests for `resolveImplicitVR`, `resolvePrivateCreator`,
+ * Tests for `resolveImplicitVr`, `resolvePrivateCreator`,
  * `registerPrivateCreator`, and `matchRepeatingGroup`.
  *
  * Covers the five-case Implicit VR fallback, the private-creator stack,
@@ -14,12 +14,12 @@ import { registryKeys, tagEntry } from "../../src/dictionary/registry.js";
 import {
   matchRepeatingGroup,
   registerPrivateCreator,
-  resolveImplicitVR,
+  resolveImplicitVr,
   resolvePrivateCreator,
 } from "../../src/parser/element-header.js";
 import { OFFSET_FRAMES } from "../../src/parser/errors.js";
 import { type ParseContext } from "../../src/parser/types.js";
-import { WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
 
 function makeCtx(): ParseContext {
   return {
@@ -38,80 +38,82 @@ function makeEmit(warnings: DicomParseWarning[]): (w: DicomParseWarning) => void
   return (w) => warnings.push(w);
 }
 
-describe("resolveImplicitVR: standard tag with single VR", () => {
+describe("resolveImplicitVr: standard tag with single VR", () => {
   it("returns PN for (0010,0010) PatientName", () => {
     const ctx = makeCtx();
     const captured: DicomParseWarning[] = [];
-    const vr = resolveImplicitVR("00100010", ctx, makeEmit(captured), { byteOffset: 0 });
+    const vr = resolveImplicitVr("00100010", ctx, makeEmit(captured), { byteOffset: 0 });
     expect(vr).toBe("PN");
     expect(captured).toHaveLength(0);
   });
 });
 
-describe("resolveImplicitVR: standard tag with multi-VR (US with no Pixel Representation read)", () => {
+describe("resolveImplicitVr: standard tag with multi-VR (US with no Pixel Representation read)", () => {
   it("returns US for (0028,0106) SmallestImagePixelValue (declared US/SS)", () => {
     const ctx = makeCtx();
     const captured: DicomParseWarning[] = [];
-    const vr = resolveImplicitVR("00280106", ctx, makeEmit(captured), { byteOffset: 0 });
+    const vr = resolveImplicitVr("00280106", ctx, makeEmit(captured), { byteOffset: 0 });
     expect(vr).toBe("US");
     expect(captured).toHaveLength(0);
   });
 });
 
-describe("resolveImplicitVR: repeating-group family", () => {
+describe("resolveImplicitVr: repeating-group family", () => {
   it("returns OB (first array entry) for concrete (50A0,3000) matching (50xx,3000) Curve Data family", () => {
     const ctx = makeCtx();
     const captured: DicomParseWarning[] = [];
-    const vr = resolveImplicitVR("50A03000", ctx, makeEmit(captured), { byteOffset: 0 });
+    const vr = resolveImplicitVr("50A03000", ctx, makeEmit(captured), { byteOffset: 0 });
     // Curve Data family entry is `vr: ["OB", "OW"]`; first VR is OB.
     expect(vr).toBe("OB");
     expect(captured).toHaveLength(0);
   });
 });
 
-describe("resolveImplicitVR: private tag, no creator registered", () => {
+describe("resolveImplicitVr: private tag, no creator registered", () => {
   it("returns UN; emits BOTH DICOM_PRIVATE_TAG_NO_CREATOR and DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR", () => {
     const ctx = makeCtx();
     const captured: DicomParseWarning[] = [];
-    const vr = resolveImplicitVR("00191000", ctx, makeEmit(captured), { byteOffset: 100 });
+    const vr = resolveImplicitVr("00191000", ctx, makeEmit(captured), { byteOffset: 100 });
     expect(vr).toBe("UN");
     const codes = captured.map((w) => w.code);
-    expect(codes).toContain(WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR);
-    expect(codes).toContain(WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR);
+    expect(codes).toContain(DICOM_WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR);
+    expect(codes).toContain(DICOM_WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR);
     expect(captured).toHaveLength(2);
   });
 });
 
-describe("resolveImplicitVR: private creator slot itself", () => {
+describe("resolveImplicitVr: private creator slot itself", () => {
   it("returns LO with NO warnings for (0019,0010) (the creator declaration slot)", () => {
     const ctx = makeCtx();
     const captured: DicomParseWarning[] = [];
-    const vr = resolveImplicitVR("00190010", ctx, makeEmit(captured), { byteOffset: 0 });
+    const vr = resolveImplicitVr("00190010", ctx, makeEmit(captured), { byteOffset: 0 });
     expect(vr).toBe("LO");
     expect(captured).toHaveLength(0);
   });
 });
 
-describe("resolveImplicitVR: private tag WITH creator registered", () => {
+describe("resolveImplicitVr: private tag WITH creator registered", () => {
   it("returns UN and emits ONLY DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR (no NO_CREATOR)", () => {
     const ctx = makeCtx();
     registerPrivateCreator("00190010", Buffer.from("ACME", "ascii"), ctx);
     const captured: DicomParseWarning[] = [];
-    const vr = resolveImplicitVR("00191000", ctx, makeEmit(captured), { byteOffset: 100 });
+    const vr = resolveImplicitVr("00191000", ctx, makeEmit(captured), { byteOffset: 100 });
     expect(vr).toBe("UN");
     expect(captured).toHaveLength(1);
-    expect(captured[0]?.code).toBe(WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR);
+    expect(captured[0]?.code).toBe(
+      DICOM_WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR,
+    );
   });
 });
 
-describe("resolveImplicitVR: unknown standard tag", () => {
+describe("resolveImplicitVr: unknown standard tag", () => {
   it("returns UN silently with no warnings", () => {
     const ctx = makeCtx();
     const captured: DicomParseWarning[] = [];
     // (FFFE,FFFE) is even-group + not in dict + not a repeating-group family.
     // But FFFE is reserved for delimiter markers - pick a safer unknown tag.
     // Use (0008,FFFE) - even-group, not in dict (we hope).
-    const vr = resolveImplicitVR("0008FFFE", ctx, makeEmit(captured), { byteOffset: 0 });
+    const vr = resolveImplicitVr("0008FFFE", ctx, makeEmit(captured), { byteOffset: 0 });
     expect(vr).toBe("UN");
     expect(captured).toHaveLength(0);
   });
@@ -217,7 +219,7 @@ describe("matchRepeatingGroup - pattern matching against family entries", () => 
     expect(matchRepeatingGroup("6000001")).toBeUndefined();
     expect(matchRepeatingGroup("600000100")).toBeUndefined();
   });
-  // The family branch of `resolveImplicitVR` relies on this: unlike four retired single-tag rows,
+  // The family branch of `resolveImplicitVr` relies on this: unlike four retired single-tag rows,
   // no repeating-group family row is without a VR, so a family match never reads as UN.
   it("every family entry in the generated dictionary lists at least one VR", () => {
     const families = registryKeys()

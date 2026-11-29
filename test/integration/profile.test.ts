@@ -8,7 +8,7 @@
  *   2. Selecting a profile NEVER changes a correct decode - unprofiled and
  *      profiled parses of the same valid file agree on every standard element.
  *   3. A posture preset reshapes warning emission: `strict` escalates an
- *      integrity-relevant warning to a thrown error; `lenient` suppresses a
+ *      integrity-relevant warning to a thrown error; `lenient` marks expected a
  *      cosmetic one.
  *   4. A creator the active profile does not recognize degrades to generic UN
  *      plus `DICOM_PRIVATE_CREATOR_UNKNOWN` - never a wrong decode.
@@ -24,14 +24,16 @@ import { describe, expect, it } from "vitest";
 
 import {
   DicomParseError,
-  defineProfile,
+  defineDicomProfile,
   parseDicom,
   profiles,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
+  type DicomParseWarning,
   type Element,
 } from "../../src/index.js";
 import { type Tag } from "../../src/dictionary/types.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -73,9 +75,9 @@ describe("profile pillar 1: private-dictionary overlay resolves Implicit VR from
     const el = elementsOf(ds).get("00291010");
     expect(el?.vr).toBe("OB");
     expect(el?.privateCreator).toBe("SIEMENS CSA HEADER");
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_PRIVATE_CREATOR_UNKNOWN)).toBe(
-      false,
-    );
+    expect(
+      ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_PRIVATE_CREATOR_UNKNOWN),
+    ).toBe(false);
   });
 
   it("degrades to UN with no profile (the unprofiled baseline is unchanged)", () => {
@@ -85,7 +87,7 @@ describe("profile pillar 1: private-dictionary overlay resolves Implicit VR from
     expect(el?.vr).toBe("UN");
     expect(
       ds.warnings.some(
-        (w) => w.code === WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR,
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR,
       ),
     ).toBe(true);
   });
@@ -96,8 +98,8 @@ describe("profile pillar 1: private-dictionary overlay resolves Implicit VR from
     expect(elementsOf(ds).get("0019109C")?.vr).toBe("LO");
   });
 
-  it("works with a user-defined profile via defineProfile", () => {
-    const acme = defineProfile({
+  it("works with a user-defined profile via defineDicomProfile", () => {
+    const acme = defineDicomProfile({
       name: "acme",
       privateTags: { "ACME PRIV 01": { "0019XX10": { vr: "DS", keyword: "dose", name: "Dose" } } },
     });
@@ -120,9 +122,9 @@ describe("profile pillar 2: a profile never changes a correct decode", () => {
     const profiled = elementsOf(parseDicom(buf, { profile: profiles.siemens }));
     for (const tag of ["00100010", "00080060"] as const) {
       expect(profiled.get(tag)?.vr).toBe(plain.get(tag)?.vr);
-      expect(profiled.get(tag)?.rawBytes.equals(plain.get(tag)?.rawBytes ?? Buffer.alloc(0))).toBe(
-        true,
-      );
+      expect(
+        bufferOf(profiled.get(tag)?.rawBytes)?.equals(plain.get(tag)?.rawBytes ?? Buffer.alloc(0)),
+      ).toBe(true);
     }
   });
 });
@@ -135,33 +137,60 @@ describe("profile pillar 3: posture presets reshape warning emission", () => {
       elements: [{ tag: "00100010", vr: "LO", value: Buffer.from("DOE^JANE", "ascii") }],
     });
     // Baseline: a tolerated warning, no throw.
-    expect(parseDicom(buf).warnings.some((w) => w.code === WARNING_CODES.DICOM_VR_MISMATCH)).toBe(
-      true,
-    );
+    expect(
+      parseDicom(buf).warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_VR_MISMATCH),
+    ).toBe(true);
     // strict preset: the same deviation now throws.
     try {
       parseDicom(buf, { profile: profiles.strict });
       expect.unreachable("strict should have escalated VR_MISMATCH");
     } catch (err) {
       expect(err).toBeInstanceOf(DicomParseError);
-      expect((err as DicomParseError).code).toBe(WARNING_CODES.DICOM_VR_MISMATCH);
+      expect((err as DicomParseError).code).toBe(DICOM_WARNING_CODES.DICOM_VR_MISMATCH);
     }
   });
 
-  it("lenient suppresses a cosmetic warning (missing preamble)", () => {
+  it("lenient marks a cosmetic warning expected and keeps it (missing preamble)", () => {
     const buf = buildDicom({
       transferSyntax: TS_EXPLICIT_LE,
       skipPreamble: true,
       elements: [{ tag: "00100010", vr: "PN", value: Buffer.from("DOE^JANE", "ascii") }],
     });
     expect(
-      parseDicom(buf).warnings.some((w) => w.code === WARNING_CODES.DICOM_MISSING_PREAMBLE),
+      parseDicom(buf).warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE),
     ).toBe(true);
-    expect(
-      parseDicom(buf, { profile: profiles.lenient }).warnings.some(
-        (w) => w.code === WARNING_CODES.DICOM_MISSING_PREAMBLE,
-      ),
-    ).toBe(false);
+    const plain = parseDicom(buf).warnings.find(
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE,
+    );
+    expect(plain?.expected).toBeUndefined();
+    expect(plain?.profile).toBeUndefined();
+    const seen: DicomParseWarning[] = [];
+    const ds = parseDicom(buf, { profile: profiles.lenient, onWarning: (w) => seen.push(w) });
+    const marked = ds.warnings.filter((w) => w.code === DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE);
+    // A profile never removes a warning: it is recorded and handed to the callback, flagged.
+    expect(marked).toHaveLength(1);
+    expect(marked[0]?.expected).toBe(true);
+    expect(marked[0]?.profile).toBe("lenient");
+    expect(seen.filter((w) => w.code === DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE)).toStrictEqual(
+      marked,
+    );
+    // The same warning count as the unprofiled read: nothing was dropped.
+    expect(ds.warnings).toHaveLength(parseDicom(buf).warnings.length);
+  });
+
+  it("strict still escalates a code the profile expects", () => {
+    const buf = buildDicom({
+      transferSyntax: TS_EXPLICIT_LE,
+      skipPreamble: true,
+      elements: [{ tag: "00100010", vr: "PN", value: Buffer.from("DOE^JANE", "ascii") }],
+    });
+    try {
+      parseDicom(buf, { profile: profiles.lenient, strict: true });
+      expect.unreachable("strict should have escalated DICOM_MISSING_PREAMBLE");
+    } catch (err) {
+      expect(err).toBeInstanceOf(DicomParseError);
+      expect((err as DicomParseError).code).toBe(DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE);
+    }
   });
 });
 
@@ -172,9 +201,9 @@ describe("profile pillar 4: unknown creator degrades to UN, never a wrong decode
     const buf = buildPrivateFixture("SIEMENS CSA HEADER");
     const ds = parseDicom(buf, { profile: profiles.ge });
     expect(elementsOf(ds).get("00291010")?.vr).toBe("UN");
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_PRIVATE_CREATOR_UNKNOWN)).toBe(
-      true,
-    );
+    expect(
+      ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_PRIVATE_CREATOR_UNKNOWN),
+    ).toBe(true);
   });
 
   it("does not emit creator-unknown when the creator is known but the element is unmapped", () => {
@@ -182,9 +211,9 @@ describe("profile pillar 4: unknown creator degrades to UN, never a wrong decode
     const buf = buildPrivateFixture("SIEMENS CSA HEADER", "0029", "99");
     const ds = parseDicom(buf, { profile: profiles.siemens });
     expect(elementsOf(ds).get("00291099")?.vr).toBe("UN");
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_PRIVATE_CREATOR_UNKNOWN)).toBe(
-      false,
-    );
+    expect(
+      ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_PRIVATE_CREATOR_UNKNOWN),
+    ).toBe(false);
   });
 });
 

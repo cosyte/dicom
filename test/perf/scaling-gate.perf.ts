@@ -32,6 +32,7 @@ import { describe, expect, it } from "vitest";
 import { readTags } from "../../bench/dicom.bench.mjs";
 import { srDocument, worklistItem } from "../../bench/shapes.mjs";
 import { parseDicom, serializeDicom, type Dataset } from "../../src/index.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 /** Worklist entries in the count axis's base phase: about 25 ms of reading on a developer machine. */
 const COUNT = 500;
@@ -47,8 +48,21 @@ const MEASUREMENTS = 500;
  * size either way, so the self-check's per-document regression is unchanged.
  */
 const DOCUMENTS = 4;
+/**
+ * SR documents in each size-axis phase of the as-read write. That write copies each element span
+ * once and moves nothing, so four documents came to 0.22 ms on a hosted runner, under the 4 ms
+ * minimum; 128 put the base phase near 7 ms. The documents are the same size, so the
+ * self-check's per-document regression is unchanged.
+ */
+const AS_READ_DOCUMENTS = 128;
 /** The chunk the regressed copy appends at a time. */
 const CHUNK = 16;
+/**
+ * The chunk the as-read write's self-check appends at a time. Its fixture holds 32 times the
+ * documents, so a 16-byte chunk made one regressed pass take 5.9 s and its warmup never settled; a
+ * chunk 32 times larger keeps the regressed copy quadratic at the cost the other self-checks pay.
+ */
+const AS_READ_CHUNK = 512;
 
 /**
  * The bytes assembled the wrong way: each time a chunk arrives, everything received so far is
@@ -56,9 +70,9 @@ const CHUNK = 16;
  * does. The result is the same bytes; the cost grows with the square of their length. One output
  * is allocated, so the extra cost is copying alone and not the collector.
  */
-function assembleQuadratically(bytes: Buffer): Buffer {
+function assembleQuadratically(bytes: Buffer, chunk: number = CHUNK): Buffer {
   const out = Buffer.alloc(bytes.length);
-  for (let end = CHUNK; end < bytes.length + CHUNK; end += CHUNK) {
+  for (let end = chunk; end < bytes.length + chunk; end += chunk) {
     out.set(bytes.subarray(0, Math.min(end, bytes.length)));
   }
   return out;
@@ -67,7 +81,7 @@ function assembleQuadratically(bytes: Buffer): Buffer {
 /** The parts of a Dataset a reader compares: its write, and its warnings in order. */
 function sameDataset(a: Dataset, b: Dataset): boolean {
   return (
-    serializeDicom(a).equals(serializeDicom(b)) &&
+    bufferOf(serializeDicom(a)).equals(serializeDicom(b)) &&
     a.warnings.map((w) => w.code).join() === b.warnings.map((w) => w.code).join()
   );
 }
@@ -93,15 +107,18 @@ function readTagsOptions(): ScalingGateOptions<Buffer, number> {
   };
 }
 
-/** The Datasets the writer is timed on, parsed once outside every timed phase. */
-function writeOptions(): ScalingGateOptions<Dataset, Buffer> {
+/**
+ * The Datasets the writer is timed on, parsed once outside every timed phase: the normalized write,
+ * which orders every Data Set, and the default write, which writes each as read.
+ */
+function writeOptions(normalize: boolean): ScalingGateOptions<Dataset, Buffer> {
   return {
-    name: "@cosyte/dicom serializeDicom",
-    parse: (ds) => serializeDicom(ds),
+    name: normalize ? "@cosyte/dicom serializeDicom normalize" : "@cosyte/dicom serializeDicom",
+    parse: (ds) => bufferOf(serializeDicom(ds, { normalize })),
     weigh: (bytes) => bytes.length,
     count: { n: COUNT, generate: (i) => parseDicom(worklistItem(i)) },
     size: {
-      inputs: DOCUMENTS,
+      inputs: normalize ? DOCUMENTS : AS_READ_DOCUMENTS,
       size: MEASUREMENTS,
       generate: (i, size) => parseDicom(srDocument(i, size)),
     },
@@ -141,14 +158,21 @@ describe("the scaling gate: parseDicom, then read tags", () => {
   });
 });
 
-describe("the scaling gate: serializeDicom", () => {
+describe.each([
+  ["as read", false],
+  ["normalized", true],
+] as const)("the scaling gate: serializeDicom, %s", (_, normalize) => {
   it("has not acquired a complexity regression on either axis", () => {
-    expectMeasured(scalingGate(writeOptions()));
+    expectMeasured(scalingGate(writeOptions(normalize)));
   });
 
   it("has fixtures large enough for that gate to fail", () => {
-    const report = assertScalingGateFires(writeOptions(), {
-      regressedParse: (ds) => assembleQuadratically(serializeDicom(ds)),
+    const report = assertScalingGateFires(writeOptions(normalize), {
+      regressedParse: (ds) =>
+        assembleQuadratically(
+          bufferOf(serializeDicom(ds, { normalize })),
+          normalize ? CHUNK : AS_READ_CHUNK,
+        ),
       equals: (a, b) => a.equals(b),
     });
     expect(report.margin).toBeGreaterThan(1);

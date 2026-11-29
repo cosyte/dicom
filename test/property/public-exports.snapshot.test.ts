@@ -15,7 +15,7 @@
  * answers both in one set, and a `export * as Dictionary` namespace counts as the one name it binds.
  *
  * NAMES ONLY, DELIBERATELY. No value is read into the snapshot and no type text is rendered into it.
- * The members of `WARNING_CODES` are somebody else's gate, a type's shape is the typechecker's, and
+ * The members of `DICOM_WARNING_CODES` are somebody else's gate, a type's shape is the typechecker's, and
  * a file that recorded values would make every unrelated edit to a registry look like a public
  * surface change. The cost of that choice is stated rather than hidden: a name that changes from a
  * type export to a value export, or the reverse, keeps the same name and this gate stays green. That

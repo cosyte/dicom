@@ -54,10 +54,11 @@ import { Buffer } from "node:buffer";
 
 import { describe, expect, it } from "vitest";
 
-import { DicomParseError, WARNING_CODES, parseDicom } from "../../src/index.js";
+import { DicomParseError, DICOM_WARNING_CODES, parseDicom } from "../../src/index.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import { strict as strictProfile } from "../../src/profiles/index.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const IMPLICIT_LE = "1.2.840.10008.1.2";
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -82,7 +83,7 @@ function shortFormWireSize(value: Buffer): number {
 }
 
 const collisions = (ds: { readonly warnings: readonly { readonly code: string }[] }): number =>
-  ds.warnings.filter((w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET).length;
+  ds.warnings.filter((w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET).length;
 
 describe("a Data Set that holds one tag twice", () => {
   it.each([
@@ -102,14 +103,14 @@ describe("a Data Set that holds one tag twice", () => {
     // The disclosure: exactly one, at the offset of the header that replaced.
     expect(collisions(ds)).toBe(1);
     const warning = ds.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
     );
 
     // The reading is unchanged and is asserted, not assumed: last wins, and the
     // first element's value is not anywhere in the object.
     const survivor = ds.get(PATIENT_ID);
-    expect(survivor?.rawBytes.toString("latin1")).toBe(val(SECOND).toString("latin1"));
-    expect([...ds.elements()].map((el) => el.rawBytes.toString("latin1"))).not.toContain(
+    expect(bufferOf(survivor?.rawBytes)?.toString("latin1")).toBe(val(SECOND).toString("latin1"));
+    expect([...ds.elements()].map((el) => bufferOf(el.rawBytes).toString("latin1"))).not.toContain(
       val(FIRST).toString("latin1"),
     );
 
@@ -132,7 +133,9 @@ describe("a Data Set that holds one tag twice", () => {
       }),
     );
     expect(collisions(ds)).toBe(0);
-    expect(ds.get(PATIENT_ID)?.rawBytes.toString("latin1")).toBe(val(FIRST).toString("latin1"));
+    expect(bufferOf(ds.get(PATIENT_ID)?.rawBytes)?.toString("latin1")).toBe(
+      val(FIRST).toString("latin1"),
+    );
   });
 
   it("the count follows the file: three collisions on one tag report three times", () => {
@@ -181,9 +184,11 @@ describe("a Data Set that holds one tag twice", () => {
     );
     expect(collisions(ds)).toBe(1);
     const item = ds.get(CONTENT_SEQUENCE)?.items?.[0];
-    expect(item?.get(PATIENT_ID)?.rawBytes.toString("latin1")).toBe(val(SECOND).toString("latin1"));
+    expect(bufferOf(item?.get(PATIENT_ID)?.rawBytes)?.toString("latin1")).toBe(
+      val(SECOND).toString("latin1"),
+    );
     const warning = ds.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
     );
     expect(warning?.position.byteOffset).toBe(item?.get(PATIENT_ID)?.byteOffset);
     // The item frame is not the file frame: the same element is far into the
@@ -244,7 +249,7 @@ describe("the collision an under-declared length produces, which is the ordinary
       // some warning exists somewhere.
       const honest = parseDicom(ejectFixture(ts, 0, 0));
       expect(collisions(honest)).toBe(0);
-      expect(honest.get(PATIENT_ID)?.rawBytes.toString("latin1")).toBe(
+      expect(bufferOf(honest.get(PATIENT_ID)?.rawBytes)?.toString("latin1")).toBe(
         val(FIRST).toString("latin1"),
       );
       expect(honest.get(CONTENT_SEQUENCE)?.items?.[0]?.get(PATIENT_ID)).toBeDefined();
@@ -253,11 +258,11 @@ describe("the collision an under-declared length produces, which is the ordinary
       expect(collisions(lying)).toBe(1);
       // The substitution itself, unchanged by this change: the root now reads the
       // Item's value. What is new is that the object says so.
-      expect(lying.get(PATIENT_ID)?.rawBytes.toString("latin1")).toBe(
+      expect(bufferOf(lying.get(PATIENT_ID)?.rawBytes)?.toString("latin1")).toBe(
         val(SECOND).toString("latin1"),
       );
       const warning = lying.warnings.find(
-        (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
       );
       expect(warning?.position.byteOffset).toBe(lying.get(PATIENT_ID)?.byteOffset);
 
@@ -312,7 +317,7 @@ describe("the collision an under-declared length produces, which is the ordinary
     const survivor = lying.get(CONTENT_SEQUENCE);
     expect(survivor?.vr).toBe("LO");
     expect(survivor?.items).toBeUndefined();
-    expect(survivor?.rawBytes.toString("latin1")).toBe(
+    expect(bufferOf(survivor?.rawBytes)?.toString("latin1")).toBe(
       val("EJECTED-OVER-THE-SQ").toString("latin1"),
     );
   });
@@ -335,7 +340,7 @@ describe("the diagnostic itself", () => {
     // holds the slot that proves a planted marker cannot reach it, with the
     // runner that can fail. This is the local, name-bearing check.
     const warning = parseDicom(duplicate).warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
     );
     expect(warning?.message).not.toContain("SMITHSON");
     expect(warning?.message).not.toContain(PATIENT_ID);
@@ -373,7 +378,7 @@ describe("the diagnostic itself", () => {
 
     const probe = parseDicom(build(2));
     const probeWarning = probe.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
     );
     const rootOffset = probe.get("00080008")?.byteOffset ?? -1;
     // The frames disagree, which is the premise: the same collision is "near the
@@ -384,7 +389,7 @@ describe("the diagnostic itself", () => {
     expect(pad % 2).toBe(0);
     const collided = parseDicom(build(pad));
     const warning = collided.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
     );
 
     // The offset now names TWO different elements in two different frames, and
@@ -396,11 +401,15 @@ describe("the diagnostic itself", () => {
       (el) => el.byteOffset === warning?.position.byteOffset,
     );
     expect(rootMatches.map((el) => el.tag)).toStrictEqual(["00080008"]);
-    expect(rootMatches[0]?.rawBytes.toString("latin1")).toBe(val("ORIGINAL").toString("latin1"));
+    expect(bufferOf(rootMatches[0]?.rawBytes)?.toString("latin1")).toBe(
+      val("ORIGINAL").toString("latin1"),
+    );
     // The element actually destroyed is inside the item, under a different tag.
     const item = collided.get(CONTENT_SEQUENCE)?.items?.[0];
     expect(item?.get(PATIENT_ID)?.byteOffset).toBe(warning?.position.byteOffset);
-    expect(item?.get(PATIENT_ID)?.rawBytes.toString("latin1")).toBe(val(SECOND).toString("latin1"));
+    expect(bufferOf(item?.get(PATIENT_ID)?.rawBytes)?.toString("latin1")).toBe(
+      val(SECOND).toString("latin1"),
+    );
     expect(warning?.position.contextPath).toBeUndefined();
   });
 
@@ -408,7 +417,7 @@ describe("the diagnostic itself", () => {
     // The one shape where the code fires and NOTHING was lost, and it is a
     // false alarm rather than a silence. Under Implicit VR LE a defined-length
     // `SQ` whose value holds a duplicate and then a non-Item tag makes
-    // `tryParseDefinedLengthSQ` roll the parse back: the map that took the
+    // `tryParseDefinedLengthSq` roll the parse back: the map that took the
     // collision is discarded, and both values survive in `Element.rawBytes`.
     // `makeEmitter` streams to `onWarning` BEFORE the pop that undoes it (the
     // pre-existing ordering), so the two channels disagree. Pinned rather
@@ -436,11 +445,11 @@ describe("the diagnostic itself", () => {
     const streamed: string[] = [];
     const ds = parseDicom(buf, { onWarning: (w) => streamed.push(w.code) });
 
-    expect(streamed).toContain(WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET);
+    expect(streamed).toContain(DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET);
     expect(ds.warnings.map((w) => w.code)).not.toContain(
-      WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+      DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
     );
-    expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_SQ_NOT_DESCENDED);
+    expect(ds.warnings.map((w) => w.code)).toContain(DICOM_WARNING_CODES.DICOM_SQ_NOT_DESCENDED);
 
     // 🩺 AND THE STRICT CHANNEL SUBSTITUTES THE CODE ON THIS FILE, which is the
     // one place the new code is the LESS accurate diagnosis. Measured on both
@@ -453,13 +462,13 @@ describe("the diagnostic itself", () => {
       expect.unreachable("strict mode must refuse this file on both trees");
     } catch (err) {
       expect((err as { readonly code: string }).code).toBe(
-        WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+        DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
       );
     }
 
     // Nothing was lost on that file: the sequence was not descended, so both
     // values are still in the object as bytes.
-    const raw = ds.get(CONTENT_SEQUENCE)?.rawBytes.toString("latin1") ?? "";
+    const raw = bufferOf(ds.get(CONTENT_SEQUENCE)?.rawBytes)?.toString("latin1") ?? "";
     expect(raw).toContain(FIRST);
     expect(raw).toContain(SECOND);
     expect(ds.get(CONTENT_SEQUENCE)?.items).toBeUndefined();
@@ -472,27 +481,15 @@ describe("the diagnostic itself", () => {
       expect.unreachable("strict mode must escalate");
     } catch (err) {
       expect((err as { readonly code: string }).code).toBe(
-        WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+        DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
       );
     }
   });
 
-  it("🩺 the message names no tag, but the STRICT channel's snippet carries one (pre-existing)", () => {
-    // The sentence this pins is "the MESSAGE names no tag", never "this code
-    // cannot surface one". `makeEmitter`'s escalate path builds
-    // `DicomParseError.snippet` from 16 raw source bytes at the same offset -
-    // the replacing element's header - and renders them as hex, which the
-    // PHI-diagnostic runner structurally cannot match. That is , package-wide
-    // and reachable on `0ead071` through other codes - this file does not throw
-    // there at all, but the same file without its even-length padding gives the
-    // identical bytes via `DICOM_ODD_LENGTH_VALUE_PADDED`, one length byte apart
-    // (`0d` for `0e`). So it is NOT this change's to fix; it is asserted so the
-    // guarantee cannot drift into the wider claim.
-    //
-    // The WHOLE 16 bytes are pinned, not two substrings around the interesting
-    // one. A pass-3 grade caught this exact artifact carrying `0a` where the
-    // fixture's declared length is `0e`, with a substring assertion green either
-    // way: a literal quoted in the docs has to be the literal a test compares.
+  it("🩺 the message names no tag, and neither does the STRICT channel", () => {
+    // `makeEmitter`'s escalate path once built `DicomParseError.snippet` from 16
+    // raw source bytes at the same offset: the replacing element's header, then
+    // eight bytes of its value. The field is now always empty.
     try {
       parseDicom(duplicate, { strict: true });
       expect.unreachable("strict mode must escalate");
@@ -500,10 +497,7 @@ describe("the diagnostic itself", () => {
       const thrown = err as { readonly message: string; readonly snippet?: string };
       expect(thrown.message).not.toContain("SMITHSON");
       expect(thrown.message).not.toContain(PATIENT_ID);
-      // `(0010,0020)`, VR `LO`, declared length 14, then "SMITHSON" - the tag the
-      // message withheld and eight bytes of the value, exactly as the CHANGELOG
-      // and the factory's JSDoc quote it.
-      expect(thrown.snippet).toBe("10 00 20 00 4c 4f 0e 00 53 4d 49 54 48 53 4f 4e");
+      expect(thrown.snippet).toBe("");
     }
   });
 
@@ -511,7 +505,7 @@ describe("the diagnostic itself", () => {
     // Adding a code to a shipped preset moves every `profiles.strict`
     // consumer's parse and is a measured behavior change of its own, not a
     // side effect of adding a code.
-    expect(strictProfile.escalations.has(WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET)).toBe(
+    expect(strictProfile.escalations.has(DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET)).toBe(
       false,
     );
     expect(collisions(parseDicom(duplicate, { profile: strictProfile }))).toBe(1);

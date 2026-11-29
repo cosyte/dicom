@@ -19,7 +19,7 @@ import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
 
 import {
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   deidentify,
   parseDicom,
   serializeDicom,
@@ -36,12 +36,13 @@ import {
   buildDicomdir,
   twoPatientRecords,
 } from "../_helpers/build-dicomdir.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const DIRECTORY_CODES: readonly string[] = [
-  WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
-  WARNING_CODES.DICOM_DIRECTORY_OFFSET_MALFORMED,
-  WARNING_CODES.DICOM_DIRECTORY_RECORD_REVISITED,
-  WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_MALFORMED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_RECORD_REVISITED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED,
 ];
 
 const SYNTAXES = [
@@ -61,13 +62,18 @@ function types(records: readonly DirectoryRecord[]): TypeShape[] {
 
 /** Each walked record's Referenced File ID bytes, in walk order. */
 function fileIdBytes(records: readonly DirectoryRecord[]): (Buffer | undefined)[] {
-  return records.flatMap((r) => [r.item.get("00041500")?.rawBytes, ...fileIdBytes(r.lowerLevel)]);
+  return records.flatMap((r) => [
+    bufferOf(r.item.get("00041500")?.rawBytes),
+    ...fileIdBytes(r.lowerLevel),
+  ]);
 }
 
 function readUl(ds: Dataset, index: number | undefined, tag: string): number {
   const el = index === undefined ? ds.get(tag) : ds.get("00041220")?.items?.[index]?.get(tag);
   if (el === undefined) return 0;
-  return el.littleEndian ? el.rawBytes.readUInt32LE(0) : el.rawBytes.readUInt32BE(0);
+  return el.littleEndian
+    ? bufferOf(el.rawBytes).readUInt32LE(0)
+    : bufferOf(el.rawBytes).readUInt32BE(0);
 }
 
 describe("a de-identified DICOMDIR, written and re-read, resolves every record offset", () => {
@@ -132,14 +138,14 @@ describe("a de-identified DICOMDIR's PATIENT records carry no name or ID into th
       // so the fixture is not vacuous.
       const control = serializeDicom(source);
       for (const p of PATIENTS) {
-        expect(control.includes(Buffer.from(p.name, "latin1"))).toBe(true);
-        expect(control.includes(Buffer.from(p.id, "latin1"))).toBe(true);
+        expect(bufferOf(control).includes(Buffer.from(p.name, "latin1"))).toBe(true);
+        expect(bufferOf(control).includes(Buffer.from(p.id, "latin1"))).toBe(true);
       }
 
       const written = serializeDicom(deidentify(source).dataset);
       for (const p of PATIENTS) {
-        expect(written.includes(Buffer.from(p.name, "latin1"))).toBe(false);
-        expect(written.includes(Buffer.from(p.id, "latin1"))).toBe(false);
+        expect(bufferOf(written).includes(Buffer.from(p.name, "latin1"))).toBe(false);
+        expect(bufferOf(written).includes(Buffer.from(p.id, "latin1"))).toBe(false);
       }
       // Still a DICOMDIR whose tree reads back.
       expect(parseDicom(written).directory?.root).toHaveLength(2);
@@ -153,7 +159,7 @@ describe("DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED names the two File-set 
   function fileSetWarnings(ds: Dataset): string[] {
     return deidentify(ds)
       .report.warnings.filter(
-        (w) => w.code === WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED,
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED,
       )
       .map((w) => w.message);
   }

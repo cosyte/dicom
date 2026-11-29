@@ -28,7 +28,7 @@ import { performance } from "node:perf_hooks";
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 
-import { DicomParseError, FATAL_CODES, parseDicom } from "../../src/index.js";
+import { DicomParseError, DICOM_FATAL_CODES, parseDicom } from "../../src/index.js";
 
 import {
   arbitraryBytes,
@@ -37,6 +37,7 @@ import {
   truncatedValidFile,
 } from "./_arbitraries.js";
 import { amplified, fuzzTimeout } from "./_fuzz-config.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 /**
  * Stable, generous run budget - fuzz wants volume. The nightly fuzz run scales it (or swaps it
@@ -49,7 +50,7 @@ const NUM_RUNS = 2000;
 const PER_CASE_BUDGET_MS = 250;
 
 /** The four sanctioned Tier-3 fatal codes - the ONLY codes allowed to throw. */
-const FATAL_CODE_SET: ReadonlySet<string> = new Set(Object.values(FATAL_CODES));
+const FATAL_CODE_SET: ReadonlySet<string> = new Set(Object.values(DICOM_FATAL_CODES));
 
 /**
  * Parse `bytes` and assert the robustness contract for a single case:
@@ -103,7 +104,13 @@ describe("dicom conformance: fuzz - arbitrary bytes never crash, hang, or OOM th
   it(
     "pure random byte buffers only ever throw a sanctioned Tier-3 fatal",
     () => {
-      fc.assert(fc.property(arbitraryBytes(), parseIsRobust), amplified(NUM_RUNS));
+      fc.assert(
+        fc.property(
+          arbitraryBytes().map((b) => bufferOf(b)),
+          parseIsRobust,
+        ),
+        amplified(NUM_RUNS),
+      );
     },
     fuzzTimeout(10_000),
   );
@@ -111,7 +118,13 @@ describe("dicom conformance: fuzz - arbitrary bytes never crash, hang, or OOM th
   it(
     "DICOM-shaped garbage (valid preamble + DICM, then noise) is parsed robustly",
     () => {
-      fc.assert(fc.property(dicomShapedGarbage(), parseIsRobust), amplified(NUM_RUNS));
+      fc.assert(
+        fc.property(
+          dicomShapedGarbage().map((b) => bufferOf(b)),
+          parseIsRobust,
+        ),
+        amplified(NUM_RUNS),
+      );
     },
     fuzzTimeout(10_000),
   );
@@ -119,7 +132,13 @@ describe("dicom conformance: fuzz - arbitrary bytes never crash, hang, or OOM th
   it(
     "random truncations of valid files (all 4 transfer syntaxes) are parsed robustly",
     () => {
-      fc.assert(fc.property(truncatedValidFile(), parseIsRobust), amplified(NUM_RUNS));
+      fc.assert(
+        fc.property(
+          truncatedValidFile().map((b) => bufferOf(b)),
+          parseIsRobust,
+        ),
+        amplified(NUM_RUNS),
+      );
     },
     fuzzTimeout(10_000),
   );
@@ -127,7 +146,13 @@ describe("dicom conformance: fuzz - arbitrary bytes never crash, hang, or OOM th
   it(
     "the combined fuzz corpus never escapes the robustness contract",
     () => {
-      fc.assert(fc.property(fuzzInput(), parseIsRobust), amplified(NUM_RUNS));
+      fc.assert(
+        fc.property(
+          fuzzInput().map((b) => bufferOf(b)),
+          parseIsRobust,
+        ),
+        amplified(NUM_RUNS),
+      );
     },
     fuzzTimeout(10_000),
   );

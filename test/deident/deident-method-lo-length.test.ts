@@ -62,7 +62,7 @@ import { Buffer } from "node:buffer";
 
 import { describe, expect, it } from "vitest";
 
-import { WARNING_CODES, deidentify, parseDicom, serializeDicom } from "../../src/index.js";
+import { DICOM_WARNING_CODES, deidentify, parseDicom, serializeDicom } from "../../src/index.js";
 import { type Dataset } from "../../src/dataset/dataset.js";
 import { DEIDENTIFY_OPTIONS, type DeidentifyOption } from "../../src/deident/types.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
@@ -72,6 +72,7 @@ import {
   deidentMethodValueOverLength,
 } from "../../src/parser/warnings.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const SPECIFIC_CHARACTER_SET = "00080005" as Tag;
@@ -376,14 +377,16 @@ describe("a (0012,0063) the file encoded under another VR is replaced, and says 
       // Non-vacuity: the prior value really is on the parsed element, under the
       // VR under test, before anything is asserted about the output.
       expect(parsed.get(DEIDENT_METHOD)?.vr).toBe(vr);
-      expect(parsed.get(DEIDENT_METHOD)?.rawBytes.toString("latin1")).toContain("SMITHSON");
+      expect(bufferOf(parsed.get(DEIDENT_METHOD)?.rawBytes)?.toString("latin1")).toContain(
+        "SMITHSON",
+      );
 
       const { dataset, report } = deidentify(parsed);
       const codes = report.warnings.map((w) => w.code);
-      expect(codes).toContain(WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO);
+      expect(codes).toContain(DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO);
       // It is the ceiling code's sibling, not the ceiling code.
-      expect(codes).not.toContain(WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_ADDED);
-      expect(codes).not.toContain(WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED);
+      expect(codes).not.toContain(DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_ADDED);
+      expect(codes).not.toContain(DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED);
 
       // The loss it discloses is real: the prior text is not in the output, and
       // the output is this run's own method.
@@ -399,10 +402,12 @@ describe("a (0012,0063) the file encoded under another VR is replaced, and says 
     // Name-bearing payload, non-vacuity first.
     const parsed = buildWithPriorMethod({ vr: "SH" as VR, value: even(NAMED_PRIOR) });
     expect(NAMED_PRIOR).toContain("SMITHSON");
-    expect(parsed.get(DEIDENT_METHOD)?.rawBytes.toString("latin1")).toContain(NAMED_PRIOR);
+    expect(bufferOf(parsed.get(DEIDENT_METHOD)?.rawBytes)?.toString("latin1")).toContain(
+      NAMED_PRIOR,
+    );
 
     const warning = deidentify(parsed).report.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO,
     );
     expect(warning).toBeDefined();
 
@@ -440,7 +445,7 @@ describe("a (0012,0063) the file encoded under another VR is replaced, and says 
   ])("a non-LO prior that is %s loses nothing, so it is not disclosed", (_name, value) => {
     const report = deidentify(buildWithPriorMethod({ vr: "SH" as VR, value })).report;
     expect(report.warnings.map((w) => w.code)).not.toContain(
-      WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO,
     );
   });
 
@@ -449,7 +454,7 @@ describe("a (0012,0063) the file encoded under another VR is replaced, and says 
       buildWithPriorMethod({ vr: "LO" as VR, value: even("ACME Anonymizer v3") }),
     ).report;
     expect(lo.warnings.map((w) => w.code)).toStrictEqual([
-      WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
     ]);
 
     const none = deidentify(buildWithPriorMethod()).report;
@@ -471,7 +476,7 @@ describe("an over-long Value this run did not compose is written through, and SA
     expect(valueLengths(rawMethod(dataset))).toStrictEqual([overlong.length]);
     expect(overlong.length).toBeGreaterThan(LO_VALUE_MAX_CHARS);
     expect(report.warnings.map((w) => w.code)).toStrictEqual([
-      WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
     ]);
   });
 
@@ -486,8 +491,8 @@ describe("an over-long Value this run did not compose is written through, and SA
 
     expect(valueLengths(rawMethod(dataset))).toContain(overlong.length);
     expect(report.warnings.map((w) => w.code)).toStrictEqual([
-      WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
-      WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
     ]);
   });
 
@@ -526,9 +531,9 @@ describe("an over-long Value this run did not compose is written through, and SA
     // the two (0012,0063) codes, which are unchanged.
     expect(codesPerPass).toStrictEqual(
       Array.from({ length: 4 }, (_, pass) => [
-        WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
-        WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
-        ...(pass === 0 ? [] : [WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED]),
+        DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
+        DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
+        ...(pass === 0 ? [] : [DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED]),
       ]),
     );
   });
@@ -543,14 +548,14 @@ describe("an over-long Value this run did not compose is written through, and SA
     expect(named.length).toBeGreaterThan(LO_VALUE_MAX_CHARS);
 
     const parsed = buildWithPriorMethod({ vr: "LO" as VR, value: even(named) });
-    expect(parsed.get(DEIDENT_METHOD)?.rawBytes.toString("latin1")).toContain(named);
+    expect(bufferOf(parsed.get(DEIDENT_METHOD)?.rawBytes)?.toString("latin1")).toContain(named);
     const { dataset, report } = deidentify(parsed);
     // The payload really does reach the output, so the warning is about bytes
     // that are actually there.
     expect(rawMethod(dataset).toString("latin1")).toContain(named);
 
     const warning = report.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
     );
     expect(warning).toBeDefined();
 
@@ -595,7 +600,9 @@ describe("an over-long Value this run did not compose is written through, and SA
       );
 
     expect(codesFor(at64)).toStrictEqual([]);
-    expect(codesFor(at65)).toStrictEqual([WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH]);
+    expect(codesFor(at65)).toStrictEqual([
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
+    ]);
   });
 
   it("the bound is per VALUE here too: ten values of 61 are clean, one of 65 is not", () => {
@@ -617,7 +624,7 @@ describe("an over-long Value this run did not compose is written through, and SA
       deidentify(buildWithPriorMethod(), { deidentificationMethod: mixed }).report.warnings.map(
         (w) => w.code,
       ),
-    ).toStrictEqual([WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH]);
+    ).toStrictEqual([DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH]);
   });
 
   it("every legal option subset: the library's own text never raises it", () => {
@@ -632,7 +639,7 @@ describe("an over-long Value this run did not compose is written through, and SA
         (w) => w.code,
       );
       swept++;
-      if (codes.includes(WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH)) raised++;
+      if (codes.includes(DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH)) raised++;
     }
     // A zero is only a clearance over a domain that was actually walked, so the
     // domain is asserted beside it, against a count derived from the option
@@ -666,12 +673,12 @@ describe("an over-long Value this run did not compose is written through, and SA
         ],
       }),
     );
-    expect(parsed.get(SPECIFIC_CHARACTER_SET)?.rawBytes.toString("latin1").trim()).toBe(
+    expect(bufferOf(parsed.get(SPECIFIC_CHARACTER_SET)?.rawBytes)?.toString("latin1").trim()).toBe(
       "ISO_IR 192",
     );
 
     const codes = deidentify(parsed).report.warnings.map((w) => w.code);
-    expect(codes).toContain(WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH);
+    expect(codes).toContain(DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH);
   });
 
   it("🩺 the cost of measuring BYTES, two: a SINGLE-byte repertoire does it too, via ESC", () => {
@@ -709,7 +716,7 @@ describe("an over-long Value this run did not compose is written through, and SA
         ],
       }),
     );
-    expect(parsed.get(SPECIFIC_CHARACTER_SET)?.rawBytes.toString("latin1")).toContain(
+    expect(bufferOf(parsed.get(SPECIFIC_CHARACTER_SET)?.rawBytes)?.toString("latin1")).toContain(
       "ISO 2022 IR 100",
     );
     // Non-vacuity: the parse is clean, so this is a conformant file rather than
@@ -717,7 +724,7 @@ describe("an over-long Value this run did not compose is written through, and SA
     expect(parsed.warnings.map((w) => w.code)).toStrictEqual([]);
 
     expect(deidentify(parsed).report.warnings.map((w) => w.code)).toContain(
-      WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
     );
   });
 
@@ -739,7 +746,7 @@ describe("an over-long Value this run did not compose is written through, and SA
       deidentify(buildWithPriorMethod(), { deidentificationMethod: leading }).report.warnings.map(
         (w) => w.code,
       ),
-    ).toStrictEqual([WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH]);
+    ).toStrictEqual([DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH]);
 
     // And the same space on a Value that is not the field's last, which nothing
     // trims either: 65 bytes, and it raises.
@@ -747,8 +754,8 @@ describe("an over-long Value this run did not compose is written through, and SA
     const parsed = buildWithPriorMethod({ vr: "LO" as VR, value: even(interior) });
     expect(valueLengths(rawMethod(parsed)).slice(0, 1)).toStrictEqual([65]);
     expect(deidentify(parsed).report.warnings.map((w) => w.code)).toStrictEqual([
-      WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
-      WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
     ]);
   });
 
@@ -763,7 +770,9 @@ describe("an over-long Value this run did not compose is written through, and SA
     expect(noPrior.get(DEIDENT_METHOD)).toBeUndefined();
     const fromCaller = deidentify(noPrior, {
       deidentificationMethod: "Y".repeat(70),
-    }).report.warnings.find((w) => w.code === WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH);
+    }).report.warnings.find(
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
+    );
     expect(fromCaller?.position.byteOffset).toBe(0);
 
     // Non-vacuity: on the route where there IS a prior element, the same code
@@ -777,7 +786,7 @@ describe("an over-long Value this run did not compose is written through, and SA
     expect(offset).toBeGreaterThan(0);
     expect(
       deidentify(withPrior).report.warnings.find(
-        (w) => w.code === WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH,
       )?.position.byteOffset,
     ).toBe(offset);
   });
@@ -788,7 +797,7 @@ describe("an over-long Value this run did not compose is written through, and SA
     // ever ADDED beside it. Measured by stripping the new code and comparing
     // against the base's answers, which are pinned as literals.
     const withoutNew = (codes: readonly string[]): readonly string[] =>
-      codes.filter((c) => c !== WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH);
+      codes.filter((c) => c !== DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH);
     const codesOf = (ds: Dataset, method?: string): readonly string[] =>
       withoutNew(
         deidentify(
@@ -802,16 +811,16 @@ describe("an over-long Value this run did not compose is written through, and SA
     // A conformant LO prior: retained, as before.
     expect(
       codesOf(buildWithPriorMethod({ vr: "LO" as VR, value: even("ACME Anonymizer v3") })),
-    ).toStrictEqual([WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED]);
+    ).toStrictEqual([DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED]);
     // An OVER-LONG LO prior: still retained, and the retention code is not
     // displaced by the new one.
     expect(
       codesOf(buildWithPriorMethod({ vr: "LO" as VR, value: even(`ACME ${"Z".repeat(70)}`) })),
-    ).toStrictEqual([WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED]);
+    ).toStrictEqual([DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED]);
     // A non-LO prior: still replaced, still disclosed.
     expect(
       codesOf(buildWithPriorMethod({ vr: "SH" as VR, value: even(`ACME ${"Z".repeat(70)}`) })),
-    ).toStrictEqual([WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO]);
+    ).toStrictEqual([DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO]);
     // An over-long CALLER method beside a conformant prior: the prior is still
     // retained.
     expect(
@@ -819,7 +828,7 @@ describe("an over-long Value this run did not compose is written through, and SA
         buildWithPriorMethod({ vr: "LO" as VR, value: even("ACME Anonymizer v3") }),
         "Y".repeat(70),
       ),
-    ).toStrictEqual([WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED]);
+    ).toStrictEqual([DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED]);
   });
 
   it("🩺 a later pass with FEWER options leaves no trace that the earlier one had more", () => {

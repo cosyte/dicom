@@ -16,7 +16,7 @@
  *   - CP-246 fallback: when `VR=UN` AND `length=0xFFFFFFFF`, attempt
  *     SQ descent using **Implicit VR LE inner encoding**. On success →
  *     promote element to `VR=SQ` + emit `DICOM_UN_PARSED_AS_SQ`. On failure →
- *     restore state + NO warning. Implemented as `tryParseUnAsSQ`, and called
+ *     restore state + NO warning. Implemented as `tryParseUnAsSq`, and called
  *     from **both** the Explicit VR strategies (where `UN` is declared on the
  *     wire) and `parseImplicitLE` (where `UN` is what VR resolution returned,
  *     typically for a private element whose Data Set claimed no block). Under
@@ -32,13 +32,13 @@
  * Threat model:
  *   - Buffer over-read on truncated input. All `cursor.slice(N)`
  *     and `cursor.position + N > buffer.length` paths throw
- *     `DicomParseError(INVALID_FILE_META)` with header offset + 16-byte
- *     hex snippet. RangeError-from-cursor is caught and re-thrown.
+ *     `DicomParseError(DICOM_INVALID_FILE_META)` with the header offset.
+ *     RangeError-from-cursor is caught and re-thrown.
  *   - Stack overflow via deeply-nested SQ. `ctx.nestingDepth`
  *     increments on entry and decrements on exit; on exceed 64, throws
- *     `DicomParseError(INVALID_FILE_META, 'SQ nesting depth exceeds 64',
+ *     `DicomParseError(DICOM_INVALID_FILE_META, 'SQ nesting depth exceeds 64',
  *     ...)`.
- *   - CPU DoS via pathological CP-246. tryParseUnAsSQ caps
+ *   - CPU DoS via pathological CP-246. tryParseUnAsSq caps
  *     attempts at the same nesting-depth limit; on parse failure, state
  *     is restored: no infinite retry loop.
  *     **No primitive here parses the same bytes twice, and that is the
@@ -48,8 +48,8 @@
  *     earlier draft of the unbounded item-read fix tried a bounded
  *     reading of a defined-length `SQ` and re-parsed item-driven when it was not
  *     adopted, and was measured at 75,475 ms for a 606-byte file with 20 nested
- *     sequences against 0.7 ms for one pass. `tryParseDefinedLengthSQ` and
- *     `tryParseUnAsSQ` roll back and return rather than re-running; the
+ *     sequences against 0.7 ms for one pass. `tryParseDefinedLengthSq` and
+ *     `tryParseUnAsSq` roll back and return rather than re-running; the
  *     `DICOM_ITEM_CROSSES_SEQUENCE_END` disclosure below is one integer
  *     comparison and walks nothing. Adding a retry here reopens that threat.
  *
@@ -79,11 +79,11 @@ import {
 } from "./fatals.js";
 import { type ParseContext } from "./types.js";
 import {
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   emptyItemInSequence,
   itemCrossesSequenceEnd,
   sqNotDescended,
-  unParsedAsSQ,
+  unParsedAsSq,
   type DicomParseWarning,
 } from "./warnings.js";
 
@@ -102,7 +102,7 @@ const TO_ITEM_DELIMITER = Object.freeze({ stopOnItemDelim: true });
 
 /**
  * Hard cap on SQ nesting depth. Exceeding this throws
- * `DicomParseError(INVALID_FILE_META, 'SQ nesting depth exceeds 64', ...)`.
+ * `DicomParseError(DICOM_INVALID_FILE_META, 'SQ nesting depth exceeds 64', ...)`.
  *
  * @internal
  */
@@ -225,7 +225,7 @@ export function parseSequence(
   // which items DO inherit, this is a fresh empty map per item.
   //
   // The direction of the failure is what makes this a parser defect and not a
-  // tidiness one: the map feeds `resolveImplicitVR`, so a creator resolved from
+  // tidiness one: the map feeds `resolveImplicitVr`, so a creator resolved from
   // the wrong Data Set yields the wrong VR for the same bytes: a value decoded
   // as something the file does not say. Degrading to UN plus
   // `DICOM_PRIVATE_TAG_NO_CREATOR` is the fail-safe direction and the one an
@@ -386,10 +386,9 @@ export function parseSequence(
         const itemSlice = buffer.subarray(cursor.position, cursor.position + itemLength);
         // The item is parsed from a SLICE, so every offset raised inside it is
         // relative to the start of the SLICE, including a warning's `position.byteOffset`.
-        // `ctx.frame` is what `makeEmitter` cuts the `{ strict: true }` snippet
-        // from AND what every diagnostic publishes as `offsetFrame`, so it has
-        // to be the same SLICE or the snippet is an unrelated element's bytes and
-        // the offset is labeled with a frame it is not counted in. Restored on
+        // `ctx.frame` is what every diagnostic publishes as `offsetFrame`, so it
+        // has to be the same SLICE or the offset is labeled with a frame it is
+        // not counted in. Restored on
         // the way out, and in a `finally` so a Tier-3 fatal thrown inside the
         // item does not leave the frame dangling for the enclosing Data Set's
         // own diagnostics.
@@ -430,7 +429,7 @@ export function parseSequence(
  */
 function isStrictEscalation(err: unknown): boolean {
   if (!(err instanceof DicomParseError)) return false;
-  return (Object.values(WARNING_CODES) as readonly string[]).includes(err.code);
+  return (Object.values(DICOM_WARNING_CODES) as readonly string[]).includes(err.code);
 }
 
 /**
@@ -438,7 +437,7 @@ function isStrictEscalation(err: unknown): boolean {
  * rolling back cleanly if the bytes are not an item stream.
  *
  * Implicit VR LE carries no VR on the wire, so `SQ` here is resolved from PS3.6
- * (see `resolveImplicitVR`) rather than declared by the sender. That is the whole
+ * (see `resolveImplicitVr`) rather than declared by the sender. That is the whole
  * reason this primitive exists instead of a bare `parseSequence` call: an
  * inference that turns out wrong must not cost the caller the object. On failure
  * the parser state is restored, every warning the failed descent emitted is
@@ -467,10 +466,10 @@ function isStrictEscalation(err: unknown): boolean {
  * attribute silently reported as a per-item one AND emitted twice: a confident,
  * wrong structural read with no warning, not even under `{ strict: true }`.
  * Slicing makes that over-read fail the bounds check inside the slice instead, so
- * it lands on the announced refusal path below. `tryParseUnAsSQ` already had this
+ * it lands on the announced refusal path below. `tryParseUnAsSq` already had this
  * shape; this is the same bound, for the same reason.
  *
- * One consequence, shared with `tryParseUnAsSQ` and worth knowing before reading
+ * One consequence, shared with `tryParseUnAsSq` and worth knowing before reading
  * any offset that came out of a descent: positions raised *inside* one are
  * relative to the slice, and that covers `Element.byteOffset` on a nested element
  * as well as a nested warning's `position`. Defined-length items were always
@@ -489,7 +488,7 @@ function isStrictEscalation(err: unknown): boolean {
  *
  * @internal
  */
-export function tryParseDefinedLengthSQ(
+export function tryParseDefinedLengthSq(
   buffer: Buffer,
   valueStart: number,
   valueLength: number,
@@ -512,8 +511,8 @@ export function tryParseDefinedLengthSQ(
     // The slice is the bound: nothing in the descent may read past the declared
     // Value Length (PS3.5 section 7.5.2). See the note above.
     const slice = buffer.subarray(valueStart, valueStart + valueLength);
-    // The descent's offsets are slice-relative, so the frame `makeEmitter` cuts
-    // the strict snippet from, and names as `offsetFrame`, moves with it. See
+    // The descent's offsets are slice-relative, so the frame `makeEmitter`
+    // names as `offsetFrame` moves with it. See
     // `ParseContext.frame`.
     const enclosingFrame = ctx.frame;
     let result;
@@ -573,7 +572,7 @@ export function tryParseDefinedLengthSQ(
  *
  * @internal
  */
-export function tryParseUnAsSQ(
+export function tryParseUnAsSq(
   buffer: Buffer,
   valueStart: number,
   valueLength: number,
@@ -603,7 +602,7 @@ export function tryParseUnAsSQ(
       littleEndian: true, // CP-246: the inner encoding is Implicit VR LE.
       innerStrategy: implicitLeInner,
     };
-    // Same frame swap as `tryParseDefinedLengthSQ`, and restored before the
+    // Same frame swap as `tryParseDefinedLengthSq`, and restored before the
     // success warning below: that one is built from the caller's `valueStart`,
     // so it belongs to the ENCLOSING frame, not the slice.
     const enclosingFrame = ctx.frame;
@@ -614,7 +613,7 @@ export function tryParseUnAsSQ(
     } finally {
       ctx.frame = enclosingFrame;
     }
-    emit(unParsedAsSQ({ byteOffset: valueStart }, tag));
+    emit(unParsedAsSq({ byteOffset: valueStart }, tag));
     return {
       success: true,
       itemFirst: result.itemFirst,
@@ -623,9 +622,9 @@ export function tryParseUnAsSQ(
     };
   } catch (err) {
     // Strict-mode escalation: the emit chokepoint throws
-    // `DicomParseError` carrying a Tier-2 `WarningCode` when ctx.strict is
+    // `DicomParseError` carrying a Tier-2 `DicomWarningCode` when ctx.strict is
     // true. Those throws must propagate. Tier-3 structural fatals
-    // (`FatalCode`) thrown mid-descent indicate the bytes don't actually
+    // (`DicomFatalCode`) thrown mid-descent indicate the bytes don't actually
     // form a valid SQ: fall back to UN-as-bytes as designed.
     if (isStrictEscalation(err)) {
       throw err;

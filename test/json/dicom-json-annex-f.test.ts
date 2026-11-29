@@ -101,12 +101,12 @@ describe("DS and IS as JSON strings (PS3.18 F.2.3)", () => {
     ];
     for (const [tag, vr, value] of malformed) {
       expect(refusal(() => fromDicomJson({ [tag]: { vr, Value: [value] } }, LE))).toBe(
-        "MALFORMED_VALUE",
+        "DICOM_JSON_MALFORMED_VALUE",
       );
     }
     for (const value of ["2147483648", "-2147483649"]) {
       expect(refusal(() => fromDicomJson({ "00200013": { vr: "IS", Value: [value] } }, LE))).toBe(
-        "UNREPRESENTABLE_NUMBER",
+        "DICOM_JSON_UNREPRESENTABLE_NUMBER",
       );
     }
   });
@@ -185,7 +185,7 @@ describe("BulkDataURI on each VR PS3.18 F.2.2 names", () => {
         refusal(() =>
           fromDicomJson({ [tag]: { vr, BulkDataURI: "https://example.com/b" } }, options),
         ),
-      ).toBe("INVALID_JSON");
+      ).toBe("DICOM_JSON_INVALID_JSON");
     }
     for (const attr of [
       { vr: "US", Value: [1], BulkDataURI: "https://example.com/b" },
@@ -197,13 +197,13 @@ describe("BulkDataURI on each VR PS3.18 F.2.2 names", () => {
         refusal(() =>
           fromDicomJson({ "0072007A": attr as unknown as DicomJsonAttribute }, options),
         ),
-      ).toBe("INVALID_JSON");
+      ).toBe("DICOM_JSON_INVALID_JSON");
     }
     expect(
       refusal(() =>
         fromDicomJson({ "0072007A": { vr: "US", BulkDataURI: "https://example.com/b" } }, LE),
       ),
-    ).toBe("BULK_DATA_UNRESOLVED");
+    ).toBe("DICOM_JSON_BULK_DATA_UNRESOLVED");
   });
 
   it("refuses resolved bytes that are not a whole number of values of a number VR", () => {
@@ -224,7 +224,7 @@ describe("BulkDataURI on each VR PS3.18 F.2.2 names", () => {
             { ...LE, resolveBulkData: () => Buffer.alloc(length) },
           ),
         ),
-      ).toBe("MALFORMED_VALUE");
+      ).toBe("DICOM_JSON_MALFORMED_VALUE");
     }
   });
 
@@ -257,7 +257,7 @@ describe("BulkDataURI on each VR PS3.18 F.2.2 names", () => {
           },
         ),
       ),
-    ).toBe("VR_MISMATCH");
+    ).toBe("DICOM_JSON_VR_MISMATCH");
   });
 });
 
@@ -339,7 +339,7 @@ describe("bulk data under Explicit VR Big Endian (PS3.18 8.7.3.3.1)", () => {
             { ...BE, resolveBulkData: () => Buffer.alloc(length) },
           ),
         ),
-      ).toBe("MALFORMED_VALUE");
+      ).toBe("DICOM_JSON_MALFORMED_VALUE");
     }
   });
 
@@ -355,7 +355,7 @@ describe("bulk data under Explicit VR Big Endian (PS3.18 8.7.3.3.1)", () => {
         refusal(() =>
           fromDicomJson({ [tag]: { vr, InlineBinary: LE_BYTES.toString("base64") } }, BE),
         ),
-      ).toBe("UNSUPPORTED_BYTE_ORDER");
+      ).toBe("DICOM_JSON_UNSUPPORTED_BYTE_ORDER");
     }
   });
 });
@@ -392,10 +392,12 @@ describe("encapsulated Pixel Data", () => {
 
   it("is refused with no URI, inline or not, since the annex has no inline form for it", () => {
     const ds = parseDicom(source);
-    expect(refusal(() => toDicomJson(ds))).toBe("UNSUPPORTED_ELEMENT");
-    expect(refusal(() => toDicomJson(ds, { inlineBulkData: true }))).toBe("UNSUPPORTED_ELEMENT");
+    expect(refusal(() => toDicomJson(ds))).toBe("DICOM_JSON_UNSUPPORTED_ELEMENT");
+    expect(refusal(() => toDicomJson(ds, { inlineBulkData: true }))).toBe(
+      "DICOM_JSON_UNSUPPORTED_ELEMENT",
+    );
     expect(refusal(() => toDicomJson(ds, { bulkDataUri: () => undefined }))).toBe(
-      "UNSUPPORTED_ELEMENT",
+      "DICOM_JSON_UNSUPPORTED_ELEMENT",
     );
   });
 
@@ -411,7 +413,7 @@ describe("encapsulated Pixel Data", () => {
     });
     const ds = new Dataset({ warnings: [], elements: new Map([["00091010", un]]) });
     expect(refusal(() => toDicomJson(ds, { bulkDataUri: () => "https://example.com/b" }))).toBe(
-      "UNSUPPORTED_ELEMENT",
+      "DICOM_JSON_UNSUPPORTED_ELEMENT",
     );
   });
 });

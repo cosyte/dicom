@@ -46,7 +46,7 @@ run.failed; // => false
 | `wellFormedModel()`    | A `DicomModel`: up to six elements with the VR the data dictionary gives each tag, in Implicit VR Little Endian, Explicit VR Little Endian or Deflated Explicit VR Little Endian, never Explicit VR Big Endian.                                                                                                                                                                            |
 | `encodeModel(model)`   | Not a generator: the Part 10 bytes of a model, its elements in ascending tag order. The same model always encodes to the same bytes.                                                                                                                                                                                                                                                       |
 | `recoverableInput()`   | Mostly files with one deviation the reader recovers from with a warning (no preamble, a File Meta group length that is wrong or missing, an odd-length value, an empty sequence item, and more), with the rest below.                                                                                                                                                                      |
-| `fatalInput()`         | Input the reader refuses with a fatal `DicomParseError`, one shape for each of `EMPTY_INPUT`, `NOT_DICOM_PART_10`, `INVALID_FILE_META` and `UNSUPPORTED_TRANSFER_SYNTAX`.                                                                                                                                                                                                                  |
+| `fatalInput()`         | Input the reader refuses with a fatal `DicomParseError`, one shape for each of `DICOM_EMPTY_INPUT`, `DICOM_NOT_PART_10`, `DICOM_INVALID_FILE_META` and `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`.                                                                                                                                                                                                |
 | `truncatedValidFile()` | A well-formed file under one of the four uncompressed transfer syntaxes, cut at any byte from none to all.                                                                                                                                                                                                                                                                                 |
 | `arbitraryBytes()`     | 0 to 512 random bytes.                                                                                                                                                                                                                                                                                                                                                                     |
 | `dicomShapedGarbage()` | A zero preamble and `DICM` followed by up to 400 random bytes, so the reader gets past the Part 10 check and reads garbage.                                                                                                                                                                                                                                                                |
@@ -63,10 +63,10 @@ Reading anything `recoverableInput()` draws either returns a `Dataset` or throws
 
 ```ts runnable
 import fc from "fast-check";
-import { DicomParseError, FATAL_CODES, parseDicom } from "@cosyte/dicom";
+import { DicomParseError, DICOM_FATAL_CODES, parseDicom } from "@cosyte/dicom";
 import { recoverableInput } from "@cosyte/dicom/arbitraries";
 
-const fatal = new Set<string>(Object.values(FATAL_CODES));
+const fatal = new Set<string>(Object.values(DICOM_FATAL_CODES));
 const run = fc.check(
   fc.property(recoverableInput(), (bytes) => {
     try {

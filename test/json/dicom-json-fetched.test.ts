@@ -90,7 +90,7 @@ function ascii(vr: FetchedVr, text: string, transferSyntaxUID?: string): string[
 }
 
 describe("a value fetched through BulkDataURI is checked as the same value inline", () => {
-  it("refuses a DS or IS that is not one, or is longer than its VR allows, as MALFORMED_VALUE", () => {
+  it("refuses a DS or IS that is not one, or is longer than its VR allows, as DICOM_JSON_MALFORMED_VALUE", () => {
     const cases: [FetchedVr, string][] = [
       ["DS", "abc"],
       ["DS", "1.5.0"],
@@ -105,17 +105,23 @@ describe("a value fetched through BulkDataURI is checked as the same value inlin
       ["IS", "+0000000000042"],
     ];
     for (const [vr, text] of cases) {
-      expect(ascii(vr, text), `${vr} ${text}`).toEqual(["MALFORMED_VALUE", "MALFORMED_VALUE"]);
+      expect(ascii(vr, text), `${vr} ${text}`).toEqual([
+        "DICOM_JSON_MALFORMED_VALUE",
+        "DICOM_JSON_MALFORMED_VALUE",
+      ]);
     }
   });
 
-  it("refuses an IS out of range as UNREPRESENTABLE_NUMBER", () => {
+  it("refuses an IS out of range as DICOM_JSON_UNREPRESENTABLE_NUMBER", () => {
     for (const text of ["2147483648", "-2147483649", "1\\99999999999"]) {
-      expect(ascii("IS", text), text).toEqual(["UNREPRESENTABLE_NUMBER", "UNREPRESENTABLE_NUMBER"]);
+      expect(ascii("IS", text), text).toEqual([
+        "DICOM_JSON_UNREPRESENTABLE_NUMBER",
+        "DICOM_JSON_UNREPRESENTABLE_NUMBER",
+      ]);
     }
   });
 
-  it("refuses a control character the VR does not allow, ESC among them, as MALFORMED_VALUE", () => {
+  it("refuses a control character the VR does not allow, ESC among them, as DICOM_JSON_MALFORMED_VALUE", () => {
     const cases: [FetchedVr, string][] = [
       ["LT", "SYNTHETIC \u001b$B NOTE"],
       ["ST", "SYNTHETIC\u0000"],
@@ -126,15 +132,21 @@ describe("a value fetched through BulkDataURI is checked as the same value inlin
     ];
     for (const [vr, text] of cases) {
       expect(ascii(vr, text), `${vr} ${JSON.stringify(text)}`).toEqual([
-        "MALFORMED_VALUE",
-        "MALFORMED_VALUE",
+        "DICOM_JSON_MALFORMED_VALUE",
+        "DICOM_JSON_MALFORMED_VALUE",
       ]);
     }
   });
 
   it("refuses the same values under Explicit VR Big Endian, where text is not swapped", () => {
-    expect(ascii("DS", "abc", TS_EXPLICIT_BE)).toEqual(["MALFORMED_VALUE", "MALFORMED_VALUE"]);
-    expect(ascii("LT", "A\u001bB", TS_EXPLICIT_BE)).toEqual(["MALFORMED_VALUE", "MALFORMED_VALUE"]);
+    expect(ascii("DS", "abc", TS_EXPLICIT_BE)).toEqual([
+      "DICOM_JSON_MALFORMED_VALUE",
+      "DICOM_JSON_MALFORMED_VALUE",
+    ]);
+    expect(ascii("LT", "A\u001bB", TS_EXPLICIT_BE)).toEqual([
+      "DICOM_JSON_MALFORMED_VALUE",
+      "DICOM_JSON_MALFORMED_VALUE",
+    ]);
   });
 
   it("accepts what is accepted inline, and writes the fetched bytes as they are", () => {
@@ -164,17 +176,17 @@ describe("a value fetched through BulkDataURI is checked as the same value inlin
   it("refuses bytes the Specific Character Set does not define, as text inline is refused", () => {
     // U+00E9 under the default repertoire (ISO-IR 6), which defines no byte past 0x7F.
     expect(both("LT", "SYNTHETIC é", Buffer.from("SYNTHETIC é", "latin1"))).toEqual([
-      "UNSUPPORTED_CHARACTER_SET",
-      "UNSUPPORTED_CHARACTER_SET",
+      "DICOM_JSON_UNSUPPORTED_CHARACTER_SET",
+      "DICOM_JSON_UNSUPPORTED_CHARACTER_SET",
     ]);
     // A C1 byte under ISO_IR 100, which no set defines.
     expect(
       both("UT", "SYNTHETIC \u0085", Buffer.from("SYNTHETIC \u0085", "latin1"), "ISO_IR 100"),
-    ).toEqual(["UNSUPPORTED_CHARACTER_SET", "UNSUPPORTED_CHARACTER_SET"]);
+    ).toEqual(["DICOM_JSON_UNSUPPORTED_CHARACTER_SET", "DICOM_JSON_UNSUPPORTED_CHARACTER_SET"]);
     // A byte past 0x7F in a DS is no DS: its text is in the default repertoire.
     expect(both("DS", "1.5é", Buffer.from("1.5é", "latin1"))).toEqual([
-      "MALFORMED_VALUE",
-      "MALFORMED_VALUE",
+      "DICOM_JSON_MALFORMED_VALUE",
+      "DICOM_JSON_MALFORMED_VALUE",
     ]);
     // The same characters under a set that holds them are accepted either way.
     expect(both("LT", "SYNTHETIC é", Buffer.from("SYNTHETIC é", "latin1"), "ISO_IR 100")).toEqual([
@@ -202,7 +214,7 @@ describe("a value fetched through BulkDataURI is checked as the same value inlin
           options,
         ),
       ),
-    ).toBe("MALFORMED_VALUE");
+    ).toBe("DICOM_JSON_MALFORMED_VALUE");
   });
 
   it("checks a fetched value inside a Sequence Item too", () => {
@@ -216,7 +228,7 @@ describe("a value fetched through BulkDataURI is checked as the same value inlin
         Value: [{ "00720072": { vr: "DS", BulkDataURI: "https://example.com/bulk/1" } }],
       },
     };
-    expect(refusal(() => fromDicomJson(json, options))).toBe("MALFORMED_VALUE");
+    expect(refusal(() => fromDicomJson(json, options))).toBe("DICOM_JSON_MALFORMED_VALUE");
   });
 });
 
@@ -241,9 +253,11 @@ describe("a DS no JSON number holds exactly", () => {
   });
 
   it("is refused when the text is past the 16 bytes fromDicomJson reads, as before", () => {
-    expect(refusal(() => json("0.10000000000000001"))).toBe("UNREPRESENTABLE_NUMBER");
-    expect(refusal(() => json(" 0.10000000000000001"))).toBe("UNREPRESENTABLE_NUMBER");
-    expect(refusal(() => json("1.5\\0.10000000000000001"))).toBe("UNREPRESENTABLE_NUMBER");
+    expect(refusal(() => json("0.10000000000000001"))).toBe("DICOM_JSON_UNREPRESENTABLE_NUMBER");
+    expect(refusal(() => json(" 0.10000000000000001"))).toBe("DICOM_JSON_UNREPRESENTABLE_NUMBER");
+    expect(refusal(() => json("1.5\\0.10000000000000001"))).toBe(
+      "DICOM_JSON_UNREPRESENTABLE_NUMBER",
+    );
   });
 
   it("stays a number where a JSON number holds it, each value on its own", () => {
@@ -255,8 +269,8 @@ describe("a DS no JSON number holds exactly", () => {
   });
 
   it("is still refused when it is not a decimal string at all", () => {
-    expect(refusal(() => json("TALL"))).toBe("UNREPRESENTABLE_NUMBER");
-    expect(refusal(() => json("NaN"))).toBe("UNREPRESENTABLE_NUMBER");
+    expect(refusal(() => json("TALL"))).toBe("DICOM_JSON_UNREPRESENTABLE_NUMBER");
+    expect(refusal(() => json("NaN"))).toBe("DICOM_JSON_UNREPRESENTABLE_NUMBER");
   });
 
   it("is not how an IS goes: one no double holds, past the 12 bytes PS3.5 allows, is refused", () => {
@@ -268,7 +282,7 @@ describe("a DS no JSON number holds exactly", () => {
         ],
       }),
     );
-    expect(refusal(() => toDicomJson(is))).toBe("UNREPRESENTABLE_NUMBER");
+    expect(refusal(() => toDicomJson(is))).toBe("DICOM_JSON_UNREPRESENTABLE_NUMBER");
   });
 
   it("refuses an IS no double holds even within the 16 bytes a DS string may take", () => {
@@ -278,7 +292,7 @@ describe("a DS no JSON number holds exactly", () => {
         elements: [{ tag: "00200013", vr: "IS", value: Buffer.from("9007199254740993", "latin1") }],
       }),
     );
-    expect(refusal(() => toDicomJson(is))).toBe("UNREPRESENTABLE_NUMBER");
+    expect(refusal(() => toDicomJson(is))).toBe("DICOM_JSON_UNREPRESENTABLE_NUMBER");
   });
 
   it("comes back through fromDicomJson as the same text", () => {

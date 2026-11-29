@@ -6,7 +6,7 @@
  * rule where the parser resolves an Implicit VR, and the difference in harm is
  * the reason this is its own slice. There, an out-of-scope reservation retained
  * a private element it should have removed - an over-retention. Here, it feeds
- * `resolveImplicitVR`, so the same mistake hands the same bytes a **different
+ * `resolveImplicitVr`, so the same mistake hands the same bytes a **different
  * VR**: `(0029,1101)` at the root decodes as a signed `SS` `-1` under a vendor
  * that reserved that block only inside a Sequence Item. A file that says one
  * thing is read as another, silently, with no warning at all - which is the
@@ -48,13 +48,13 @@ import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
 
 import {
-  defineProfile,
+  defineDicomProfile,
   DicomParseError,
   parseDicom,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   type Dataset,
   type Item,
-  type Profile,
+  type DicomProfile,
 } from "../../src/index.js";
 import { type Tag } from "../../src/dictionary/types.js";
 import { buildDicom, type BuildDicomSqItem } from "../_helpers/build-dicom.js";
@@ -87,7 +87,7 @@ const AMBIGUOUS_BYTES = Buffer.from([0xff, 0xff]);
  * reserve, with incompatible VRs. Neither names a block number: the overlay is
  * keyed on the creator string, per PS3.5 section 7.8.1.
  */
-const twoVendors: Profile = defineProfile({
+const twoVendors: DicomProfile = defineDicomProfile({
   name: "cosyte-test-two-vendors",
   description: "Two synthetic creators whose element byte 0x01 disagrees on VR",
   privateTags: {
@@ -130,7 +130,7 @@ function itemAt(ds: Dataset, sqTag: Tag, index = 0): Item {
 }
 
 function noCreatorWarnings(warnings: readonly { code: string }[]): number {
-  return warnings.filter((w) => w.code === WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR).length;
+  return warnings.filter((w) => w.code === DICOM_WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR).length;
 }
 
 describe("a root reservation does not reach into an Item", () => {
@@ -312,11 +312,11 @@ describe("degrading to UN must not cost the whole file", () => {
   // `parseImplicitLE` treated any other resolved VR at 0xFFFFFFFF as a Tier-3
   // fatal. Scoping the reservation turns a private element that a profile
   // resolved to `SQ` off an enclosing block into a `UN`, so the same bytes that
-  // parsed before would have thrown `INVALID_FILE_META` and taken the patient,
+  // parsed before would have thrown `DICOM_INVALID_FILE_META` and taken the patient,
   // the study and every other element with them. PS3.5 section 7.5.1 requires
   // decoders to support both item encodings; losing vendor context is not
   // structural corruption.
-  const sqVendor: Profile = defineProfile({
+  const sqVendor: DicomProfile = defineDicomProfile({
     name: "cosyte-test-sq-vendor",
     privateTags: {
       [ALPHA]: {
@@ -359,7 +359,9 @@ describe("degrading to UN must not cost the whole file", () => {
     });
     // The descent is the documented CP-246 route, so it says so rather than
     // arriving silently.
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(true);
+    expect(ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(
+      true,
+    );
   });
 
   it("still throws when the undefined-length value is not a sequence at all", () => {

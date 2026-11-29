@@ -36,7 +36,7 @@ import { extractRunnableSnippets } from "@cosyte/vitest-config/snippets";
  * Two numerals in particular must never be written into a page: a
  * `@cosyte/dicom` release version (`npm view @cosyte/dicom version` is the only
  * source of truth) and a count of the warning or fatal codes (the frozen
- * `WARNING_CODES` / `FATAL_CODES` registries are). Both go stale in silence, and
+ * `DICOM_WARNING_CODES` / `DICOM_FATAL_CODES` registries are). Both go stale in silence, and
  * both have been corrected in this repository more than once and then deleted
  * rather than corrected again.
  */

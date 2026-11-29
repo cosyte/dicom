@@ -1,17 +1,17 @@
 /**
  * Value-layer error taxonomy for the domain helpers.
  *
- * This is **separate** from the parser's four-code `FATAL_CODES` /
+ * This is **separate** from the parser's `DICOM_FATAL_CODES` /
  * `DicomParseError` (locked to unrecoverable Part 10 structural corruption
  * - see `../../parser/errors.ts`). The domain helpers are otherwise fail-safe:
  * a missing *value* is typed-absent (`undefined`), never an exception. The
  * helper layer throws only for a **structural contract violation** the
  * caller asked it to resolve and that cannot be answered safely:
  *
- *   - `FRAME_INDEX_OUT_OF_RANGE` - `image.frame(i)` called with an index
+ *   - `DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE` - `image.frame(i)` called with an index
  *     outside `[0, numberOfFrames)`. Returning a guessed frame would be a
  *     silent wrong-image, so we refuse.
- *   - `MISSING_REQUIRED_FUNCTIONAL_GROUP` - an Enhanced multi-frame object
+ *   - `DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP` - an Enhanced multi-frame object
  *     lacks a required geometry macro (Pixel Measures / Plane Position /
  *     Plane Orientation) in *both* the Per-Frame and Shared groups, so the
  *     frame cannot be spatially placed.
@@ -26,12 +26,12 @@
  * @example
  * ```ts
  * import { VALUE_ERROR_CODES } from "@cosyte/dicom";
- * VALUE_ERROR_CODES.FRAME_INDEX_OUT_OF_RANGE; // "FRAME_INDEX_OUT_OF_RANGE"
+ * VALUE_ERROR_CODES.DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE; // "DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE"
  * ```
  */
 export const VALUE_ERROR_CODES = {
-  FRAME_INDEX_OUT_OF_RANGE: "FRAME_INDEX_OUT_OF_RANGE",
-  MISSING_REQUIRED_FUNCTIONAL_GROUP: "MISSING_REQUIRED_FUNCTIONAL_GROUP",
+  DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE: "DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE",
+  DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP: "DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP",
 } as const;
 
 /**
@@ -47,7 +47,7 @@ export const VALUE_ERROR_CODES = {
  * import type { ValueErrorCode } from "@cosyte/dicom";
  * function describe(code: ValueErrorCode): string {
  *   switch (code) {
- *     case "FRAME_INDEX_OUT_OF_RANGE":
+ *     case "DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE":
  *       return "frame index outside [0, numberOfFrames)";
  *     default:
  *       return `value error: ${code}`;
@@ -70,7 +70,7 @@ export type ValueErrorCode = (typeof VALUE_ERROR_CODES)[keyof typeof VALUE_ERROR
  * try {
  *   img.frame(9999);
  * } catch (err) {
- *   if (err instanceof DicomValueError && err.code === "FRAME_INDEX_OUT_OF_RANGE") {
+ *   if (err instanceof DicomValueError && err.code === "DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE") {
  *     // handle the out-of-range request
  *   }
  * }

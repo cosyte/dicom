@@ -19,9 +19,13 @@ DEFAULT_UID_ROOT
 DEIDENTIFICATION_METHOD_CODES
 DEIDENTIFY_ERROR_CODES
 DEIDENTIFY_OPTIONS
+DICOM_FATAL_CODES
 DICOM_JSON_ERROR_CODES
+DICOM_PROFILE_ERROR_CODES
+DICOM_WARNING_CODES
 Dataset
 DateParts
+DefineDicomProfileOptions
 DefineProfileOptions
 DeidentificationMethodCode
 DeidentifiedAttribute
@@ -34,7 +38,9 @@ DeidentifyResult
 DicomByteSource
 DicomDate
 DicomDateTime
+DicomDeidentifyError
 DicomDirectory
+DicomFatalCode
 DicomFileHandle
 DicomJsonAttribute
 DicomJsonDataset
@@ -43,12 +49,17 @@ DicomJsonErrorCode
 DicomJsonPersonName
 DicomJsonValue
 DicomParseError
+DicomParseOptions
 DicomParseWarning
 DicomPosition
+DicomProfile
+DicomProfileDefinitionError
+DicomProfileErrorCode
 DicomSerializeError
 DicomTime
 DicomValue
 DicomValueError
+DicomWarningCode
 Dictionary
 DirectoryRecord
 Element
@@ -86,6 +97,7 @@ RealWorldValueMap
 ResponsiblePerson
 SERIALIZE_ERROR_CODES
 Sequence
+SerializeDicomOptions
 SerializeErrorCode
 SeriesView
 StudyView
@@ -104,6 +116,7 @@ WarningCode
 codingSchemeOid
 decodeElementValue
 decodeText
+defineDicomProfile
 defineProfile
 deidentify
 fromDicomJson

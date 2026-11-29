@@ -30,7 +30,7 @@
  *    ordinal position". Only the elements inside an Item move.
  *  - **Only where the source's read agrees with the bytes.** The reader decides
  *    things the writer cannot see from the bytes alone: under Implicit VR LE it
- *    resolves a VR from a `Profile` and the Private Creators before it, it holds
+ *    resolves a VR from a `DicomProfile` and the Private Creators before it, it holds
  *    a Sequence whose descent it refused (`DICOM_SQ_NOT_DESCENDED`) as an opaque
  *    value, and it reads a `UN` it cannot read as a Sequence to the end of its
  *    Data Set. So the parsed model is the record of how these bytes were read,
@@ -66,7 +66,7 @@
  *    Sequence the walk descended to its end, an encapsulated Pixel Data value
  *    whose fragments end on its Sequence Delimitation Item, or a Sequence the
  *    reader descended and the walk does not order (a CP-246 `UN`, or a private
- *    `SQ` a `Profile` resolved under Implicit VR LE) whose Item stream, walked
+ *    `SQ` a `DicomProfile` resolved under Implicit VR LE) whose Item stream, walked
  *    against the model, does. Every other element keeps its source order after
  *    the ascending rest; that is what an undefined-length `UN` the reader could
  *    not read as a Sequence gets. The same rule holds at the root.
@@ -75,7 +75,7 @@
  *    CP-246 promoted one, `OB`/`OW`) is emitted as read. Under Implicit VR LE
  *    there is no VR on the wire, so a nested element is a Sequence when PS3.6
  *    names its tag `SQ`, the same resolution the parser makes with no
- *    `Profile`; a private element is never one.
+ *    `DicomProfile`; a private element is never one.
  *  - **Bounded by `NESTING_DEPTH_LIMIT`, in one pass.** Sequences nested deeper
  *    than the library's bound are emitted as read, their extent taken from the
  *    model, so no input depth reaches the call stack. Seeing where a reader ends
@@ -104,6 +104,7 @@ import { isRecognizedVr } from "../parser/endian.js";
 import { tagOf, vrAt } from "../parser/wire-tokens.js";
 import { NESTING_DEPTH_LIMIT } from "../parser/sequence.js";
 import { type BodyEncoding, isFullSpanElement, padValue } from "./element.js";
+import { bufferOf } from "../dataset/bytes.js";
 
 /** `0xFFFFFFFF` - the undefined-length sentinel (PS3.5 section 7.1.1). */
 const UNDEFINED_LENGTH = 0xffffffff;
@@ -125,14 +126,31 @@ interface WireSyntax {
   readonly encoding: BodyEncoding;
   readonly littleEndian: boolean;
   readonly explicitVr: boolean;
+  /**
+   * `true` to keep every Item's Data Set in the order it was read: the walk still checks that the
+   * Items agree with the model and reports where each lands, and moves nothing.
+   */
+  readonly keepOrder: boolean;
 }
 
-const IMPLICIT_LE: WireSyntax = { encoding: "implicit", littleEndian: true, explicitVr: false };
+const IMPLICIT_LE: WireSyntax = {
+  encoding: "implicit",
+  littleEndian: true,
+  explicitVr: false,
+  keepOrder: false,
+};
 
 const SYNTAX: Readonly<Record<BodyEncoding, WireSyntax>> = {
   implicit: IMPLICIT_LE,
-  explicitLE: { encoding: "explicitLE", littleEndian: true, explicitVr: true },
-  explicitBE: { encoding: "explicitBE", littleEndian: false, explicitVr: true },
+  explicitLE: { encoding: "explicitLE", littleEndian: true, explicitVr: true, keepOrder: false },
+  explicitBE: { encoding: "explicitBE", littleEndian: false, explicitVr: true, keepOrder: false },
+};
+
+/** {@link SYNTAX}, keeping every Data Set in the order it was read. */
+const SYNTAX_AS_READ: Readonly<Record<BodyEncoding, WireSyntax>> = {
+  implicit: { ...IMPLICIT_LE, keepOrder: true },
+  explicitLE: { ...SYNTAX.explicitLE, keepOrder: true },
+  explicitBE: { ...SYNTAX.explicitBE, keepOrder: true },
 };
 
 /**
@@ -300,8 +318,8 @@ function tagOfNumber(tagNumberValue: number): Tag {
 
 /**
  * `true` when an Implicit VR LE element with this Tag Number is a Sequence. The
- * wire carries no VR, so this is the parser's own `resolveImplicitVR` answer for
- * a standard tag with no `Profile`: the first PS3.6 VR of the tag's own entry,
+ * wire carries no VR, so this is the parser's own `resolveImplicitVr` answer for
+ * a standard tag with no `DicomProfile`: the first PS3.6 VR of the tag's own entry,
  * else of its repeating-group family. A private (odd-group) tag is never one.
  */
 function isImplicitSequence(tagNumberValue: number): boolean {
@@ -400,16 +418,17 @@ function fragmentsClose(buf: Buffer, start: number, littleEndian: boolean): bool
  * Sequence the reader descended whose Item stream agrees with the model's
  * reading of it. That Sequence is a CP-246 `UN`, whose Items are Implicit VR LE
  * as the parser reads them, or an `SQ` the walk does not order, such as a
- * private one a `Profile` resolved under Implicit VR LE, whose Items are in the
+ * private one a `DicomProfile` resolved under Implicit VR LE, whose Items are in the
  * syntax it was read in. `depth` is the level its Items sit at. Anything else, a
  * `UN` the reader could not read as a Sequence first of all, is not shown to
  * close.
  */
 function closesItself(el: Element, syntax: WireSyntax, depth: number): boolean {
-  const raw = el.rawBytes;
+  const raw = bufferOf(el.rawBytes);
   const valueStart = syntax.explicitVr ? 12 : MARKER_LENGTH;
   if (el.cp246Promoted === true || el.vr === "SQ") {
     if (depth > NESTING_DEPTH_LIMIT) return false;
+    // Whether a value closes does not depend on the order its Items are kept in.
     const itemSyntax = el.cp246Promoted === true ? IMPLICIT_LE : syntax;
     const walked = walkItems(raw, valueStart, undefined, raw.length, itemSyntax, depth, el.items);
     return walked?.end === raw.length;
@@ -526,7 +545,7 @@ function agrees(buf: Buffer, span: ElementSpan, encoding: BodyEncoding): boolean
   return (
     valueOnly &&
     length === end - start + 1 &&
-    padValue(model.rawBytes, model.vr).equals(buf.subarray(from, span.end))
+    padValue(bufferOf(model.rawBytes), model.vr).equals(buf.subarray(from, span.end))
   );
 }
 
@@ -687,10 +706,12 @@ function walkDataSet(
     p = span.end;
   }
 
-  const ordered = ascending
+  const sorted = ascending
     ? orderedAscending(buf, spans, syntax, depth, model)
     : orderedAnyOrder(buf, spans, syntax, depth, model);
-  if (ordered === undefined) return undefined;
+  if (sorted === undefined) return undefined;
+  // Kept as read, the Items still had to agree with the model to be placed.
+  const ordered = syntax.keepOrder ? spans : sorted;
   if (placed !== undefined) {
     // Each span is written whole and at its own length, so where it lands is
     // the Item body's start plus the spans written before it.
@@ -804,7 +825,7 @@ function walkSequence(
   syntax: WireSyntax,
   placements?: ItemPlacement[],
 ): Walked | undefined {
-  const raw = el.rawBytes;
+  const raw = bufferOf(el.rawBytes);
   let valueStart = 0;
   let definedEnd: number | undefined = raw.length;
   if (isFullSpanElement(el, syntax.encoding)) {
@@ -846,8 +867,15 @@ function walkSequence(
  *
  * @internal
  */
-export function emissionOf(el: Element, encoding: BodyEncoding, place = false): ElementEmission {
-  const syntax = SYNTAX[encoding];
+export function emissionOf(
+  el: Element,
+  encoding: BodyEncoding,
+  place = false,
+  normalize = true,
+): ElementEmission {
+  const syntax = (normalize ? SYNTAX : SYNTAX_AS_READ)[encoding];
+  // Written as read, a Sequence needs walking only to say where its Items land.
+  if (!normalize && !place) return { rawBytes: undefined, closed: true };
   const valueOnly = !isFullSpanElement(el, encoding);
   if (el.vr !== "SQ" || el.cp246Promoted === true) {
     return { rawBytes: undefined, closed: valueOnly || closesItself(el, syntax, 1) };

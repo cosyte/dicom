@@ -1,15 +1,15 @@
 /**
- * `defineProfile()` - the public factory for building immutable {@link Profile}
+ * `defineDicomProfile()` - the public factory for building immutable {@link DicomProfile}
  * objects. Mirrors the `@cosyte/hl7` sibling's profile factory: a
- * validated options object in, a frozen `Profile` with a `describe()` method
- * out. Invalid input throws {@link ProfileDefinitionError} with an actionable
+ * validated options object in, a frozen `DicomProfile` with a `describe()` method
+ * out. Invalid input throws {@link DicomProfileDefinitionError} with an actionable
  * message rather than producing a half-built profile.
  *
  * A profile composes via `extends` (single parent or an array). Merge rules:
  *   - `lineage` = parents' lineages then this name, de-duplicated in order.
- *   - `escalations` / `suppressions` = set union of parents' and this
+ *   - `escalations` / `expectations` = set union of parents' and this
  *     profile's, with the contradiction guard (a code may not be both
- *     escalated and suppressed) applied to the *merged* result.
+ *     escalated and expected) applied to the *merged* result.
  *   - `privateDictionary` = parents merged left-to-right, then this profile's
  *     entries layered on top (child wins on a `(creator, key)` collision).
  *   - `description` = this profile's, else the first parent that declares one.
@@ -20,10 +20,10 @@
  * @module
  */
 
-import { type PrivateTagDefinition, type Profile } from "../parser/types.js";
+import { type PrivateTagDefinition, type DicomProfile } from "../parser/types.js";
 import { type VR } from "../dictionary/types.js";
-import { WARNING_CODES, type WarningCode } from "../parser/warnings.js";
-import { ProfileDefinitionError } from "./errors.js";
+import { DICOM_WARNING_CODES, type DicomWarningCode } from "../parser/warnings.js";
+import { DicomProfileDefinitionError } from "./errors.js";
 
 /** Every valid VR string - the runtime mirror of the `VR` type union. */
 const VALID_VRS: ReadonlySet<string> = new Set<VR>([
@@ -64,13 +64,16 @@ const VALID_VRS: ReadonlySet<string> = new Set<VR>([
 ]);
 
 /** Every valid warning code - the runtime mirror used for option validation. */
-const VALID_WARNING_CODES: ReadonlySet<string> = new Set<string>(Object.values(WARNING_CODES));
+const VALID_WARNING_CODES: ReadonlySet<string> = new Set<string>(
+  Object.values(DICOM_WARNING_CODES),
+);
 
 /** Recognized top-level option keys (drives the unknown-key typo guard). */
 const KNOWN_OPTION_KEYS: ReadonlySet<string> = new Set([
   "name",
   "description",
   "escalate",
+  "expect",
   "suppress",
   "privateTags",
   "extends",
@@ -95,36 +98,49 @@ const PRIVATE_KEY_RE = /^[0-9A-F]{4}XX[0-9A-F]{2}$/;
 export type ProfilePrivateTags = Readonly<Record<string, PrivateTagDefinition>>;
 
 /**
- * Options accepted by {@link defineProfile}. Only `name` is required; every
+ * Options accepted by {@link defineDicomProfile}. Only `name` is required; every
  * other field defaults to empty. With `exactOptionalPropertyTypes`, omit an
  * unset key rather than passing `undefined`.
  *
  * @example
  * ```ts
- * import { defineProfile, WARNING_CODES } from "@cosyte/dicom";
- * const lenientCd = defineProfile({
+ * import { defineDicomProfile, DICOM_WARNING_CODES } from "@cosyte/dicom";
+ * const lenientCd = defineDicomProfile({
  *   name: "lenient-cd",
  *   description: "Tolerant of conformance-loose archive CDs",
- *   suppress: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
+ *   expect: [DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
  * });
  * ```
  */
-export interface DefineProfileOptions {
+export interface DefineDicomProfileOptions {
   readonly name: string;
   readonly description?: string;
-  readonly escalate?: readonly WarningCode[];
-  readonly suppress?: readonly WarningCode[];
+  /** Warning codes the profile throws as a `DicomParseError` instead of recording. */
+  readonly escalate?: readonly DicomWarningCode[];
+  /**
+   * Warning codes the profile marks as expected. Such a warning is still recorded on
+   * `ds.warnings` and passed to `onWarning`, with `expected: true` and the profile's name, so
+   * a caller can filter known noise from novel deviations. A profile never removes a warning.
+   */
+  readonly expect?: readonly DicomWarningCode[];
+  /**
+   * The codes to mark as expected, under the name this option had before it stopped removing
+   * warnings. It now does exactly what `expect` does, and the two lists are merged.
+   *
+   * @deprecated Use `expect`. Removed in the next minor release.
+   */
+  readonly suppress?: readonly DicomWarningCode[];
   readonly privateTags?: Readonly<Record<string, ProfilePrivateTags>>;
-  readonly extends?: Profile | readonly Profile[];
+  readonly extends?: DicomProfile | readonly DicomProfile[];
 }
 
 /**
- * Build a frozen {@link Profile} from a validated options object.
+ * Build a frozen {@link DicomProfile} from a validated options object.
  *
  * @example
  * ```ts
- * import { defineProfile, parseDicom } from "@cosyte/dicom";
- * const acme = defineProfile({
+ * import { defineDicomProfile, parseDicom } from "@cosyte/dicom";
+ * const acme = defineDicomProfile({
  *   name: "acme",
  *   description: "ACME PACS quirks",
  *   privateTags: {
@@ -137,14 +153,17 @@ export interface DefineProfileOptions {
  * console.log(acme.describe?.());
  * ```
  */
-export function defineProfile(opts: DefineProfileOptions): Profile {
+export function defineDicomProfile(opts: DefineDicomProfileOptions): DicomProfile {
   validateName(opts);
   validateOptionKeys(opts);
 
   const parents = normalizeParents(opts.extends);
 
   const selfEscalations = validateCodes(opts.escalate ?? [], "escalate", opts.name);
-  const selfSuppressions = validateCodes(opts.suppress ?? [], "suppress", opts.name);
+  const selfExpectations = unionCodes(
+    [validateCodes(opts.expect ?? [], "expect", opts.name)],
+    validateCodes(opts.suppress ?? [], "suppress", opts.name),
+  );
   const selfDictionary = buildSelfDictionary(opts.privateTags ?? {}, opts.name);
 
   const lineage = mergeLineage(parents, opts.name);
@@ -152,45 +171,46 @@ export function defineProfile(opts: DefineProfileOptions): Profile {
     parents.map((p) => p.escalations),
     selfEscalations,
   );
-  const suppressions = unionCodes(
-    parents.map((p) => p.suppressions),
-    selfSuppressions,
+  const expectations = unionCodes(
+    parents.map((p) => p.expectations),
+    selfExpectations,
   );
-  assertNoContradiction(escalations, suppressions, opts.name);
+  assertNoContradiction(escalations, expectations, opts.name);
   const privateDictionary = mergeDictionaries(parents, selfDictionary);
   const description = resolveDescription(parents, opts.description);
 
   type Mutable<T> = { -readonly [K in keyof T]?: T[K] };
-  const profile: Mutable<Profile> = {
+  const profile: Mutable<DicomProfile> = {
     name: opts.name,
     lineage: Object.freeze(lineage),
     escalations,
-    suppressions,
+    expectations,
+    suppressions: expectations,
     privateDictionary,
   };
   if (description !== undefined) profile.description = description;
 
-  const finalised = profile as Profile;
+  const finalised = profile as DicomProfile;
   profile.describe = (): string => describeProfile(finalised);
 
-  return Object.freeze(profile) as Profile;
+  return Object.freeze(profile) as DicomProfile;
 }
 
 // ---------------------------------------------------------------------------
 // Validation
 // ---------------------------------------------------------------------------
 
-function validateName(opts: DefineProfileOptions): void {
+function validateName(opts: DefineDicomProfileOptions): void {
   if (typeof opts.name !== "string" || opts.name.trim().length === 0) {
-    throw new ProfileDefinitionError("Profile name must be a non-empty string.");
+    throw new DicomProfileDefinitionError("Profile name must be a non-empty string.");
   }
 }
 
-function validateOptionKeys(opts: DefineProfileOptions): void {
+function validateOptionKeys(opts: DefineDicomProfileOptions): void {
   for (const key of Object.keys(opts)) {
     if (!KNOWN_OPTION_KEYS.has(key)) {
-      throw new ProfileDefinitionError(
-        `Unknown defineProfile option "${key}". Valid keys: ${[...KNOWN_OPTION_KEYS].join(", ")}.`,
+      throw new DicomProfileDefinitionError(
+        `Unknown defineDicomProfile option "${key}". Valid keys: ${[...KNOWN_OPTION_KEYS].join(", ")}.`,
         opts.name,
       );
     }
@@ -198,14 +218,14 @@ function validateOptionKeys(opts: DefineProfileOptions): void {
 }
 
 function validateCodes(
-  codes: readonly WarningCode[],
-  field: "escalate" | "suppress",
+  codes: readonly DicomWarningCode[],
+  field: "escalate" | "expect" | "suppress",
   name: string,
-): ReadonlySet<WarningCode> {
-  const out = new Set<WarningCode>();
+): ReadonlySet<DicomWarningCode> {
+  const out = new Set<DicomWarningCode>();
   for (const code of codes) {
     if (!VALID_WARNING_CODES.has(code)) {
-      throw new ProfileDefinitionError(
+      throw new DicomProfileDefinitionError(
         `Profile "${name}" ${field} lists unknown warning code "${String(code)}".`,
         name,
       );
@@ -222,25 +242,28 @@ function buildSelfDictionary(
   const out = new Map<string, Map<string, PrivateTagDefinition>>();
   for (const [creator, table] of Object.entries(privateTags)) {
     if (creator.length === 0) {
-      throw new ProfileDefinitionError(`Profile "${name}" has an empty private-creator key.`, name);
+      throw new DicomProfileDefinitionError(
+        `Profile "${name}" has an empty private-creator key.`,
+        name,
+      );
     }
     const inner = new Map<string, PrivateTagDefinition>();
     for (const [rawKey, def] of Object.entries(table)) {
       const key = rawKey.toUpperCase();
       if (!PRIVATE_KEY_RE.test(key)) {
-        throw new ProfileDefinitionError(
+        throw new DicomProfileDefinitionError(
           `Profile "${name}" creator "${creator}" has invalid private-tag key "${rawKey}"; expected canonical "GGGGxxEE" (e.g. "0029xx10").`,
           name,
         );
       }
       if (!VALID_VRS.has(def.vr)) {
-        throw new ProfileDefinitionError(
+        throw new DicomProfileDefinitionError(
           `Profile "${name}" creator "${creator}" key "${rawKey}" has invalid VR "${String(def.vr)}".`,
           name,
         );
       }
       if (typeof def.keyword !== "string" || typeof def.name !== "string") {
-        throw new ProfileDefinitionError(
+        throw new DicomProfileDefinitionError(
           `Profile "${name}" creator "${creator}" key "${rawKey}" must supply string "keyword" and "name".`,
           name,
         );
@@ -253,14 +276,14 @@ function buildSelfDictionary(
 }
 
 function assertNoContradiction(
-  escalations: ReadonlySet<WarningCode>,
-  suppressions: ReadonlySet<WarningCode>,
+  escalations: ReadonlySet<DicomWarningCode>,
+  expectations: ReadonlySet<DicomWarningCode>,
   name: string,
 ): void {
   for (const code of escalations) {
-    if (suppressions.has(code)) {
-      throw new ProfileDefinitionError(
-        `Profile "${name}" both escalates and suppresses "${code}"; a warning code can be one or the other, not both.`,
+    if (expectations.has(code)) {
+      throw new DicomProfileDefinitionError(
+        `Profile "${name}" both escalates and expects "${code}"; a warning code can be one or the other, not both.`,
         name,
       );
     }
@@ -271,17 +294,19 @@ function assertNoContradiction(
 // Merge
 // ---------------------------------------------------------------------------
 
-function normalizeParents(ext: DefineProfileOptions["extends"]): readonly Profile[] {
+function normalizeParents(ext: DefineDicomProfileOptions["extends"]): readonly DicomProfile[] {
   if (ext === undefined) return [];
   return isProfileArray(ext) ? ext : [ext];
 }
 
 /** Narrow `extends` to its array form (`Array.isArray` cannot refine `readonly` arrays). */
-function isProfileArray(ext: Profile | readonly Profile[]): ext is readonly Profile[] {
+function isProfileArray(
+  ext: DicomProfile | readonly DicomProfile[],
+): ext is readonly DicomProfile[] {
   return Array.isArray(ext);
 }
 
-function mergeLineage(parents: readonly Profile[], name: string): string[] {
+function mergeLineage(parents: readonly DicomProfile[], name: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const p of parents) {
@@ -297,17 +322,17 @@ function mergeLineage(parents: readonly Profile[], name: string): string[] {
 }
 
 function unionCodes(
-  parentSets: readonly ReadonlySet<WarningCode>[],
-  self: ReadonlySet<WarningCode>,
-): ReadonlySet<WarningCode> {
-  const out = new Set<WarningCode>();
+  parentSets: readonly ReadonlySet<DicomWarningCode>[],
+  self: ReadonlySet<DicomWarningCode>,
+): ReadonlySet<DicomWarningCode> {
+  const out = new Set<DicomWarningCode>();
   for (const set of parentSets) for (const c of set) out.add(c);
   for (const c of self) out.add(c);
   return Object.freeze(out);
 }
 
 function mergeDictionaries(
-  parents: readonly Profile[],
+  parents: readonly DicomProfile[],
   self: Map<string, Map<string, PrivateTagDefinition>>,
 ): ReadonlyMap<string, ReadonlyMap<string, PrivateTagDefinition>> {
   const merged = new Map<string, Map<string, PrivateTagDefinition>>();
@@ -328,7 +353,7 @@ function mergeDictionaries(
 }
 
 function resolveDescription(
-  parents: readonly Profile[],
+  parents: readonly DicomProfile[],
   own: string | undefined,
 ): string | undefined {
   if (own !== undefined) return own;
@@ -340,7 +365,7 @@ function resolveDescription(
 // describe()
 // ---------------------------------------------------------------------------
 
-function describeProfile(profile: Profile): string {
+function describeProfile(profile: DicomProfile): string {
   let creatorCount = 0;
   let entryCount = 0;
   for (const table of profile.privateDictionary.values()) {
@@ -351,7 +376,7 @@ function describeProfile(profile: Profile): string {
     `profile "${profile.name}"`,
     `lineage [${profile.lineage.join(" → ")}]`,
     `escalations ${String(profile.escalations.size)}`,
-    `suppressions ${String(profile.suppressions.size)}`,
+    `expected ${String(profile.expectations.size)}`,
     `private ${String(entryCount)} tag(s) across ${String(creatorCount)} creator(s)`,
   ];
   return parts.join("; ");

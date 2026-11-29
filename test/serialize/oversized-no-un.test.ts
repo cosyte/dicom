@@ -8,7 +8,7 @@
  * Private Creator Data Elements" and "shall not be used for File Meta Information Data Elements
  * (any Tag (0002,xxxx))". For those two the value has no encoding at all, and the writer still put
  * its length through the 16-bit write and threw a `RangeError`, which `serializeDicom` documents
- * nowhere. It now throws `DicomSerializeError` with `VALUE_TOO_LONG_FOR_VR`.
+ * nowhere. It now throws `DicomSerializeError` with `DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR`.
  *
  * The nightly fuzz harness's long-value family, extended to place its value in a Private Creator or
  * the File Meta group, found it on base after 18 cases and shrank it to the first fixture here: a
@@ -31,14 +31,15 @@ import {
   Dataset,
   DicomSerializeError,
   SERIALIZE_ERROR_CODES,
-  WARNING_CODES,
-  defineProfile,
+  DICOM_WARNING_CODES,
+  defineDicomProfile,
   deidentify,
   parseDicom,
   serializeDicom,
 } from "../../src/index.js";
 import { Element } from "../../src/dataset/element.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -100,8 +101,8 @@ function refusal(run: () => unknown): DicomSerializeError {
   }
   expect(caught).toBeInstanceOf(DicomSerializeError);
   const err = caught as DicomSerializeError;
-  expect(err.code).toBe(SERIALIZE_ERROR_CODES.VALUE_TOO_LONG_FOR_VR);
-  expect(err.message.startsWith("[VALUE_TOO_LONG_FOR_VR] ")).toBe(true);
+  expect(err.code).toBe(SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR);
+  expect(err.message.startsWith("[DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR] ")).toBe(true);
   expect(err.message).not.toContain("SYNTHETIC");
   expect(err.message).not.toContain("MARKER");
   expect(err.message).not.toContain("65,535");
@@ -109,9 +110,11 @@ function refusal(run: () => unknown): DicomSerializeError {
   return err;
 }
 
-describe("VALUE_TOO_LONG_FOR_VR: a value past 65,534 bytes where PS3.5 2026c §6.2.2 forbids UN", () => {
+describe("DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR: a value past 65,534 bytes where PS3.5 2026c §6.2.2 forbids UN", () => {
   it("is a registered code", () => {
-    expect(SERIALIZE_ERROR_CODES.VALUE_TOO_LONG_FOR_VR).toBe("VALUE_TOO_LONG_FOR_VR");
+    expect(SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR).toBe(
+      "DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR",
+    );
   });
 
   for (const [name, ts] of ALL) {
@@ -141,7 +144,9 @@ describe("VALUE_TOO_LONG_FOR_VR: a value past 65,534 bytes where PS3.5 2026c §6
     it(`${name}: a Private Creator read at the odd length FFFFH is refused, not written as UN`, () => {
       const ds = parseDicom(longCreator(ts, 65_535));
       expect(ds.get(PRIVATE_CREATOR)?.rawBytes.length).toBe(65_535);
-      expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED);
+      expect(ds.warnings.map((w) => w.code)).toContain(
+        DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
+      );
       const err = refusal(() => serializeDicom(ds));
       expect(err.message).toContain("Private Creator");
     });
@@ -149,7 +154,7 @@ describe("VALUE_TOO_LONG_FOR_VR: a value past 65,534 bytes where PS3.5 2026c §6
     it(`${name}: a Private Creator of exactly 65,534 bytes keeps LO and the short form`, () => {
       const back = parseDicom(serializeDicom(parseDicom(longCreator(ts, 65_534))));
       expect(back.get(PRIVATE_CREATOR)?.vr).toBe("LO");
-      expect(back.get(PRIVATE_CREATOR)?.rawBytes.equals(markerValue(65_534))).toBe(true);
+      expect(bufferOf(back.get(PRIVATE_CREATOR)?.rawBytes)?.equals(markerValue(65_534))).toBe(true);
     });
 
     it(`${name}: an over-long private element that is not a creator is still written as UN`, () => {
@@ -175,14 +180,19 @@ describe("VALUE_TOO_LONG_FOR_VR: a value past 65,534 bytes where PS3.5 2026c §6
       const back = parseDicom(out).get(STUDY_DESCRIPTION);
       expect(back?.vr).toBe("UN");
       expect(back?.rawBytes.length).toBe(65_536);
-      expect(back?.rawBytes.subarray(0, 65_535).equals(Buffer.alloc(65_535, 0x41))).toBe(true);
+      expect(bufferOf(back?.rawBytes.subarray(0, 65_535))?.equals(Buffer.alloc(65_535, 0x41))).toBe(
+        true,
+      );
     });
   }
 
   it("Implicit VR Little Endian: a Private Creator past 65,534 bytes has a 32-bit length and is written", () => {
-    const back = parseDicom(serializeDicom(parseDicom(longCreator(TS_IMPLICIT_LE, 65_535))));
+    const read = parseDicom(longCreator(TS_IMPLICIT_LE, 65_535));
+    const back = parseDicom(serializeDicom(read, { normalize: true }));
     expect(back.get(PRIVATE_CREATOR)?.vr).toBe("LO");
     expect(back.get(PRIVATE_CREATOR)?.rawBytes.length).toBe(65_536);
+    // As read, the odd length the value was read with is the length written.
+    expect(parseDicom(serializeDicom(read)).get(PRIVATE_CREATOR)?.rawBytes.length).toBe(65_535);
   });
 
   it("a hand-built Dataset with a group 0002 element in its body is refused the same way", () => {
@@ -211,7 +221,7 @@ describe("VALUE_TOO_LONG_FOR_VR: a value past 65,534 bytes where PS3.5 2026c §6
 
   describe("after deidentify, with a Profile that names the creator and RetainSafePrivate", () => {
     const creator = markerValue(65_535).toString("ascii");
-    const profile = defineProfile({
+    const profile = defineDicomProfile({
       name: "synthetic-long-creator",
       privateTags: { [creator]: { "0009XX01": { vr: "LO", keyword: "SynthX", name: "Synth X" } } },
     });

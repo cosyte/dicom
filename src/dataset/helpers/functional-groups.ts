@@ -14,7 +14,7 @@
  * macros (Pixel Measures, Plane Position, Plane Orientation) are required
  * for an enhanced object - if one is absent from *both* groups the frame
  * cannot be placed and we throw {@link DicomValueError}
- * `MISSING_REQUIRED_FUNCTIONAL_GROUP` rather than silently mis-locate it.
+ * `DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP` rather than silently mis-locate it.
  *
  * @module
  */
@@ -147,8 +147,8 @@ function buildFrameVoiLut(item: Item): NonNullable<FrameFunctionalGroups["frameV
  * Resolve the {@link FrameFunctionalGroups} for frame `index` of an
  * Enhanced multi-frame object, Per-Frame-else-Shared.
  *
- * @throws {DicomValueError} `FRAME_INDEX_OUT_OF_RANGE` when `index`
- *   is outside `[0, numberOfFrames)`, and `MISSING_REQUIRED_FUNCTIONAL_GROUP`
+ * @throws {DicomValueError} `DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE` when `index`
+ *   is outside `[0, numberOfFrames)`, and `DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP`
  *   when a required geometry macro (Pixel Measures / Plane Position / Plane
  *   Orientation) is absent from both the per-frame and shared groups.
  *
@@ -169,7 +169,7 @@ export function resolveFrame(
 ): FrameFunctionalGroups {
   if (!Number.isInteger(index) || index < 0 || index >= numberOfFrames) {
     throw new DicomValueError(
-      "FRAME_INDEX_OUT_OF_RANGE",
+      "DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE",
       `frame index ${String(index)} is outside [0, ${String(numberOfFrames)})`,
     );
   }
@@ -189,19 +189,19 @@ export function resolveFrame(
 
   if (pixelMeasuresItem === undefined) {
     throw new DicomValueError(
-      "MISSING_REQUIRED_FUNCTIONAL_GROUP",
+      "DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP",
       `frame ${String(index)} lacks the required Pixel Measures macro (0028,9110) in both groups`,
     );
   }
   if (planePositionItem === undefined) {
     throw new DicomValueError(
-      "MISSING_REQUIRED_FUNCTIONAL_GROUP",
+      "DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP",
       `frame ${String(index)} lacks the required Plane Position macro (0020,9113) in both groups`,
     );
   }
   if (planeOrientationItem === undefined) {
     throw new DicomValueError(
-      "MISSING_REQUIRED_FUNCTIONAL_GROUP",
+      "DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP",
       `frame ${String(index)} lacks the required Plane Orientation macro (0020,9116) in both groups`,
     );
   }

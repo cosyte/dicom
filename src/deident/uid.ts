@@ -19,7 +19,7 @@
 
 import { cryptoModule } from "../builtins.js";
 
-import { DeidentifyError } from "./types.js";
+import { DicomDeidentifyError } from "./types.js";
 
 /**
  * DICOM `2.25` UUID-derived root (PS3.5 §B.2) - no registration required.
@@ -60,7 +60,7 @@ export interface UidRemapper {
  *
  * @param root  Dotted-decimal UID root (default {@link DEFAULT_UID_ROOT}).
  * @param cache Source→replacement map to fill (default a fresh `Map`).
- * @throws {DeidentifyError} when `root` is not a valid dotted-decimal OID prefix
+ * @throws {DicomDeidentifyError} when `root` is not a valid dotted-decimal OID prefix
  *   or leaves no room for a value component within the 64-char UID limit.
  *
  * @example
@@ -75,15 +75,15 @@ export function makeUidRemapper(
   cache: Map<string, string> = new Map(),
 ): UidRemapper {
   if (typeof root !== "string" || !ROOT_RE.test(root)) {
-    throw new DeidentifyError(
+    throw new DicomDeidentifyError(
       `Invalid UID root "${String(root)}"; expected a dotted-decimal OID prefix (e.g. "2.25").`,
-      "INVALID_OPTIONS",
+      "DICOM_DEIDENT_INVALID_OPTIONS",
     );
   }
   if (root.length + 2 > MAX_UID_LENGTH) {
-    throw new DeidentifyError(
+    throw new DicomDeidentifyError(
       `UID root "${root}" is too long to append a value component within the 64-character limit.`,
-      "INVALID_OPTIONS",
+      "DICOM_DEIDENT_INVALID_OPTIONS",
     );
   }
   const map = (sourceUid: string): string => {

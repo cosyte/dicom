@@ -11,19 +11,17 @@
  *   - Escalation: when `ctx.strict === true`, or the active profile
  *     escalates the code, the closure throws `DicomParseError` carrying the
  *     warning's own code, which `DicomParseError.code` admits by type
- *     (`FatalCode | WarningCode`). An escalated warning bypasses
+ *     (`DicomFatalCode | DicomWarningCode`). An escalated warning bypasses
  *     `ctx.warnings` entirely: no residue. Two codes are never escalated:
  *     `DICOM_PARSE_STOPPED_BEFORE_TAG` and `DICOM_CHARSET_ASSUMED`, which
  *     report a stop and a character set the caller asked for rather than a
  *     deviation in the file.
  *
- * This module is the ONLY reader of {@link ParseContext.frame}, and both the
- * snippet cut below and the `offsetFrame` published beside it are the reason
- * that field is mutable and follows the frame rather than naming the file. See
- * its JSDoc: an offset, the bytes cut at it and the name of its coordinate
- * system have to agree, or a diagnostic hands back an element the reader was
- * never asked about, or, worse, hands back a correct offset a consumer then
- * reads in the wrong frame.
+ * The `offsetFrame` an escalation publishes comes from
+ * {@link ParseContext.frame}, which is why that field is mutable and follows
+ * the frame rather than naming the file. See its JSDoc: an offset and the name
+ * of its coordinate system have to agree, or a consumer reads a correct offset
+ * in the wrong frame. An escalation carries no byte of the input.
  *
  * Threat model: a consumer-supplied `onWarning` that throws
  * MUST NOT corrupt parser state: wrapped in try/catch with silent swallow.
@@ -32,8 +30,9 @@
  */
 
 import { type ParseContext } from "./types.js";
-import { WARNING_CODES, type DicomParseWarning } from "./warnings.js";
-import { DicomParseError, buildSnippet } from "./errors.js";
+import { DICOM_WARNING_CODES, type DicomParseWarning } from "./warnings.js";
+import { deepFreeze } from "../dataset/freeze.js";
+import { DicomParseError } from "./errors.js";
 
 /**
  * Build the per-context Tier-2 emission chokepoint.
@@ -44,7 +43,7 @@ import { DicomParseError, buildSnippet } from "./errors.js";
  *
  * Strict (`ctx.strict === true`), or a code the profile escalates: throw
  * `DicomParseError` carrying the warning code. `DicomParseError.code` is
- * typed `FatalCode | WarningCode`, so consumers narrow on `err.code` after
+ * typed `DicomFatalCode | DicomWarningCode`, so consumers narrow on `err.code` after
  * catch with a `default` branch for the escalated warnings.
  *
  * @internal
@@ -55,12 +54,9 @@ export function makeEmitter(ctx: ParseContext): (w: DicomParseWarning) => void {
       w.code,
       w.message,
       w.position.byteOffset,
-      // Both come off the SAME frame object, so an escalation cannot name one
-      // frame and cut its bytes from another. `DicomParseWarning.position`
-      // itself carries no frame: that is `PRE-EXISTING` and stated on
-      // `DicomPosition`, not closed here.
+      // `DicomParseWarning.position` itself carries no frame: that is stated
+      // on `DicomPosition`, not closed here.
       ctx.frame.name,
-      buildSnippet(ctx.frame.buffer, w.position.byteOffset),
       w.position.contextPath,
     );
   };
@@ -68,24 +64,30 @@ export function makeEmitter(ctx: ParseContext): (w: DicomParseWarning) => void {
     // `DICOM_PARSE_STOPPED_BEFORE_TAG` and `DICOM_CHARSET_ASSUMED` are the
     // parse doing what the caller asked, not a deviation in the file, so
     // neither strict mode nor a profile escalates them. A profile may still
-    // suppress them.
+    // mark them expected.
     const escalable =
-      w.code !== WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG &&
-      w.code !== WARNING_CODES.DICOM_CHARSET_ASSUMED;
+      w.code !== DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG &&
+      w.code !== DICOM_WARNING_CODES.DICOM_CHARSET_ASSUMED;
     // Global strict mode escalates every other Tier-2 code, overriding any
     // profile posture.
     if (ctx.strict && escalable) escalate(w);
-    // Profile posture: suppress drops a tolerated warning entirely;
-    // escalate promotes it to a thrown error. `defineProfile` guarantees a
-    // code is never in both sets, so the order between them is immaterial.
+    // Profile posture: expect marks a tolerated warning, which is still
+    // recorded; escalate promotes it to a thrown error. A profile never removes
+    // a warning. `defineDicomProfile` guarantees a code is never in both sets, so the
+    // order between them is immaterial.
+    let recorded = w;
     if (ctx.profile !== undefined) {
-      if (ctx.profile.suppressions.has(w.code)) return;
       if (escalable && ctx.profile.escalations.has(w.code)) escalate(w);
+      if (ctx.profile.expectations.has(w.code)) {
+        recorded = { ...w, expected: true, profile: ctx.profile.name };
+      }
     }
-    ctx.warnings.push(w);
+    // Frozen before anyone sees it, the `onWarning` handler included.
+    deepFreeze(recorded);
+    ctx.warnings.push(recorded);
     if (ctx.onWarning !== undefined) {
       try {
-        ctx.onWarning(w);
+        ctx.onWarning(recorded);
       } catch {
         // Silent swallow: a noisy handler must not corrupt parser
         // state. Mirrors @cosyte/hl7 sibling.

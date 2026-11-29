@@ -33,8 +33,6 @@
  * @module
  */
 
-import { type Buffer } from "node:buffer";
-
 import { type Tag } from "../../dictionary/types.js";
 import { type DicomParseWarning } from "../../parser/warnings.js";
 import { type Item } from "../item.js";
@@ -208,5 +206,5 @@ export type DicomValue =
       readonly values: readonly DicomDateTime[];
       readonly warnings?: readonly DicomParseWarning[];
     }
-  | { readonly kind: "binary"; readonly bytes: Buffer }
+  | { readonly kind: "binary"; readonly bytes: Uint8Array }
   | { readonly kind: "sequence"; readonly items: readonly Item[] };

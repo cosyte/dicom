@@ -20,7 +20,7 @@ import { type DeidentifyOptions } from "../../src/deident/types.js";
 import {
   Dataset,
   Element,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   deidentify,
   parseDicom,
   serializeDicom,
@@ -30,6 +30,7 @@ import {
   type BuildDicomElement,
   type BuildDicomSqItem,
 } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const EXPLICIT_BE = "1.2.840.10008.1.2.2";
@@ -47,7 +48,7 @@ const SECOND_NAME = "BROWN^ALICE^B";
 const THIRD_NAME = "DOE^JOHN^Q";
 const ORPHAN_NAME = "SYNTHETIC^ORPHAN";
 
-const NOT_RESOLVED = WARNING_CODES.DICOM_DEIDENT_PRIVATE_DECLARATION_NOT_RESOLVED;
+const NOT_RESOLVED = DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_DECLARATION_NOT_RESOLVED;
 const RETAIN: DeidentifyOptions = { retain: ["RetainSafePrivate"] };
 
 function ascii(value: string): Buffer {
@@ -113,7 +114,7 @@ function run(ds: Dataset, options: DeidentifyOptions = RETAIN): Outcome {
         .map((el) => el.tag),
     ),
     warningCodes: report.warnings.map((warning) => warning.code),
-    bytes: serializeDicom(dataset),
+    bytes: bufferOf(serializeDicom(dataset)),
   };
 }
 

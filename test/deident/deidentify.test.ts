@@ -15,10 +15,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   Dataset,
-  DeidentifyError,
+  DicomDeidentifyError,
   Element,
-  WARNING_CODES,
-  defineProfile,
+  DICOM_WARNING_CODES,
+  defineDicomProfile,
   deidentify,
   makeUidRemapper,
   parseDicom,
@@ -33,6 +33,7 @@ import {
   uidValueMultiplicity,
 } from "../../src/deident/actions.js";
 import { buildDicom, type BuildDicomOptions } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
@@ -168,7 +169,7 @@ describe("makeUidRemapper", () => {
   });
 
   it("rejects a malformed root", () => {
-    expect(() => makeUidRemapper("2.25.")).toThrow(DeidentifyError);
+    expect(() => makeUidRemapper("2.25.")).toThrow(DicomDeidentifyError);
     expect(() => makeUidRemapper("not a uid")).toThrow(/dotted-decimal/);
   });
 
@@ -190,7 +191,7 @@ describe("deidentify - Basic Profile actions", () => {
 
   it("remaps every U-coded UID to a consistent 2.25 UID", () => {
     const { dataset, report } = deidentify(buildPhiDataset());
-    const sop = dataset.get("00080018")?.rawBytes.toString("latin1").replace(/\0+$/, "");
+    const sop = bufferOf(dataset.get("00080018")?.rawBytes)?.toString("latin1").replace(/\0+$/, "");
     expect(sop).toBeDefined();
     expect(sop).not.toBe(UID.sop);
     expect(sop?.startsWith("2.25.")).toBe(true);
@@ -201,13 +202,15 @@ describe("deidentify - Basic Profile actions", () => {
 
   it("writes the required de-identification metadata", () => {
     const { dataset } = deidentify(buildPhiDataset());
-    expect(dataset.get("00120062")?.rawBytes.toString("latin1").trim()).toBe("YES");
+    expect(bufferOf(dataset.get("00120062")?.rawBytes)?.toString("latin1").trim()).toBe("YES");
     expect(dataset.get("00120063")?.rawBytes.length ?? 0).toBeGreaterThan(0);
   });
 
   it("honours a caller-supplied de-identification method string", () => {
     const { dataset } = deidentify(buildPhiDataset(), { deidentificationMethod: "MyTool v1" });
-    expect(dataset.get("00120063")?.rawBytes.toString("latin1").trim()).toBe("MyTool v1");
+    expect(bufferOf(dataset.get("00120063")?.rawBytes)?.toString("latin1").trim()).toBe(
+      "MyTool v1",
+    );
   });
 
   it("records a value-free audit entry per acted-on attribute", () => {
@@ -229,15 +232,21 @@ describe("deidentify - Basic Profile actions", () => {
 
 describe("deidentify - UID referential integrity", () => {
   it("maps the same source UID to the same replacement across files", () => {
-    const a = deidentify(buildPhiDataset()).dataset.get("00080018")?.rawBytes.toString("latin1");
-    const b = deidentify(buildPhiDataset()).dataset.get("00080018")?.rawBytes.toString("latin1");
+    const a = bufferOf(deidentify(buildPhiDataset()).dataset.get("00080018")?.rawBytes)?.toString(
+      "latin1",
+    );
+    const b = bufferOf(deidentify(buildPhiDataset()).dataset.get("00080018")?.rawBytes)?.toString(
+      "latin1",
+    );
     expect(a).toBe(b);
   });
 
   it("remaps the File Meta SOP Instance UID consistently with the dataset", () => {
     const { dataset } = deidentify(buildPhiDataset());
     const fmUid = dataset.fileMeta?.mediaStorageSOPInstanceUID;
-    const dsUid = dataset.get("00080018")?.rawBytes.toString("latin1").replace(/\0+$/, "");
+    const dsUid = bufferOf(dataset.get("00080018")?.rawBytes)
+      ?.toString("latin1")
+      .replace(/\0+$/, "");
     expect(fmUid).toBe(dsUid);
   });
 });
@@ -246,9 +255,8 @@ describe("deidentify - Retain / Clean options", () => {
   it("RetainUIDs keeps UIDs verbatim", () => {
     const { dataset } = deidentify(buildPhiDataset(), { retain: ["RetainUIDs"] });
     expect(
-      dataset
-        .get("00080018")
-        ?.rawBytes.toString("latin1")
+      bufferOf(dataset.get("00080018")?.rawBytes)
+        ?.toString("latin1")
         .replace(/[\0 ]+$/, ""),
     ).toBe(UID.sop);
     expect(dataset.fileMeta?.mediaStorageSOPInstanceUID).toBe(UID.sop);
@@ -256,18 +264,22 @@ describe("deidentify - Retain / Clean options", () => {
 
   it("RetainLongitudinalTemporal keeps dates", () => {
     const { dataset } = deidentify(buildPhiDataset(), { retain: ["RetainLongitudinalTemporal"] });
-    expect(dataset.get("00080020")?.rawBytes.toString("latin1").trim()).toBe(PHI.birthDate);
+    expect(bufferOf(dataset.get("00080020")?.rawBytes)?.toString("latin1").trim()).toBe(
+      PHI.birthDate,
+    );
   });
 
   it("RetainPatientCharacteristics keeps sex and age", () => {
     const { dataset } = deidentify(buildPhiDataset(), { retain: ["RetainPatientCharacteristics"] });
-    expect(dataset.get("00100040")?.rawBytes.toString("latin1").trim()).toBe("F");
+    expect(bufferOf(dataset.get("00100040")?.rawBytes)?.toString("latin1").trim()).toBe("F");
     expect(dataset.has("00101010")).toBe(true);
   });
 
   it("RetainInstitutionIdentity keeps the institution name", () => {
     const { dataset } = deidentify(buildPhiDataset(), { retain: ["RetainInstitutionIdentity"] });
-    expect(dataset.get("00080080")?.rawBytes.toString("latin1").trim()).toBe(PHI.institution);
+    expect(bufferOf(dataset.get("00080080")?.rawBytes)?.toString("latin1").trim()).toBe(
+      PHI.institution,
+    );
   });
 
   it("CleanDescriptors cleans Study Description (C) rather than removing it", () => {
@@ -280,15 +292,15 @@ describe("deidentify - Retain / Clean options", () => {
   it("rejects an unknown retain option, with the same typed error as before", () => {
     // @ts-expect-error - not a valid option
     expect(() => deidentify(buildPhiDataset(), { retain: ["RetainEverything"] })).toThrow(
-      DeidentifyError,
+      DicomDeidentifyError,
     );
     try {
       // @ts-expect-error - not a valid option
       deidentify(buildPhiDataset(), { retain: ["RetainEverything"] });
       expect.unreachable("an unknown option must be rejected");
     } catch (e) {
-      expect(e).toBeInstanceOf(DeidentifyError);
-      expect((e as DeidentifyError).code).toBe("INVALID_OPTIONS");
+      expect(e).toBeInstanceOf(DicomDeidentifyError);
+      expect((e as DicomDeidentifyError).code).toBe("DICOM_DEIDENT_INVALID_OPTIONS");
     }
   });
 
@@ -318,14 +330,14 @@ describe("PS3.15 E.3.6: the two Retain Longitudinal Temporal Options are mutuall
     // picking one silently and stamping the object with a declaration the caller
     // did not choose.
     expect(() => deidentify(buildPhiDataset(), { retain: [FULL_DATES, MODIFIED_DATES] })).toThrow(
-      DeidentifyError,
+      DicomDeidentifyError,
     );
     try {
       deidentify(buildPhiDataset(), { retain: [FULL_DATES, MODIFIED_DATES] });
       expect.unreachable("both temporal options in one call must be rejected");
     } catch (e) {
-      expect(e).toBeInstanceOf(DeidentifyError);
-      expect((e as DeidentifyError).code).toBe("INVALID_OPTIONS");
+      expect(e).toBeInstanceOf(DicomDeidentifyError);
+      expect((e as DicomDeidentifyError).code).toBe("DICOM_DEIDENT_INVALID_OPTIONS");
     }
   });
 
@@ -340,7 +352,7 @@ describe("PS3.15 E.3.6: the two Retain Longitudinal Temporal Options are mutuall
       expect(
         () => deidentify(buildPhiDataset(), { retain: [...retain] }),
         retain.join("+"),
-      ).toThrow(DeidentifyError);
+      ).toThrow(DicomDeidentifyError);
     }
   });
 
@@ -363,8 +375,8 @@ describe("PS3.15 E.3.6: the two Retain Longitudinal Temporal Options are mutuall
         deidentify(buildPhiDataset(), { retain: [...retain] });
         expect.unreachable("the call must be rejected");
       } catch (e) {
-        expect(e).toBeInstanceOf(DeidentifyError);
-        messages.push((e as DeidentifyError).message);
+        expect(e).toBeInstanceOf(DicomDeidentifyError);
+        messages.push((e as DicomDeidentifyError).message);
       }
     }
     expect(messages).toHaveLength(2);
@@ -409,7 +421,7 @@ describe("deidentify - private attributes", () => {
     // that nothing walked, so it is removed and recorded - decoding a value
     // under the VR the profile resolved is not an enumeration of what the value
     // encodes.
-    const profile = defineProfile({
+    const profile = defineDicomProfile({
       name: "acme",
       privateTags: {
         "ACME PRIVATE 01": { "0009XX01": { vr: "LO", keyword: "AcmeThing", name: "Acme Thing" } },
@@ -437,7 +449,7 @@ describe("deidentify - private attributes", () => {
   // real: a first version of the creator re-derivation read the ROOT's
   // reservation for every depth.
   describe("RetainSafePrivate scopes block reservations per Data Set (PS3.5 §7.8.1)", () => {
-    const profile = defineProfile({
+    const profile = defineDicomProfile({
       name: "acme",
       privateTags: {
         "ACME PRIVATE 01": { "0009XX01": { vr: "LO", keyword: "AcmeThing", name: "Acme Thing" } },
@@ -476,9 +488,9 @@ describe("deidentify - private attributes", () => {
       const item = dataset.get("00081115")?.items?.[0];
       expect(item?.has("00091001")).toBe(false);
       // And it is gone from the bytes, which is the promise that matters.
-      expect(serializeDicom(dataset).includes(Buffer.from("NOT-VOUCHED-FOR", "latin1"))).toBe(
-        false,
-      );
+      expect(
+        bufferOf(serializeDicom(dataset)).includes(Buffer.from("NOT-VOUCHED-FOR", "latin1")),
+      ).toBe(false);
       // 🩺 THE TWO OCCURRENCES ARE JUDGED SEPARATELY, WHICH IS THE PER-DATA-SET
       // SCOPE THIS BLOCK IS ABOUT. The root's copy IS vouched for and is removed
       // for being unenumerable, from the root (no `contextPath`); the item's
@@ -575,7 +587,7 @@ describe("deidentify - nested sequences", () => {
     });
     const { dataset } = deidentify(parseDicom(buf));
     const out = serializeDicom(dataset);
-    expect(out.includes(Buffer.from("NESTED^PATIENT", "latin1"))).toBe(false);
+    expect(bufferOf(out).includes(Buffer.from("NESTED^PATIENT", "latin1"))).toBe(false);
     // Round-trips: re-parse and confirm the nested name is empty.
     const reparsed = parseDicom(out);
     expect(reparsed.get("00081115")?.items?.[0]?.get("00100010")?.rawBytes.length).toBe(0);
@@ -622,7 +634,9 @@ describe("deidentify - sequence actions", () => {
     expect(dataset.has("00400275")).toBe(true);
     expect(dataset.get("00400275")?.items).toEqual([]);
     expect(report.attributes.find((a) => a.tag === "00400275")?.applied).toBe("cleaned");
-    expect(serializeDicom(dataset).includes(Buffer.from("NESTED^PATIENT", "latin1"))).toBe(false);
+    expect(
+      bufferOf(serializeDicom(dataset)).includes(Buffer.from("NESTED^PATIENT", "latin1")),
+    ).toBe(false);
   });
 
   it("keeps a K-coded sequence but still de-identifies its contents", () => {
@@ -665,7 +679,9 @@ describe("deidentify - scalar D action", () => {
     const { dataset, report } = deidentify(
       buildPhiDataset([{ tag: "00120010", vr: "LO", value: pad("ACME TRIALS INC") }]),
     );
-    expect(dataset.get("00120010")?.rawBytes.toString("latin1").trim()).toBe("ANONYMIZED");
+    expect(bufferOf(dataset.get("00120010")?.rawBytes)?.toString("latin1").trim()).toBe(
+      "ANONYMIZED",
+    );
     expect(report.attributes.find((a) => a.tag === "00120010")?.applied).toBe("dummied");
   });
 
@@ -699,7 +715,7 @@ describe("deidentify - transfer syntaxes", () => {
     expect(dataset.get("00081115")?.items?.[0]?.get("00100010")?.rawBytes.length).toBe(0);
     // … and the re-encoded Implicit-LE bytes carry no nested PHI.
     const out = serializeDicom(dataset);
-    expect(out.includes(Buffer.from("NESTED^PATIENT", "latin1"))).toBe(false);
+    expect(bufferOf(out).includes(Buffer.from("NESTED^PATIENT", "latin1"))).toBe(false);
   });
 
   it("re-encodes a kept sequence under Explicit VR BE", () => {
@@ -707,7 +723,7 @@ describe("deidentify - transfer syntaxes", () => {
     const buf = buildDicom({ transferSyntax: TS_EXPLICIT_BE, elements: [seq] });
     const { dataset } = deidentify(parseDicom(buf));
     const out = serializeDicom(dataset);
-    expect(out.includes(Buffer.from("NESTED^PATIENT", "latin1"))).toBe(false);
+    expect(bufferOf(out).includes(Buffer.from("NESTED^PATIENT", "latin1"))).toBe(false);
     const reparsed = parseDicom(out);
     expect(reparsed.get("00081115")?.items?.[0]?.get("00100010")?.rawBytes.length).toBe(0);
   });
@@ -721,7 +737,9 @@ describe("deidentify - burned-in annotation safety", () => {
   it("warns when pixel data is present and burned-in status is unknown", () => {
     const { report } = deidentify(buildPhiDataset(pixel));
     expect(
-      report.warnings.some((w) => w.code === WARNING_CODES.DICOM_BURNED_IN_ANNOTATION_NOT_REMOVED),
+      report.warnings.some(
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_BURNED_IN_ANNOTATION_NOT_REMOVED,
+      ),
     ).toBe(true);
   });
 
@@ -758,7 +776,7 @@ describe("deidentify - dataset without File Meta", () => {
     const { dataset, report } = deidentify(ds);
     expect(dataset.fileMeta).toBeUndefined();
     expect(dataset.get("00100010")?.rawBytes.length).toBe(0); // PatientName Z
-    expect(dataset.get("00120062")?.rawBytes.toString("latin1").trim()).toBe("YES");
+    expect(bufferOf(dataset.get("00120062")?.rawBytes)?.toString("latin1").trim()).toBe("YES");
     expect(report.attributes.find((a) => a.tag === "00100010")?.applied).toBe("emptied");
   });
 });
@@ -768,17 +786,17 @@ describe("deidentify - PHI-free output", () => {
     const { dataset } = deidentify(buildPhiDataset());
     const out = serializeDicom(dataset);
     for (const v of Object.values(PHI)) {
-      expect(out.includes(Buffer.from(v, "latin1"))).toBe(false);
+      expect(bufferOf(out).includes(Buffer.from(v, "latin1"))).toBe(false);
     }
     for (const u of Object.values(UID)) {
-      expect(out.includes(Buffer.from(u, "latin1"))).toBe(false);
+      expect(bufferOf(out).includes(Buffer.from(u, "latin1"))).toBe(false);
     }
   });
 
   it("does not mutate the input dataset", () => {
     const ds = buildPhiDataset();
     deidentify(ds);
-    expect(ds.get("00100010")?.rawBytes.toString("latin1").trim()).toBe(PHI.patientName);
+    expect(bufferOf(ds.get("00100010")?.rawBytes)?.toString("latin1").trim()).toBe(PHI.patientName);
   });
 });
 
@@ -833,7 +851,7 @@ describe("deidentify - PS3.15 2026c patient attributes", () => {
     const { dataset } = deidentify(buildPhiDataset(withLate));
     const out = serializeDicom(dataset);
     for (const e of LATE) {
-      expect(out.includes(Buffer.from(e.value, "latin1")), e.tag).toBe(false);
+      expect(bufferOf(out).includes(Buffer.from(e.value, "latin1")), e.tag).toBe(false);
     }
   });
 
@@ -852,7 +870,9 @@ describe("deidentify - PS3.15 2026c patient attributes", () => {
     expect(dataset.has("00102161")).toBe(false);
     expect(report.attributes.find((a) => a.tag === "00102161")?.applied).toBe("removed");
     expect(
-      serializeDicom(dataset).includes(Buffer.from("ETHNIC-CODE-MEANING-SYNTH", "latin1")),
+      bufferOf(serializeDicom(dataset)).includes(
+        Buffer.from("ETHNIC-CODE-MEANING-SYNTH", "latin1"),
+      ),
     ).toBe(false);
   });
 });
@@ -894,7 +914,9 @@ describe("deidentify - repeating-group family rows (PS3.15 Table E.1-1 masks)", 
       expect(audited?.repeatingGroup, tag).toBe("60xx4000");
     }
     // ...and the text is gone from the serialized bytes, not just the object model.
-    expect(serializeDicom(dataset).includes(Buffer.from(OVERLAY_TEXT, "latin1"))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from(OVERLAY_TEXT, "latin1"))).toBe(
+      false,
+    );
   });
 
   it("removes Overlay Data and Curve Data under the same rule", () => {
@@ -916,7 +938,9 @@ describe("deidentify - repeating-group family rows (PS3.15 Table E.1-1 masks)", 
       expect(audited?.keyword, tag).toBe(keyword);
       expect(audited?.repeatingGroup, tag).toBe(pattern);
     }
-    expect(serializeDicom(dataset).includes(Buffer.from(CURVE_LABEL.trim(), "latin1"))).toBe(false);
+    expect(
+      bufferOf(serializeDicom(dataset)).includes(Buffer.from(CURVE_LABEL.trim(), "latin1")),
+    ).toBe(false);
   });
 
   it("does not act on even groups above the PS3.5 bound under the Table E.1-1 mask", () => {
@@ -970,7 +994,9 @@ describe("deidentify - repeating-group family rows (PS3.15 Table E.1-1 masks)", 
     const audited = report.attributes.find((a) => a.tag === "60004000");
     expect(audited?.action).toBe("C");
     expect(audited?.applied).toBe("cleaned");
-    expect(serializeDicom(dataset).includes(Buffer.from(OVERLAY_TEXT, "latin1"))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from(OVERLAY_TEXT, "latin1"))).toBe(
+      false,
+    );
   });
 
   it("blanks Overlay Data under CleanGraphics, which this layer cannot truly clean", () => {
@@ -991,7 +1017,9 @@ describe("deidentify - repeating-group family rows (PS3.15 Table E.1-1 masks)", 
     expect(dataset.has("60003000")).toBe(true);
     expect(dataset.get("60003000")?.rawBytes.length).toBe(0);
     expect(report.attributes.find((a) => a.tag === "60003000")?.applied).toBe("cleaned");
-    expect(serializeDicom(dataset).includes(Buffer.from([0x11, 0x22, 0x33, 0x44]))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from([0x11, 0x22, 0x33, 0x44]))).toBe(
+      false,
+    );
   });
 
   it("reaches overlay comments nested inside a kept sequence", () => {
@@ -1008,6 +1036,8 @@ describe("deidentify - repeating-group family rows (PS3.15 Table E.1-1 masks)", 
     );
     expect(audited?.applied).toBe("removed");
     expect(audited?.repeatingGroup).toBe("60xx4000");
-    expect(serializeDicom(dataset).includes(Buffer.from(OVERLAY_TEXT, "latin1"))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from(OVERLAY_TEXT, "latin1"))).toBe(
+      false,
+    );
   });
 });

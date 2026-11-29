@@ -21,7 +21,8 @@ import { type Dataset } from "../../src/dataset/dataset.js";
 import { type Element } from "../../src/dataset/element.js";
 import { type Tag } from "../../src/dictionary/types.js";
 import { parseDicom } from "../../src/parser/index.js";
-import { WARNING_CODES } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES } from "../../src/parser/warnings.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 interface DatasetWithElements {
   readonly _elements: ReadonlyMap<Tag, Element>;
@@ -60,7 +61,7 @@ describe("parseExplicitBE - Explicit VR BE long-form", () => {
     expect(el?.vr).toBe("OB");
     expect(el?.length).toBe(4);
     // OB never swaps.
-    expect(el?.rawBytes.equals(pixel)).toBe(true);
+    expect(bufferOf(el?.rawBytes)?.equals(pixel)).toBe(true);
   });
 });
 
@@ -77,7 +78,7 @@ describe("parseExplicitBE - numeric rawBytes preserved on-wire", () => {
     expect(el).toBeDefined();
     // The parser does NOT swap on read; rawBytes is
     // verbatim on-wire BE bytes.
-    expect(el?.rawBytes.equals(Buffer.from([0x00, 0x05]))).toBe(true);
+    expect(bufferOf(el?.rawBytes)?.equals(Buffer.from([0x00, 0x05]))).toBe(true);
   });
 });
 
@@ -93,7 +94,7 @@ describe("parseExplicitBE - AT special case", () => {
     const ds = parseDicom(buf);
     const el = elementsOf(ds).get("00280009");
     expect(el).toBeDefined();
-    expect(el?.rawBytes.equals(Buffer.from([0x00, 0x10, 0x00, 0x20]))).toBe(true);
+    expect(bufferOf(el?.rawBytes)?.equals(Buffer.from([0x00, 0x10, 0x00, 0x20]))).toBe(true);
   });
 });
 
@@ -106,7 +107,7 @@ describe("parseExplicitBE - OB never swaps", () => {
     });
     const ds = parseDicom(buf);
     const el = elementsOf(ds).get("7FE00010");
-    expect(el?.rawBytes.equals(data)).toBe(true);
+    expect(bufferOf(el?.rawBytes)?.equals(data)).toBe(true);
   });
 });
 
@@ -119,7 +120,7 @@ describe("parseExplicitBE - UN never swaps", () => {
     });
     const ds = parseDicom(buf);
     const el = elementsOf(ds).get("00191000");
-    expect(el?.rawBytes.equals(data)).toBe(true);
+    expect(bufferOf(el?.rawBytes)?.equals(data)).toBe(true);
   });
 });
 
@@ -158,7 +159,7 @@ describe("parseExplicitBE - DICOM_NONZERO_RESERVED_BYTES under BE", () => {
       elements: [{ tag: "00100010", vr: "LO", value: Buffer.from("X ", "ascii") }],
     });
     const ds = parseDicom(buf);
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_VR_MISMATCH)).toBe(true);
+    expect(ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_VR_MISMATCH)).toBe(true);
   });
 
   it("emits DICOM_ODD_LENGTH_VALUE_PADDED for odd-length SH", () => {
@@ -167,9 +168,9 @@ describe("parseExplicitBE - DICOM_NONZERO_RESERVED_BYTES under BE", () => {
       elements: [{ tag: "00080050", vr: "SH", value: Buffer.from("12345", "ascii") }],
     });
     const ds = parseDicom(buf);
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED)).toBe(
-      true,
-    );
+    expect(
+      ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED),
+    ).toBe(true);
   });
 });
 
@@ -214,7 +215,9 @@ describe("parseExplicitBE - CP-246 under BE", () => {
 
     const buf = Buffer.concat([preamble, dicm, fmGroupLen, fmTs, unElement]);
     const ds = parseDicom(buf);
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(true);
+    expect(ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(
+      true,
+    );
     const el = elementsOf(ds).get("0040A730");
     expect(el?.vr).toBe("SQ");
     expect(el?.cp246Promoted).toBe(true);

@@ -2,8 +2,8 @@
  * The parser's five acceptance criteria, verified end-to-end.
  *
  * Each `describe` block targets one of the five criteria. Tests
- * exercise the public surface (`parseDicom`, `Dataset`, `WARNING_CODES`,
- * `FATAL_CODES`, `DicomParseError`, `Dictionary.uid`) over programmatic
+ * exercise the public surface (`parseDicom`, `Dataset`, `DICOM_WARNING_CODES`,
+ * `DICOM_FATAL_CODES`, `DicomParseError`, `Dictionary.uid`) over programmatic
  * fixtures from `test/_helpers/build-dicom.ts` (the repository ships no
  * curated `.dcm` files).
  *
@@ -17,13 +17,14 @@ import { describe, expect, it } from "vitest";
 import {
   DicomParseError,
   Dictionary,
-  FATAL_CODES,
+  DICOM_FATAL_CODES,
   parseDicom,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   type Element,
 } from "../../src/index.js";
 import { type Tag } from "../../src/dictionary/types.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 // -- Test-only structural accessor for Dataset._elements ---------------------
 
@@ -62,7 +63,7 @@ describe("parses all 4 native transfer syntaxes correctly", () => {
       expect(el).toBeDefined();
       expect(el?.vr).toBe("PN");
       expect(el?.length).toBe(8);
-      expect(el?.rawBytes.toString("ascii")).toBe("DOE^JANE");
+      expect(bufferOf(el?.rawBytes)?.toString("ascii")).toBe("DOE^JANE");
       // For Deflated TS, byteOffset is relative to the inflated buffer
       // and the first element starts at offset 0; for
       // the other three TS, it points into the on-disk source past File
@@ -84,7 +85,7 @@ describe("parses all 4 native transfer syntaxes correctly", () => {
       });
       const ds = parseDicom(buf);
       expect(
-        ds.warnings.find((w) => w.code === WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES),
+        ds.warnings.find((w) => w.code === DICOM_WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES),
       ).toBeUndefined();
       const el = elementsOf(ds).get("00181020");
       expect(el).toBeDefined();
@@ -102,7 +103,7 @@ describe("parses all 4 native transfer syntaxes correctly", () => {
     const sqEl = elementsOf(sqDs).get("0040A730");
     expect(sqEl?.vr).toBe("SQ");
     expect(
-      sqDs.warnings.find((w) => w.code === WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES),
+      sqDs.warnings.find((w) => w.code === DICOM_WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES),
     ).toBeUndefined();
   });
 
@@ -154,7 +155,7 @@ describe("parses all 4 native transfer syntaxes correctly", () => {
     const ds = parseDicom(buf);
     expect(ds.fileMeta?.transferSyntaxUID).toBe(TS_DEFLATED_LE);
     const el = elementsOf(ds).get("00100010");
-    expect(el?.rawBytes.toString("ascii").trim()).toBe("ROUNDTRIP");
+    expect(bufferOf(el?.rawBytes)?.toString("ascii").trim()).toBe("ROUNDTRIP");
 
     // Source-grep gate: the Deflated parser must reference `inflateRawSync`
     // and must NOT call `inflateSync` / `gunzipSync` / `unzipSync` outside
@@ -195,7 +196,7 @@ describe("deviations produce stable-coded warnings with byte offsets", () => {
       skipPreamble: true,
     });
     const ds = parseDicom(buf);
-    const w = ds.warnings.find((x) => x.code === WARNING_CODES.DICOM_MISSING_PREAMBLE);
+    const w = ds.warnings.find((x) => x.code === DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE);
     expect(w).toBeDefined();
     expect(w?.position.byteOffset).toBe(0);
   });
@@ -208,7 +209,7 @@ describe("deviations produce stable-coded warnings with byte offsets", () => {
     });
     const ds = parseDicom(buf);
     expect(
-      ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH),
+      ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH),
     ).toBe(true);
     // Parser still resolved fileMeta + parsed dataset.
     expect(ds.fileMeta?.transferSyntaxUID).toBe(TS_EXPLICIT_LE);
@@ -230,17 +231,17 @@ describe("deviations produce stable-coded warnings with byte offsets", () => {
       skipPreamble: true,
     });
     parseDicom(buf, { onWarning: (w) => seen.push(w.code) });
-    expect(seen).toContain(WARNING_CODES.DICOM_MISSING_PREAMBLE);
+    expect(seen).toContain(DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE);
   });
 });
 
 // ===========================================================================
-// SC3: 4 fatal codes throw with byteOffset + snippet, even in lenient mode
+// SC3: 4 fatal codes throw with a byteOffset, even in lenient mode
 //.
 // ===========================================================================
 
-describe("4 fatal codes throw with byteOffset + snippet", () => {
-  it("EMPTY_INPUT", () => {
+describe("4 fatal codes throw with a byteOffset and no input bytes", () => {
+  it("DICOM_EMPTY_INPUT", () => {
     let thrown: unknown;
     try {
       parseDicom(Buffer.alloc(0));
@@ -249,12 +250,12 @@ describe("4 fatal codes throw with byteOffset + snippet", () => {
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
     const e = thrown as DicomParseError;
-    expect(e.code).toBe(FATAL_CODES.EMPTY_INPUT);
+    expect(e.code).toBe(DICOM_FATAL_CODES.DICOM_EMPTY_INPUT);
     expect(e.byteOffset).toBe(0);
     expect(typeof e.snippet).toBe("string");
   });
 
-  it("NOT_DICOM_PART_10", () => {
+  it("DICOM_NOT_PART_10", () => {
     let thrown: unknown;
     try {
       parseDicom(Buffer.from("not a dicom file at all".repeat(10), "ascii"));
@@ -263,12 +264,12 @@ describe("4 fatal codes throw with byteOffset + snippet", () => {
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
     const e = thrown as DicomParseError;
-    expect(e.code).toBe(FATAL_CODES.NOT_DICOM_PART_10);
+    expect(e.code).toBe(DICOM_FATAL_CODES.DICOM_NOT_PART_10);
     expect(typeof e.byteOffset).toBe("number");
-    expect(e.snippet.length).toBeGreaterThan(0);
+    expect(e.snippet).toBe("");
   });
 
-  it("INVALID_FILE_META - missing Transfer Syntax UID", () => {
+  it("DICOM_INVALID_FILE_META - missing Transfer Syntax UID", () => {
     const buf = buildDicom({
       transferSyntax: TS_EXPLICIT_LE,
       elements: [],
@@ -281,10 +282,10 @@ describe("4 fatal codes throw with byteOffset + snippet", () => {
       thrown = err;
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
-    expect((thrown as DicomParseError).code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect((thrown as DicomParseError).code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
   });
 
-  it("UNSUPPORTED_TRANSFER_SYNTAX - SMPTE ST 2110-20 Uncompressed Progressive Active Video (1.2.840.10008.1.2.7.1)", () => {
+  it("DICOM_UNSUPPORTED_TRANSFER_SYNTAX - SMPTE ST 2110-20 Uncompressed Progressive Active Video (1.2.840.10008.1.2.7.1)", () => {
     const buf = buildDicom({
       transferSyntax: "1.2.840.10008.1.2.7.1",
       elements: [],
@@ -297,12 +298,13 @@ describe("4 fatal codes throw with byteOffset + snippet", () => {
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
     const e = thrown as DicomParseError;
-    expect(e.code).toBe(FATAL_CODES.UNSUPPORTED_TRANSFER_SYNTAX);
-    // : human-readable TS name from Dictionary.uid lands in `snippet`.
+    expect(e.code).toBe(DICOM_FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX);
+    // The human-readable TS name from Dictionary.uid is in the message; the
+    // deprecated `snippet` is empty.
     const expectedName = Dictionary.uid("1.2.840.10008.1.2.7.1")?.name ?? "";
-    if (expectedName.length > 0) {
-      expect(e.snippet).toBe(expectedName);
-    }
+    expect(expectedName.length).toBeGreaterThan(0);
+    expect(e.message).toContain(expectedName);
+    expect(e.snippet).toBe("");
   });
 
   it("fatals throw even in lenient mode (default)", () => {
@@ -333,7 +335,7 @@ describe("strict mode escalates Tier-2 to throw", () => {
     expect(thrown).toBeInstanceOf(DicomParseError);
     const e = thrown as DicomParseError;
     const code: string = e.code;
-    expect(code).toBe(WARNING_CODES.DICOM_MISSING_PREAMBLE);
+    expect(code).toBe(DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE);
   });
 });
 
@@ -388,7 +390,7 @@ describe("ds.fileMeta exposes fields; FM is Explicit-LE; Dictionary.uid resolves
   });
 
   it("ds.fileMeta is undefined when File Meta cannot be parsed - never present (no half-parsed shape)", () => {
-    // Negative case: missing TS UID throws INVALID_FILE_META - there is no
+    // Negative case: missing TS UID throws DICOM_INVALID_FILE_META - there is no
     // Dataset returned at all. Fatal-code throw means no half-parsed
     // fileMeta surfaces to the caller.
     const buf = buildDicom({

@@ -19,7 +19,7 @@ code), a length, and a value. `@cosyte/dicom` keys elements by the 8-character u
 (e.g. `"00100010"` for Patient's Name). The parser supports the four native transfer syntaxes plus every encapsulation
 syntax PS3.5 2026c section A.4 names ([Compatibility](./compatibility.md#supported-transfer-syntaxes) lists them), whose Data
 Set section A.4 makes Explicit VR LE: those are read and written, their pixels are never decoded,
-and `serializeDicom` refuses with `INVALID_ENCAPSULATED_PIXEL_DATA` a top-level Pixel Data section
+and `serializeDicom` refuses with `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA` a top-level Pixel Data section
 A.4 does not allow. It also reads the four JPIP Referenced syntaxes of sections A.6, A.7, A.11 and
 A.12, whose Data Set is Explicit VR LE (deflated for A.7 and A.12, and inflated on parse) and whose
 pixels are referenced by the Pixel Data Provider URL `(0028,7FE0)`, returned as written and never
@@ -196,8 +196,13 @@ Dictionary.uid("1.2.840.10008.1.2.2")?.retired; // => true
 
 ## Immutability
 
-A `Dataset` is read-only at the model boundary: `warnings` is frozen, and the element map is not
-exposed for mutation. It has no edit methods: it is read through `get`, `has`, `elements`, `getAll`
+A `Dataset` is deep-frozen at run time, not only `readonly` in its types: the `Dataset`, its
+`fileMeta`, `warnings` and each warning with its `position`, every `Element`, `Item` and `Sequence`,
+every decoded `value`, and the `patient`, `study`, `series`, `image` and `directory` views. A write to
+any of them throws a `TypeError` in strict-mode code and does nothing otherwise. The one exception is
+bytes: JavaScript cannot freeze a `Uint8Array` that holds data, so `Element.rawBytes`, the byte fields
+of `fileMeta` and a `bytes` value stay writable views over the parse's buffer. Do not write to them;
+copy first. The element map is not exposed for mutation. It has no edit methods: it is read through `get`, `has`, `elements`, `getAll`
 and the views. A changed object is made by a function that returns a new `Dataset` and leaves the
 one it read untouched, as `deidentify` and `fromDicomJson` do. The serializer relies on the same
 discipline. See [Serialization](./serialization.md).

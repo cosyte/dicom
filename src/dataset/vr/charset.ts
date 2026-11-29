@@ -20,11 +20,10 @@
  * @module
  */
 
-import { type Buffer } from "node:buffer";
-
 import { WITHHELD } from "../../parser/tokens.js";
 import { decodeWithCodeExtensions, usesCodeExtensions } from "./iso2022.js";
 import { decodeSingleByte, singleByteSetOf } from "./single-byte.js";
+import { bufferOf } from "../bytes.js";
 
 /**
  * Defined term → `TextDecoder` label. Both the single-byte (`ISO_IR nnn`)
@@ -113,7 +112,8 @@ const MULTIBYTE_LABELS: ReadonlySet<string> = new Set([
  * const terms = parseSpecificCharacterSet(buf);
  * ```
  */
-export function parseSpecificCharacterSet(bytes: Buffer): readonly string[] {
+export function parseSpecificCharacterSet(input: Uint8Array): readonly string[] {
+  const bytes = bufferOf(input);
   // CS is ASCII; trailing pad is SPACE. Decode 1:1 then split on backslash.
   const raw = bytes.toString("latin1");
   return raw
@@ -218,7 +218,8 @@ export function resolveDecoderLabel(terms: readonly string[] | undefined): strin
  * decodeText(Buffer.from([0x1b, 0x24, 0x42, 0x3b, 0x33, 0x1b, 0x28, 0x42]), ["", "ISO 2022 IR 87"]);
  * ```
  */
-export function decodeText(bytes: Buffer, terms: readonly string[] | undefined): string {
+export function decodeText(input: Uint8Array, terms: readonly string[] | undefined): string {
+  const bytes = bufferOf(input);
   if (usesCodeExtensions(terms)) return decodeWithCodeExtensions(bytes, terms, "text").text;
   const set = singleByteSetIn(terms);
   if (set !== undefined) return decodeSingleByte(bytes, set, false).text;

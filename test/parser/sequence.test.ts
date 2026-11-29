@@ -8,7 +8,7 @@
  *   - Empty item tolerance (→ DICOM_EMPTY_ITEM_IN_SEQUENCE)
  *   - Nesting-depth cap of 64
  *   - FFFE-under-BE bug closure
- *   - CP-246 fallback success/failure (tryParseUnAsSQ)
+ *   - CP-246 fallback success/failure (tryParseUnAsSq)
  *   - Encapsulated pixel data structural recognition
  *   - Truncated SQ fixture → typed throw
  */
@@ -20,12 +20,12 @@ import { type Tag } from "../../src/dictionary/types.js";
 import { DicomParseError, OFFSET_FRAMES } from "../../src/parser/errors.js";
 import {
   parseSequence,
-  tryParseUnAsSQ,
+  tryParseUnAsSq,
   type InnerParser,
   type ParseSequenceOptions,
 } from "../../src/parser/sequence.js";
 import { type ParseContext } from "../../src/parser/types.js";
-import { WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
 import { parseImplicitLE } from "../../src/parser/implicit-le.js";
 
 function makeContext(buffer: Buffer, overrides: Partial<ParseContext> = {}): ParseContext {
@@ -141,9 +141,9 @@ describe("parseSequence - empty item tolerance", () => {
     };
     const result = parseSequence(buffer, 0, ctx, emit, opts);
     expect(result.itemCount).toBe(1);
-    expect(ctx.warnings.some((w) => w.code === WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE)).toBe(
-      true,
-    );
+    expect(
+      ctx.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE),
+    ).toBe(true);
   });
 });
 
@@ -166,7 +166,7 @@ describe("parseSequence - nesting-depth cap", () => {
     expect(ctx.nestingDepth).toBe(63);
   });
 
-  it("throws INVALID_FILE_META at depth 65", () => {
+  it("throws DICOM_INVALID_FILE_META at depth 65", () => {
     const ctx = makeContext(Buffer.alloc(0));
     ctx.nestingDepth = 64; // After the next push, depth = 65 → exceeds limit.
     const emit = makeEmit(ctx);
@@ -182,7 +182,7 @@ describe("parseSequence - nesting-depth cap", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(DicomParseError);
       if (err instanceof DicomParseError) {
-        expect(err.code).toBe("INVALID_FILE_META");
+        expect(err.code).toBe("DICOM_INVALID_FILE_META");
         expect(err.message).toContain("depth exceeds 64");
       }
     }
@@ -221,17 +221,19 @@ describe("parseSequence - FFFE under BE", () => {
   });
 });
 
-describe("tryParseUnAsSQ - CP-246 fallback", () => {
+describe("tryParseUnAsSq - CP-246 fallback", () => {
   it("success: descends a UN-undefined-length value containing valid Implicit-LE SQ", () => {
     // A UN value carrying an Implicit-LE-encoded SQ:
     //   undefined-length item with empty body + SeqDelim.
     const seqBody = Buffer.concat([buildItemHeader(0, true), buildSeqDelim(true)]);
     const ctx = makeContext(seqBody);
     const emit = makeEmit(ctx);
-    const result = tryParseUnAsSQ(seqBody, 0, 0xffffffff, ctx, emit, parseImplicitLE, "00091000");
+    const result = tryParseUnAsSq(seqBody, 0, 0xffffffff, ctx, emit, parseImplicitLE, "00091000");
     expect(result.success).toBe(true);
     // CP-246 success emits DICOM_UN_PARSED_AS_SQ.
-    expect(ctx.warnings.some((w) => w.code === WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(true);
+    expect(ctx.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(
+      true,
+    );
   });
 
   it("failure: random bytes do NOT descend; restores state; NO warning emitted", () => {
@@ -245,7 +247,7 @@ describe("tryParseUnAsSQ - CP-246 fallback", () => {
     const ctx = makeContext(garbage);
     const emit = makeEmit(ctx);
     const before = ctx.warnings.length;
-    const result = tryParseUnAsSQ(
+    const result = tryParseUnAsSq(
       garbage,
       0,
       garbage.length,
@@ -268,7 +270,7 @@ describe("tryParseUnAsSQ - CP-246 fallback", () => {
     const foreign = buildImplicitLeElement("00100010", 4, Buffer.from("DOE^", "latin1"));
     const value = Buffer.concat([buildItemHeader(0, true), foreign]);
     const ctx = makeContext(value);
-    const result = tryParseUnAsSQ(
+    const result = tryParseUnAsSq(
       value,
       0,
       0xffffffff,
@@ -291,7 +293,7 @@ describe("tryParseUnAsSQ - CP-246 fallback", () => {
     };
     const value = Buffer.concat([buildItemHeader(8, true), Buffer.alloc(8), buildSeqDelim(true)]);
     const ctx = makeContext(value);
-    const result = tryParseUnAsSQ(value, 0, 0xffffffff, ctx, makeEmit(ctx), failing, "00091000");
+    const result = tryParseUnAsSq(value, 0, 0xffffffff, ctx, makeEmit(ctx), failing, "00091000");
     expect(result).toEqual({ success: false, itemFirst: 0, itemCount: 0, endOffset: 0 });
     expect(ctx.warnings).toEqual([]);
     expect(ctx.nestingDepth).toBe(0);
@@ -365,7 +367,7 @@ describe("parseSequence - encapsulated pixel data", () => {
     const result = parseSequence(buffer, 0, ctx, makeEmit(ctx), opts);
     expect(result.itemCount).toBe(3);
     const empties = ctx.warnings.filter(
-      (w) => w.code === WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE,
     );
     expect(empties.map((w) => w.position.byteOffset)).toStrictEqual([20]);
 
@@ -387,11 +389,11 @@ describe("parseSequence - encapsulated pixel data", () => {
     const sqCtx = makeContext(sq);
     parseSequence(sq, 0, sqCtx, makeEmit(sqCtx), { ...opts, encapsulatedPixelData: false });
     expect(sqCtx.warnings.map((w) => w.code)).toStrictEqual([
-      WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE,
+      DICOM_WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE,
     ]);
   });
 
-  it("throws INVALID_FILE_META when a fragment declares more bytes than remain", () => {
+  it("throws DICOM_INVALID_FILE_META when a fragment declares more bytes than remain", () => {
     // A fragment item header claims 64 bytes of pixel data but only a few
     // follow - the bounds check must reject it rather than
     // over-reading past the buffer.
@@ -421,7 +423,7 @@ describe("parseSequence - encapsulated pixel data", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(DicomParseError);
       if (err instanceof DicomParseError) {
-        expect(err.code).toBe("INVALID_FILE_META");
+        expect(err.code).toBe("DICOM_INVALID_FILE_META");
         expect(err.message).toMatch(/fragment/);
       }
     }
@@ -429,7 +431,7 @@ describe("parseSequence - encapsulated pixel data", () => {
 });
 
 describe("parseSequence - truncated input", () => {
-  it("throws DicomParseError(INVALID_FILE_META) on truncated item header", () => {
+  it("throws DicomParseError(DICOM_INVALID_FILE_META) on truncated item header", () => {
     // Just half of an item header - 4 bytes instead of 8.
     const buffer = Buffer.from([0xfe, 0xff, 0x00, 0xe0]);
     const ctx = makeContext(buffer);
@@ -442,7 +444,7 @@ describe("parseSequence - truncated input", () => {
     expect(() => parseSequence(buffer, 0, ctx, emit, opts)).toThrow(DicomParseError);
   });
 
-  it("throws INVALID_FILE_META when defined-length item exceeds buffer", () => {
+  it("throws DICOM_INVALID_FILE_META when defined-length item exceeds buffer", () => {
     // Item header declares 999 bytes but only 0 bytes follow.
     const buffer = buildItemHeader(999, true);
     const ctx = makeContext(buffer);
@@ -458,7 +460,7 @@ describe("parseSequence - truncated input", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(DicomParseError);
       if (err instanceof DicomParseError) {
-        expect(err.code).toBe("INVALID_FILE_META");
+        expect(err.code).toBe("DICOM_INVALID_FILE_META");
       }
     }
   });

@@ -25,6 +25,7 @@ import {
   type BuildDicomElement,
   type BuildDicomSqItem,
 } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..", "..");
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -74,7 +75,7 @@ const options: DeidentifyOptions = { retain: ["RetainSafePrivate"] };
 const { dataset, report } = deidentify(parseDicom(buf), options);
 const output = serializeDicom(dataset);
 
-const retained = output.includes(ascii(ORDINARY_SCALAR));
+const retained = bufferOf(output).includes(ascii(ORDINARY_SCALAR));
 const recordedAsRemoved = report.unenumerablePrivateRemovals.map((r) => r.tag);
 
 console.log("MEASURED, on this branch, with no caller profile:");

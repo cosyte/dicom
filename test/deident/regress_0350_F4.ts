@@ -23,7 +23,7 @@ import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { defineProfile, deidentify, parseDicom, serializeDicom } from "../../src/index.js";
+import { defineDicomProfile, deidentify, parseDicom, serializeDicom } from "../../src/index.js";
 import { type DeidentifyOptions } from "../../src/deident/types.js";
 import {
   buildDicom,
@@ -31,6 +31,7 @@ import {
   type BuildDicomSqElement,
   type BuildDicomSqItem,
 } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..", "..");
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -81,7 +82,7 @@ function plain(text: string): string {
 // ---------------------------------------------------------------------------
 
 /** The profile vouches for (0009,1001), which is exactly the sentence's subject. */
-const profile = defineProfile({
+const profile = defineDicomProfile({
   name: "acme",
   privateTags: {
     [SAFE_CREATOR]: { "0009XX01": { vr: "LO", keyword: "AcmePitch", name: "Acme Pitch" } },
@@ -91,11 +92,11 @@ const options: DeidentifyOptions = { retain: ["RetainSafePrivate"], profile };
 
 const declaredRun = deidentify(parseDicom(fixture(true)), options);
 const declaredOut = serializeDicom(declaredRun.dataset);
-const retainedWithDeclaration = declaredOut.includes(ascii(ORDINARY_SCALAR));
+const retainedWithDeclaration = bufferOf(declaredOut).includes(ascii(ORDINARY_SCALAR));
 
 const controlRun = deidentify(parseDicom(fixture(false)), options);
 const controlOut = serializeDicom(controlRun.dataset);
-const retainedWithoutDeclaration = controlOut.includes(ascii(ORDINARY_SCALAR));
+const retainedWithoutDeclaration = bufferOf(controlOut).includes(ascii(ORDINARY_SCALAR));
 
 console.log("MEASURED, on this branch, WITH a profile that vouches for (0009,1001):");
 console.log(

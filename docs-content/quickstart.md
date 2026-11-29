@@ -14,7 +14,7 @@ four typed, fail-safe views (`patient`, `study`, `series`, `image`); everything 
 its `(group,element)` tag.
 
 `@cosyte/dicom` is **metadata-first**: it reads the header, decodes typed values, and exposes pixel
-data as a raw `Buffer`. It never decodes pixels, and it is not a DIMSE/DICOMweb client. See
+data as raw bytes, a `Uint8Array`. It never decodes pixels, and it is not a DIMSE/DICOMweb client. See
 [Troubleshooting](./troubleshooting.md) for the explicit non-goals.
 
 > Every object below is **synthetic**: an invented patient ("Jane Doe"), obviously-fake UIDs and an
@@ -98,9 +98,9 @@ ds.has("00100010"); // => true
 
 ## Unrecoverable input throws: everything else is a warning
 
-Only an unrecoverable structural condition throws a typed `DicomParseError`, and `FATAL_CODES` is the
-whole set of them (`NOT_DICOM_PART_10`, `INVALID_FILE_META`, `UNSUPPORTED_TRANSFER_SYNTAX`,
-`EMPTY_INPUT`). A
+Only an unrecoverable structural condition throws a typed `DicomParseError`, and `DICOM_FATAL_CODES` is the
+whole set of them (`DICOM_NOT_PART_10`, `DICOM_INVALID_FILE_META`, `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`,
+`DICOM_EMPTY_INPUT`). A
 well-formed object with vendor quirks never throws; the quirks collect on `.warnings` with a stable
 code and a byte offset.
 
@@ -109,7 +109,7 @@ import { parseDicom } from "@cosyte/dicom";
 
 // Not a Part 10 object at all: no preamble/DICM, no File Meta. A structural fatal.
 parseDicom(Buffer.from("this is not a DICOM file, just some ASCII text here", "ascii"));
-// throws DicomParseError (NOT_DICOM_PART_10)
+// throws DicomParseError (DICOM_NOT_PART_10)
 ```
 
 ## Next

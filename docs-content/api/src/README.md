@@ -39,8 +39,8 @@ for (const w of ds.warnings) {
 
 **`Internal`**
 
-Construct a new structural `Dataset`. The warnings array is frozen at
-the model boundary.
+Construct a new structural `Dataset`, deep-frozen. An `Item` freezes
+itself once its own fields are set.
 
 ###### Parameters
 
@@ -309,28 +309,28 @@ if (ds.has("00100010")) console.log("has Patient's Name");
 
 ***
 
-### DeidentifyError
+### DicomDeidentifyError
 
 Thrown by [deidentify](#deidentify) when it will not de-identify, for one of two
 reasons a caller tells apart by `code` (see [DEIDENTIFY\_ERROR\_CODES](#deidentify_error_codes)):
-an author-time misconfiguration of the call (`INVALID_OPTIONS`: an unknown
+an author-time misconfiguration of the call (`DICOM_DEIDENT_INVALID_OPTIONS`: an unknown
 Retain option, a malformed UID root), or a Dataset under a Transfer Syntax this
-de-identifier refuses (`UNSUPPORTED_TRANSFER_SYNTAX`: the four JPIP Referenced
+de-identifier refuses (`DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`: the four JPIP Referenced
 syntaxes). Distinct from the parser's fatal codes, the value layer's
 `DicomValueError`, and the serializer's `DicomSerializeError`. The message
 carries only structural facts (option names, the UID root) or a fixed string -
-never a decoded value, and for `UNSUPPORTED_TRANSFER_SYNTAX` nothing read from
+never a decoded value, and for `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX` nothing read from
 the Dataset at all.
 
 #### Example
 
 ```ts
-import { deidentify, DeidentifyError } from "@cosyte/dicom";
+import { deidentify, DicomDeidentifyError } from "@cosyte/dicom";
 try {
   // @ts-expect-error - not a valid option
   deidentify(ds, { retain: ["RetainEverything"] });
 } catch (e) {
-  if (e instanceof DeidentifyError) console.error(e.code); // "INVALID_OPTIONS"
+  if (e instanceof DicomDeidentifyError) console.error(e.code); // "DICOM_DEIDENT_INVALID_OPTIONS"
 }
 ```
 
@@ -342,7 +342,7 @@ try {
 
 ##### Constructor
 
-> **new DeidentifyError**(`message`, `code`): [`DeidentifyError`](#deidentifyerror)
+> **new DicomDeidentifyError**(`message`, `code`): [`DicomDeidentifyError`](#dicomdeidentifyerror)
 
 ###### Parameters
 
@@ -354,13 +354,13 @@ Human-readable, PHI-free description.
 
 ###### code
 
-[`DeidentifyErrorCode`](#deidentifyerrorcode-1)
+[`DeidentifyErrorCode`](#deidentifyerrorcode)
 
 One of [DEIDENTIFY\_ERROR\_CODES](#deidentify_error_codes).
 
 ###### Returns
 
-[`DeidentifyError`](#deidentifyerror)
+[`DicomDeidentifyError`](#dicomdeidentifyerror)
 
 ###### Overrides
 
@@ -370,7 +370,7 @@ One of [DEIDENTIFY\_ERROR\_CODES](#deidentify_error_codes).
 
 ##### code
 
-> `readonly` **code**: [`DeidentifyErrorCode`](#deidentifyerrorcode-1)
+> `readonly` **code**: [`DeidentifyErrorCode`](#deidentifyerrorcode)
 
 ***
 
@@ -388,7 +388,7 @@ import { parseDicom, toDicomJson, DicomJsonError } from "@cosyte/dicom";
 try {
   toDicomJson(parseDicom(buf));
 } catch (err) {
-  if (err instanceof DicomJsonError && err.code === "UNSUPPORTED_ELEMENT") {
+  if (err instanceof DicomJsonError && err.code === "DICOM_JSON_UNSUPPORTED_ELEMENT") {
     // an encapsulated Pixel Data stream: hand it out as a BulkDataURI instead
   }
 }
@@ -446,25 +446,21 @@ Thrown by `parseDicom` when the input violates one of the four
 unrecoverable Tier-3 structural rules, or when a Tier-2 warning is
 escalated through the single `emit` chokepoint, which `{ strict: true }`
 does for every warning and a profile's `escalate` list does for the codes
-it names. Carries byte-offset positional context plus a short
-source snippet so consumers can log actionable errors.
+it names. Carries a code and byte-offset positional context, and no byte
+of the input.
 
 Message format: `[CODE] msg (offset=N frame=F)`, with `… in a/b/c`
 appended when `contextPath` is provided.
 
-**`code` is a [FatalCode](#fatalcode) or, for an escalated warning, that
-warning's [WarningCode](#warningcode).** The escalated error keeps the warning's
+**`code` is a [DicomFatalCode](#dicomfatalcode) or, for an escalated warning, that
+warning's [DicomWarningCode](#dicomwarningcode).** The escalated error keeps the warning's
 own code and registry message rather than mapping it onto one of the four
-fatal codes, so `err.code` can be any member of `FATAL_CODES` or
-`WARNING_CODES`. Test for the fatal codes you handle and give a `switch`
+fatal codes, so `err.code` can be any member of `DICOM_FATAL_CODES` or
+`DICOM_WARNING_CODES`. Test for the fatal codes you handle and give a `switch`
 a `default` branch for the escalated warnings: the warning registry grows
-between releases, so the union is open (see `WarningCode`).
+between releases, so the union is open (see `DicomWarningCode`).
 
 #### Remarks
-
-Snippets may contain PHI when parsing real clinical files: redact at
-the call site if required by your compliance posture. The library does
-not redact snippets itself.
 
 **`byteOffset` is only an index into your own buffer when `offsetFrame` is
 `"input"`.** This parser reads a Data Set out of a slice in two situations
@@ -474,17 +470,11 @@ that buffer's byte 0. [OFFSET\_FRAMES](#offset_frames) names which; where a slic
 begins is deliberately not published, because the distance between two
 frames is a declared length off the wire.
 
-**`snippet` is cut in the frame `offsetFrame` names, on every fatal but one.**
-The exception is `UNSUPPORTED_TRANSFER_SYNTAX`, whose snippet slot carries
-PS3.6's own NAME for the unsupported UID when the registry publishes one
-(`"SMPTE ST 2110-20 Uncompressed Progressive Active Video"`), and 16 raw
-bytes only when it does not. That is
-deliberate and predates the frame; it is named here because a universal about
-`snippet` written without it is false on the code an object under a refused
-Transfer Syntax reaches first. Everywhere else the two agree, so a consumer
-that only wants the bytes at the offset already has them. **The frame is what
-a consumer needs before indexing anything of its OWN by `byteOffset`**, which
-is the case no field on this class used to cover.
+**`snippet` is deprecated and is always the empty string.** It once carried
+up to 16 bytes of the input rendered as hex, which a caller that ships errors
+to a reporter sent along with them. To look at the bytes, index your own
+buffer by `byteOffset` where `offsetFrame` is `"input"`. The field is removed
+in the next minor release.
 
 #### Examples
 
@@ -493,8 +483,8 @@ import { parseDicom, DicomParseError, OFFSET_FRAMES } from "@cosyte/dicom";
 try {
   parseDicom(buffer);
 } catch (err) {
-  if (err instanceof DicomParseError && err.code === "NOT_DICOM_PART_10") {
-    // err.byteOffset, err.offsetFrame, err.snippet, err.contextPath
+  if (err instanceof DicomParseError && err.code === "DICOM_NOT_PART_10") {
+    // err.byteOffset, err.offsetFrame, err.contextPath
     if (err.offsetFrame !== OFFSET_FRAMES.INPUT) {
       // `byteOffset` counts from somewhere inside the file, not from its start.
     }
@@ -509,14 +499,14 @@ try {
 } catch (err) {
   if (err instanceof DicomParseError) {
     switch (err.code) {
-      case "EMPTY_INPUT":
-      case "NOT_DICOM_PART_10":
-      case "INVALID_FILE_META":
-      case "UNSUPPORTED_TRANSFER_SYNTAX":
+      case "DICOM_EMPTY_INPUT":
+      case "DICOM_NOT_PART_10":
+      case "DICOM_INVALID_FILE_META":
+      case "DICOM_UNSUPPORTED_TRANSFER_SYNTAX":
         // a Tier-3 fatal: the input could not be read
         break;
       default:
-        // an escalated warning: err.code is its WarningCode,
+        // an escalated warning: err.code is its DicomWarningCode,
         // such as "DICOM_MISSING_PREAMBLE"
         break;
     }
@@ -532,7 +522,7 @@ try {
 
 ##### Constructor
 
-> **new DicomParseError**(`code`, `message`, `byteOffset`, `offsetFrame`, `snippet`, `contextPath?`): [`DicomParseError`](#dicomparseerror)
+> **new DicomParseError**(`code`, `message`, `byteOffset`, `offsetFrame`, `contextPath?`): [`DicomParseError`](#dicomparseerror)
 
 **`Internal`**
 
@@ -546,7 +536,7 @@ missing.
 
 ###### code
 
-[`WarningCode`](#warningcode) \| [`FatalCode`](#fatalcode)
+[`DicomWarningCode`](#dicomwarningcode) \| [`DicomFatalCode`](#dicomfatalcode)
 
 ###### message
 
@@ -559,10 +549,6 @@ missing.
 ###### offsetFrame
 
 [`OffsetFrame`](#offsetframe-1)
-
-###### snippet
-
-`string`
 
 ###### contextPath?
 
@@ -584,9 +570,9 @@ readonly `string`[]
 
 ##### code
 
-> `readonly` **code**: [`WarningCode`](#warningcode) \| [`FatalCode`](#fatalcode)
+> `readonly` **code**: [`DicomWarningCode`](#dicomwarningcode) \| [`DicomFatalCode`](#dicomfatalcode)
 
-A [FatalCode](#fatalcode), or the [WarningCode](#warningcode) of a Tier-2 warning that
+A [DicomFatalCode](#dicomfatalcode), or the [DicomWarningCode](#dicomwarningcode) of a Tier-2 warning that
 `{ strict: true }` or a profile's `escalate` list escalated.
 
 ##### contextPath
@@ -600,16 +586,92 @@ A [FatalCode](#fatalcode), or the [WarningCode](#warningcode) of a Tier-2 warnin
 The coordinate system [DicomParseError.byteOffset](#byteoffset) is counted in.
 See [OFFSET\_FRAMES](#offset_frames).
 
-##### snippet
+##### ~~snippet~~
 
-> `readonly` **snippet**: `string`
+> `readonly` **snippet**: `string` = `""`
+
+Always the empty string. It once held up to 16 bytes of the input as hex.
+
+###### Deprecated
+
+No error carries a byte of the input. Index your own buffer by
+`byteOffset` where `offsetFrame` is `"input"`. Removed in the next minor
+release.
+
+***
+
+### DicomProfileDefinitionError
+
+Thrown by `defineDicomProfile()` when the supplied options are invalid.
+
+#### Example
+
+```ts
+import { defineDicomProfile, DicomProfileDefinitionError } from "@cosyte/dicom";
+try {
+  defineDicomProfile({ name: "" });
+} catch (err) {
+  if (err instanceof DicomProfileDefinitionError) {
+    console.error(err.code); // "DICOM_PROFILE_INVALID_DEFINITION"
+    console.error(err.message); // "Profile name must be a non-empty string."
+  }
+}
+```
+
+#### Extends
+
+- `Error`
+
+#### Constructors
+
+##### Constructor
+
+> **new DicomProfileDefinitionError**(`message`, `profileName?`): [`DicomProfileDefinitionError`](#dicomprofiledefinitionerror)
+
+###### Parameters
+
+###### message
+
+`string`
+
+Actionable description of what made the options invalid.
+
+###### profileName?
+
+`string`
+
+The offending profile's `name`, when known.
+
+###### Returns
+
+[`DicomProfileDefinitionError`](#dicomprofiledefinitionerror)
+
+###### Overrides
+
+`Error.constructor`
+
+#### Properties
+
+##### code
+
+> `readonly` **code**: `"DICOM_PROFILE_INVALID_DEFINITION"` = `DICOM_PROFILE_ERROR_CODES.DICOM_PROFILE_INVALID_DEFINITION`
+
+Always `DICOM_PROFILE_INVALID_DEFINITION` today; the message says what was malformed.
+
+##### profileName?
+
+> `readonly` `optional` **profileName?**: `string`
+
+The offending profile's `name` when known (`undefined` when the failure
+is the name itself). Lets callers attribute a composed-lineage failure to
+the specific profile that introduced it.
 
 ***
 
 ### DicomSerializeError
 
 Thrown by `serializeDicom` when a `Dataset`
-cannot be emitted as spec-clean Part 10. Never carries a decoded value, so
+cannot be encoded as Part 10. Never carries a decoded value, so
 it is safe to log without leaking PHI: the `message` is built only from the
 code and structural constants, never from the Transfer Syntax UID, a length
 or a byte the `Dataset` holds.
@@ -622,16 +684,16 @@ const ds = parseDicom(buf);
 try {
   serializeDicom(ds);
 } catch (err) {
-  if (err instanceof DicomSerializeError && err.code === "MISSING_TRANSFER_SYNTAX") {
+  if (err instanceof DicomSerializeError && err.code === "DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX") {
     // dataset is missing the File Meta Transfer Syntax UID
   }
-  if (err instanceof DicomSerializeError && err.code === "INVALID_ENCAPSULATED_PIXEL_DATA") {
+  if (err instanceof DicomSerializeError && err.code === "DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA") {
     // a section A.4 object whose top-level Pixel Data is not a fragment stream
   }
-  if (err instanceof DicomSerializeError && err.code === "DIRECTORY_OFFSET_UNRESOLVED") {
+  if (err instanceof DicomSerializeError && err.code === "DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED") {
     // a DICOMDIR offset the writer cannot tie to a Directory Record
   }
-  if (err instanceof DicomSerializeError && err.code === "VALUE_TOO_LONG_FOR_VR") {
+  if (err instanceof DicomSerializeError && err.code === "DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR") {
     // a Private Creator or File Meta value past 65,534 bytes, which UN may not carry
   }
 }
@@ -694,7 +756,7 @@ const img = parseDicom(buf).image;
 try {
   img.frame(9999);
 } catch (err) {
-  if (err instanceof DicomValueError && err.code === "FRAME_INDEX_OUT_OF_RANGE") {
+  if (err instanceof DicomValueError && err.code === "DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE") {
     // handle the out-of-range request
   }
 }
@@ -769,7 +831,7 @@ const el = new Element({
   byteOffset: 200,
   littleEndian: true,
 });
-// el.tag === "00100010"; el.rawBytes is a Buffer of 8 bytes.
+// el.tag === "00100010"; el.rawBytes is a Uint8Array of 8 bytes.
 // el.value.kind === "personName".
 ```
 
@@ -856,16 +918,19 @@ In-effect `(0008,0005)` terms, or `undefined` for the Default Repertoire.
 
 ###### Get Signature
 
-> **get** **rawBytes**(): `Buffer`
+> **get** **rawBytes**(): `Uint8Array`
 
-The element's bytes, as the parser read them: a zero-copy `Buffer.subarray`
+The element's bytes, as the parser read them: a zero-copy `Uint8Array`
 view of the source buffer by default, made the first time it is read and
-the same Buffer every time after; a standalone copy under
-`{ copyValues: true }`. See the class doc.
+the same view every time after; a standalone copy under
+`{ copyValues: true }`. See the class doc. At run time under Node it is a
+`Buffer`, but the type is `Uint8Array`: wrap it with
+`Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)` for
+`Buffer` methods.
 
 ###### Returns
 
-`Buffer`
+`Uint8Array`
 
 ##### value
 
@@ -1273,67 +1338,6 @@ if (ds.has("00100010")) console.log("has Patient's Name");
 
 ***
 
-### ProfileDefinitionError
-
-Thrown by `defineProfile()` when the supplied options are invalid.
-
-#### Example
-
-```ts
-import { defineProfile, ProfileDefinitionError } from "@cosyte/dicom";
-try {
-  defineProfile({ name: "" });
-} catch (err) {
-  if (err instanceof ProfileDefinitionError) {
-    console.error(err.message); // "Profile name must be a non-empty string."
-  }
-}
-```
-
-#### Extends
-
-- `Error`
-
-#### Constructors
-
-##### Constructor
-
-> **new ProfileDefinitionError**(`message`, `profileName?`): [`ProfileDefinitionError`](#profiledefinitionerror)
-
-###### Parameters
-
-###### message
-
-`string`
-
-Actionable description of what made the options invalid.
-
-###### profileName?
-
-`string`
-
-The offending profile's `name`, when known.
-
-###### Returns
-
-[`ProfileDefinitionError`](#profiledefinitionerror)
-
-###### Overrides
-
-`Error.constructor`
-
-#### Properties
-
-##### profileName?
-
-> `readonly` `optional` **profileName?**: `string`
-
-The offending profile's `name` when known (`undefined` when the failure
-is the name itself). Lets callers attribute a composed-lineage failure to
-the specific profile that introduced it.
-
-***
-
 ### Sequence
 
 One SQ (Sequence) element's structural body.
@@ -1508,20 +1512,20 @@ Calendar year as written, so `0050` is the year 50 and never 1950.
 
 ***
 
-### DefineProfileOptions
+### DefineDicomProfileOptions
 
-Options accepted by [defineProfile](#defineprofile). Only `name` is required; every
+Options accepted by [defineDicomProfile](#definedicomprofile). Only `name` is required; every
 other field defaults to empty. With `exactOptionalPropertyTypes`, omit an
 unset key rather than passing `undefined`.
 
 #### Example
 
 ```ts
-import { defineProfile, WARNING_CODES } from "@cosyte/dicom";
-const lenientCd = defineProfile({
+import { defineDicomProfile, DICOM_WARNING_CODES } from "@cosyte/dicom";
+const lenientCd = defineDicomProfile({
   name: "lenient-cd",
   description: "Tolerant of conformance-loose archive CDs",
-  suppress: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
+  expect: [DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
 });
 ```
 
@@ -1533,11 +1537,21 @@ const lenientCd = defineProfile({
 
 ##### escalate?
 
-> `readonly` `optional` **escalate?**: readonly [`WarningCode`](#warningcode)[]
+> `readonly` `optional` **escalate?**: readonly [`DicomWarningCode`](#dicomwarningcode)[]
+
+Warning codes the profile throws as a `DicomParseError` instead of recording.
+
+##### expect?
+
+> `readonly` `optional` **expect?**: readonly [`DicomWarningCode`](#dicomwarningcode)[]
+
+Warning codes the profile marks as expected. Such a warning is still recorded on
+`ds.warnings` and passed to `onWarning`, with `expected: true` and the profile's name, so
+a caller can filter known noise from novel deviations. A profile never removes a warning.
 
 ##### extends?
 
-> `readonly` `optional` **extends?**: [`Profile`](#profile-2) \| readonly [`Profile`](#profile-2)[]
+> `readonly` `optional` **extends?**: [`DicomProfile`](#dicomprofile) \| readonly [`DicomProfile`](#dicomprofile)[]
 
 ##### name
 
@@ -1547,9 +1561,16 @@ const lenientCd = defineProfile({
 
 > `readonly` `optional` **privateTags?**: `Readonly`\<`Record`\<`string`, `Readonly`\<`Record`\<`string`, [`PrivateTagDefinition`](#privatetagdefinition)\>\>\>\>
 
-##### suppress?
+##### ~~suppress?~~
 
-> `readonly` `optional` **suppress?**: readonly [`WarningCode`](#warningcode)[]
+> `readonly` `optional` **suppress?**: readonly [`DicomWarningCode`](#dicomwarningcode)[]
+
+The codes to mark as expected, under the name this option had before it stopped removing
+warnings. It now does exactly what `expect` does, and the two lists are merged.
+
+###### Deprecated
+
+Use `expect`. Removed in the next minor release.
 
 ***
 
@@ -1792,9 +1813,9 @@ is disclosed by `DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH` and by nothing else.
 
 ##### profile?
 
-> `readonly` `optional` **profile?**: [`Profile`](#profile-2)
+> `readonly` `optional` **profile?**: [`DicomProfile`](#dicomprofile)
 
-A [Profile](#profile-2) whose private-dictionary overlay names the
+A [DicomProfile](#dicomprofile) whose private-dictionary overlay names the
 known-safe private attributes to keep when `RetainSafePrivate` is active.
 
 **Not the only way an attribute is known safe, and no longer required for
@@ -1865,7 +1886,7 @@ reading of a surface that has grown, not as a proof of exhaustiveness.
   theoretical.
 - **`unauditableSequences[].tag`** - see
   [UnauditableSequenceFinding](#unauditablesequencefinding). Same shape as `removedPrivateTags` by a
-  narrower route: a private carrier a [Profile](#profile-2) vouched for and this run
+  narrower route: a private carrier a [DicomProfile](#dicomprofile) vouched for and this run
   emptied is named there, and an under-declared length upstream can
   resynchronize the reader onto four bytes that spell such a block. The
   package's usual answer to a
@@ -2065,7 +2086,7 @@ report that carries PHI.
 Carriers whose nested Data Sets this run could not reach and **emptied** for
 it: an `SQ` whose items the parser did not materialize, so the run had no
 Data Sets to walk and could not discharge PS3.15 §E.1.1's obligation inside
-them, and a private carrier a [Profile](#profile-2) declares `SQ` that the parse
+them, and a private carrier a [DicomProfile](#dicomprofile) declares `SQ` that the parse
 tree resolved otherwise. Content was dropped from the de-identified output,
 and for the first producer the matching `DICOM_SQ_NOT_DESCENDED` entry on
 `Dataset.warnings` says why the parse refused.
@@ -2091,7 +2112,7 @@ total. The unenumerable **removals** are budgeted apart from it and their
 record is not capped at all.
 
 **It covers private sequences too.** A
-private `SQ` a [Profile](#profile-2) vouches for under `RetainSafePrivate` used to
+private `SQ` a [DicomProfile](#dicomprofile) vouches for under `RetainSafePrivate` used to
 be kept verbatim and never appear here; it is now emptied and listed on the
 same terms as any other, because the profile's license under PS3.15 §E.3.10
 is over a private attribute and not over an item stream nothing could read.
@@ -2130,7 +2151,7 @@ promise: `keepOrEmpty` is the **only** path that writes a source value into
 de-identified output unchanged, and the test sits at the top of it. Every
 other outcome - `X` remove, `Z`/`C` empty, `D` dummy, `U` remap, and a
 private tag the Basic Profile drops - already replaces the value. So a
-`RetainSafePrivate` element a [Profile](#profile-2) vouches for still reaches this
+`RetainSafePrivate` element a [DicomProfile](#dicomprofile) vouches for still reaches this
 test and is still emptied. Its sibling
 [DeidentifyReport.unauditableSequences](#unauditablesequences) had a real one until
 the private `SQ` descent fix; neither has one now, and they arrive at that by
@@ -2154,7 +2175,7 @@ whose value was emptied. The matching warnings ARE bounded, so past their
 cap this record is the only complete account and the diagnostics are the
 bounded one.
 
-**Empty unless `RetainSafePrivate` plus a `Profile` is active**, because
+**Empty unless `RetainSafePrivate` plus a `DicomProfile` is active**, because
 without both nothing private is retained far enough to be judged: the Basic
 Profile removes every private attribute and names it in
 [DeidentifyReport.removedPrivateTags](#removedprivatetags) instead. A profile lookup that
@@ -2499,6 +2520,192 @@ const name: DicomJsonPersonName = { Alphabetic: "DOE^JANE" };
 
 ***
 
+### DicomParseOptions
+
+Options accepted by `parseDicom`.
+
+With `exactOptionalPropertyTypes: true`, callers omit unset keys
+rather than passing `undefined` for any field below.
+
+#### Example
+
+```ts
+import { parseDicom } from "@cosyte/dicom";
+const ds = parseDicom(buf, {
+  strict: false,
+  stripPreamble: "tolerate",
+  copyValues: false,
+  onWarning: (w) => console.warn(w.code),
+});
+```
+
+#### Extended by
+
+- [`ReadDicomHeaderOptions`](#readdicomheaderoptions)
+
+#### Properties
+
+##### copyValues?
+
+> `readonly` `optional` **copyValues?**: `boolean`
+
+When `true`, nothing parsed holds the source buffer, so it can be
+released: the Dataset reads from one copy of it made by the parse, and
+every `Element.rawBytes` is a standalone copy of its own value, made the
+first time that Element is built. When `false` (the default),
+`Element.rawBytes` is a zero-copy `Buffer.subarray` view, and the Dataset
+and every Element pin the source ArrayBuffer until they are collected.
+
+Omit to use the default.
+
+##### fallbackCharacterSet?
+
+> `readonly` `optional` **fallbackCharacterSet?**: `"ISO_IR 6"` \| `"ISO_IR 100"` \| `"ISO_IR 101"` \| `"ISO_IR 109"` \| `"ISO_IR 110"` \| `"ISO_IR 144"` \| `"ISO_IR 127"` \| `"ISO_IR 126"` \| `"ISO_IR 138"` \| `"ISO_IR 148"` \| `"ISO_IR 203"` \| `"ISO_IR 13"` \| `"ISO_IR 166"` \| `"ISO_IR 192"`
+
+The Specific Character Set to read text under where a Data Set declares none: one term of
+`FALLBACK_CHARACTER_SETS`, such as `"ISO_IR 100"` for Latin-1 names a sender wrote without
+declaring them. PS3.5 section 6.1.2.1 makes the default repertoire ISO-IR 6 when
+`(0008,0005)` is absent or empty, and that stays the default: without this option a byte
+past `0x7F` there reads as U+FFFD with `DICOM_CHARSET_BYTES_UNDECODABLE`.
+
+With it, a Data Set whose `(0008,0005)` is absent or empty, and a Sequence Item that inherits
+one or declares an empty one of its own, reads `SH`, `LO`, `UC`, `ST`, `LT`, `UT` and `PN`
+by the named set's table, and `Element.specificCharacterSet` names that set. A declared set,
+`ISO_IR 6` included, is read as declared. A byte the named set does not define still reads
+as U+FFFD with the warning. The parse adds one `DICOM_CHARSET_ASSUMED` warning, at the first
+text element it reads under the assumption, naming that element's tag and no text; it is
+never escalated by `strict` or a profile.
+
+Nothing written changes: `Element.rawBytes` keeps the bytes as read, and `serializeDicom`
+writes them back without adding a `(0008,0005)`. To declare the set in the output, add the
+`(0008,0005)` element yourself.
+
+A value that is not a term of `FALLBACK_CHARACTER_SETS` throws a `DicomParseError` whose `code` is
+`"DICOM_INVALID_OPTION"` before anything is read; its message does not echo the value.
+
+Omit (do not pass `undefined`) to read under the default repertoire.
+
+###### Example
+
+```ts
+import { parseDicom } from "@cosyte/dicom";
+const ds = parseDicom(bytes, { fallbackCharacterSet: "ISO_IR 100" });
+```
+
+##### fallbackCharacterSetForUnknown?
+
+> `readonly` `optional` **fallbackCharacterSetForUnknown?**: `boolean`
+
+`true` to read under `fallbackCharacterSet` also where `(0008,0005)` names a term this build
+does not decode (which raises `DICOM_UNSUPPORTED_CHARSET` either way). Off by default: an
+unknown term is a declaration, and it is not replaced unless asked. Given without a
+`fallbackCharacterSet`, or as anything but a boolean, it is refused as that option is.
+
+##### onWarning?
+
+> `readonly` `optional` **onWarning?**: [`OnWarningCallback`](#onwarningcallback)
+
+Synchronous callback invoked once per Tier-2 warning, after the warning
+has been pushed to `Dataset.warnings`. Throwing handlers are silently
+swallowed, for parser-state safety.
+
+Omit to skip the callback entirely.
+
+##### profile?
+
+> `readonly` `optional` **profile?**: [`DicomProfile`](#dicomprofile)
+
+Source/vendor tolerance preset. Applies the profile's
+`escalations` / `expectations` to warning emission and its
+`privateDictionary` to Implicit-VR resolution of private data elements.
+A profile only tightens or annotates: it never makes the default
+lenient parse throw outside the four Tier-3 fatals, and a private
+creator the profile does not recognize degrades to generic UN handling
+plus a `DICOM_PRIVATE_CREATOR_UNKNOWN` warning, never a wrong decode.
+
+Omit (do not pass `undefined`) for the unprofiled default behavior.
+
+##### stopBeforeTag?
+
+> `readonly` `optional` **stopBeforeTag?**: `string`
+
+Stop the parse before the first top-level Data Element whose tag is at or
+after this one, given as eight hexadecimal digits (`"7FE00010"` is Pixel
+Data). The Dataset then holds every top-level element before that point,
+each exactly as a full parse reads it, and `ds.warnings` ends with one
+`DICOM_PARSE_STOPPED_BEFORE_TAG` at the element the parse stopped before.
+Nothing past it is read, so a file cut short after that point still
+parses.
+
+Only the top-level Data Set stops: an element inside a Sequence Item is
+read whatever its tag, and the File Meta group is always read whole. The
+comparison is "at or after" rather than "equal", so a file without the tag
+still stops at the first element past where it would be; a file whose
+top-level elements are out of ascending order (PS3.5 section 7.1 requires
+the order) stops at the first one at or after the tag. When no top-level
+element reaches it, the whole file is read and no warning is added.
+
+A parse that stops does not check a DICOMDIR's Directory Record offsets
+(`DICOM_DIRECTORY_*` warnings), since the records they name may be past
+the stop and unread; `ds.directory` holds only the records it read. Parse
+the whole file to check them.
+
+The stop is never escalated, under `strict` or by a profile. A value
+that is not eight hexadecimal digits throws a `DicomParseError` coded
+`DICOM_INVALID_OPTION` before anything
+is read. To read only the header of a large file without loading the rest
+of it into memory, see `readDicomHeader`.
+
+Omit (do not pass `undefined`) to read the whole Data Set.
+
+###### Example
+
+```ts
+import { parseDicom } from "@cosyte/dicom";
+const ds = parseDicom(bytes, { stopBeforeTag: "7FE00010" });
+console.log(ds.has("00100010"), ds.has("7FE00010")); // true false
+```
+
+##### strict?
+
+> `readonly` `optional` **strict?**: `boolean`
+
+When `true`, every Tier-2 warning is escalated to a thrown
+`DicomParseError` carrying the warning code. Default `false`.
+
+The thrown error carries the warning's own code and registry message,
+its `byteOffset`, `offsetFrame` and `contextPath`, and no byte of the
+input: `err.snippet` is deprecated and always empty. A
+`DicomParseWarning.message` is a frozen registry string with only
+structural tokens filled in; the `WARNING_MESSAGES` docblock in
+`./warnings.ts` names the exceptions in one place.
+
+**`byteOffset` NOW CARRIES A FRAME-OF-REFERENCE CONTRACT, AND IT IS A NAME
+AND NOT AN ORIGIN.** `err.offsetFrame` says which of three coordinate
+systems the number is counted in (`OFFSET_FRAMES`), so a consumer can tell a
+root offset from an Item-relative one instead of guessing. **A nested offset
+is still not a key you can look up against the root**, and it is not made
+into one here: where a slice begins is deliberately unpublished, because the
+distance between two frames is a declared Value Length off the wire. The
+escalated warning's own `position` is unchanged and still carries no frame
+beyond `deflated`; see `DicomPosition`.
+
+Omit (do not pass `undefined`) to use the default.
+
+##### stripPreamble?
+
+> `readonly` `optional` **stripPreamble?**: `"tolerate"` \| `"require"`
+
+Preamble policy:
+  - `"tolerate"` (default): attempt to start at offset 0 if `DICM` magic
+    is missing at offset 128; emit `DICOM_MISSING_PREAMBLE`.
+  - `"require"`: throw `DicomParseError(DICOM_NOT_PART_10)` when no
+    `DICM` magic is present.
+
+Omit to use the default.
+
+***
+
 ### DicomParseWarning
 
 Data shape for every Tier-2 warning emitted by the parser. Warnings are
@@ -2506,10 +2713,8 @@ plain data (distinct from `DicomParseError`, which is a thrown `Error`
 subclass) so they can be safely accumulated into `Dataset.warnings` and
 passed to `onWarning` callbacks.
 
-There is intentionally NO `snippet` field on warnings:
-real-world files routinely produce 50+ warnings and a per-warning
-snippet would balloon retained memory. Snippets appear only on
-`DicomParseError` (the strict-mode escalation path).
+A warning carries no byte of the input, and neither does the
+`DicomParseError` a strict-mode escalation throws in its place.
 
 #### Example
 
@@ -2526,7 +2731,15 @@ const w: DicomParseWarning = {
 
 ##### code
 
-> `readonly` **code**: [`WarningCode`](#warningcode)
+> `readonly` **code**: [`DicomWarningCode`](#dicomwarningcode)
+
+##### expected?
+
+> `readonly` `optional` **expected?**: `boolean`
+
+`true` when the active profile lists `code` as expected (`defineDicomProfile`'s `expect`). The
+warning is still recorded and still passed to `onWarning`; a profile never removes one.
+Absent on a warning no profile expected.
 
 ##### message
 
@@ -2535,6 +2748,12 @@ const w: DicomParseWarning = {
 ##### position
 
 > `readonly` **position**: [`DicomPosition`](#dicomposition)
+
+##### profile?
+
+> `readonly` `optional` **profile?**: `string`
+
+The name of the profile that expected this warning. Present exactly when `expected` is.
 
 ***
 
@@ -2591,6 +2810,89 @@ True when offset is into the inflated dataset buffer (Deflated TS only). Omit wh
 > `readonly` `optional` **fileMeta?**: `boolean`
 
 True when offset is inside the File Meta group. Omit (do not pass `undefined`) when not applicable.
+
+***
+
+### DicomProfile
+
+A source/vendor tolerance preset. A `DicomProfile` bundles three
+things that only ever **tighten or annotate** a parse: never loosen it
+past the Postel's-Law default:
+
+ - `escalations`: Tier-2 warning codes promoted to a thrown
+   `DicomParseError` (a stricter posture for known-unsafe deviations).
+ - `expectations`: Tier-2 warning codes marked `expected: true` because
+   they are a documented, benign quirk of the named source. The warning is
+   still recorded (annotation, not loss).
+ - `privateDictionary`: a private-creator-keyed overlay resolving the
+   Implicit-VR of vendor private data elements via the file's **live**
+   private-creator string (never a hard-coded block number).
+
+Build one with `defineDicomProfile()`; never hand-author the frozen shape.
+Profiles are immutable and composable via `extends`.
+
+#### Example
+
+```ts
+import { parseDicom, profiles } from "@cosyte/dicom";
+const ds = parseDicom(buf, { profile: profiles.siemens });
+console.log(ds.fileMeta?.transferSyntaxUID);
+```
+
+#### Properties
+
+##### describe?
+
+> `readonly` `optional` **describe?**: () => `string`
+
+Render a human-readable, deterministic one-line summary of the profile.
+
+###### Returns
+
+`string`
+
+##### description?
+
+> `readonly` `optional` **description?**: `string`
+
+##### escalations
+
+> `readonly` **escalations**: `ReadonlySet`\<[`DicomWarningCode`](#dicomwarningcode)\>
+
+##### expectations
+
+> `readonly` **expectations**: `ReadonlySet`\<[`DicomWarningCode`](#dicomwarningcode)\>
+
+The warning codes this profile marks as expected.
+
+##### lineage
+
+> `readonly` **lineage**: readonly `string`[]
+
+##### name
+
+> `readonly` **name**: `string`
+
+##### privateDictionary
+
+> `readonly` **privateDictionary**: `ReadonlyMap`\<`string`, `ReadonlyMap`\<`string`, [`PrivateTagDefinition`](#privatetagdefinition)\>\>
+
+Creator string → canonical private-tag key (`"GGGGxxEE"`, e.g.
+`"0029xx10"`) → definition. The `xx` placeholder stands for the
+file-assigned private block byte, mirroring the published DICOM
+private-dictionary notation; resolution is therefore by creator string,
+never by a fixed block number.
+
+##### ~~suppressions~~
+
+> `readonly` **suppressions**: `ReadonlySet`\<[`DicomWarningCode`](#dicomwarningcode)\>
+
+The same set as `expectations`.
+
+###### Deprecated
+
+Use `expectations`. A profile no longer removes a warning. Removed in the next
+minor release.
 
 ***
 
@@ -2842,7 +3144,7 @@ is not meant to be.
 
 ##### fileMetaInformationVersion?
 
-> `readonly` `optional` **fileMetaInformationVersion?**: `Buffer`\<`ArrayBufferLike`\>
+> `readonly` `optional` **fileMetaInformationVersion?**: `Uint8Array`\<`ArrayBufferLike`\>
 
 ##### implementationClassUID?
 
@@ -2986,7 +3288,7 @@ typed fields, so it never reaches this array.
 
 ##### value
 
-> `readonly` **value**: `Buffer`
+> `readonly` **value**: `Uint8Array`
 
 The raw on-wire value bytes (even-length), copied out of the input.
 
@@ -3111,13 +3413,13 @@ Endian (`1.2.840.10008.1.2.1`) with no other File Meta element.
 
 ##### resolveBulkData?
 
-> `readonly` `optional` **resolveBulkData?**: (`uri`, `vr`) => `Buffer`\<`ArrayBufferLike`\> \| `Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+> `readonly` `optional` **resolveBulkData?**: (`uri`, `vr`) => `Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
 
 Resolves a `BulkDataURI` to the value's bytes, given the URI and the attribute's VR, which is
 any VR PS3.18 F.2.2 allows a `BulkDataURI` on, text and number VRs among them. Return the
 bytes in Little Endian order, as a DICOMweb service serves them: under Explicit VR Big Endian
 they are swapped, value by value. Return `undefined` for a URI it cannot resolve, which is
-refused with `BULK_DATA_UNRESOLVED`.
+refused with `DICOM_JSON_BULK_DATA_UNRESOLVED`.
 
 ###### Parameters
 
@@ -3131,7 +3433,7 @@ refused with `BULK_DATA_UNRESOLVED`.
 
 ###### Returns
 
-`Buffer`\<`ArrayBufferLike`\> \| `Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+`Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
 
 ##### sequenceLength?
 
@@ -3388,8 +3690,8 @@ Raw `(0028,0103)` value: 0 = unsigned, 1 = signed. Absent ⇒ unknown.
 > **frame**(`index`): [`FrameFunctionalGroups`](#framefunctionalgroups)
 
 Resolve the functional-group macros for frame `index` Per-Frame-else-Shared.
-Throws [DicomValueError](#dicomvalueerror) `FRAME_INDEX_OUT_OF_RANGE` for an index
-outside `[0, numberOfFrames)` and `MISSING_REQUIRED_FUNCTIONAL_GROUP`
+Throws [DicomValueError](#dicomvalueerror) `DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE` for an index
+outside `[0, numberOfFrames)` and `DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP`
 when an enhanced object lacks a required geometry macro in both groups.
 
 ###### Parameters
@@ -3430,229 +3732,6 @@ const o: OtherPatientId = { id: "MRN-42", issuer: "HOSP_A", typeCode: "TEXT" };
 ##### typeCode?
 
 > `readonly` `optional` **typeCode?**: `string`
-
-***
-
-### ParseOptions
-
-Options accepted by `parseDicom`.
-
-With `exactOptionalPropertyTypes: true`, callers omit unset keys
-rather than passing `undefined` for any field below.
-
-#### Example
-
-```ts
-import { parseDicom } from "@cosyte/dicom";
-const ds = parseDicom(buf, {
-  strict: false,
-  stripPreamble: "tolerate",
-  copyValues: false,
-  onWarning: (w) => console.warn(w.code),
-});
-```
-
-#### Extended by
-
-- [`ReadDicomHeaderOptions`](#readdicomheaderoptions)
-
-#### Properties
-
-##### copyValues?
-
-> `readonly` `optional` **copyValues?**: `boolean`
-
-When `true`, nothing parsed holds the source buffer, so it can be
-released: the Dataset reads from one copy of it made by the parse, and
-every `Element.rawBytes` is a standalone copy of its own value, made the
-first time that Element is built. When `false` (the default),
-`Element.rawBytes` is a zero-copy `Buffer.subarray` view, and the Dataset
-and every Element pin the source ArrayBuffer until they are collected.
-
-Omit to use the default.
-
-##### fallbackCharacterSet?
-
-> `readonly` `optional` **fallbackCharacterSet?**: `"ISO_IR 6"` \| `"ISO_IR 100"` \| `"ISO_IR 101"` \| `"ISO_IR 109"` \| `"ISO_IR 110"` \| `"ISO_IR 144"` \| `"ISO_IR 127"` \| `"ISO_IR 126"` \| `"ISO_IR 138"` \| `"ISO_IR 148"` \| `"ISO_IR 203"` \| `"ISO_IR 13"` \| `"ISO_IR 166"` \| `"ISO_IR 192"`
-
-The Specific Character Set to read text under where a Data Set declares none: one term of
-`FALLBACK_CHARACTER_SETS`, such as `"ISO_IR 100"` for Latin-1 names a sender wrote without
-declaring them. PS3.5 section 6.1.2.1 makes the default repertoire ISO-IR 6 when
-`(0008,0005)` is absent or empty, and that stays the default: without this option a byte
-past `0x7F` there reads as U+FFFD with `DICOM_CHARSET_BYTES_UNDECODABLE`.
-
-With it, a Data Set whose `(0008,0005)` is absent or empty, and a Sequence Item that inherits
-one or declares an empty one of its own, reads `SH`, `LO`, `UC`, `ST`, `LT`, `UT` and `PN`
-by the named set's table, and `Element.specificCharacterSet` names that set. A declared set,
-`ISO_IR 6` included, is read as declared. A byte the named set does not define still reads
-as U+FFFD with the warning. The parse adds one `DICOM_CHARSET_ASSUMED` warning, at the first
-text element it reads under the assumption, naming that element's tag and no text; it is
-never escalated by `strict` or a profile.
-
-Nothing written changes: `Element.rawBytes` keeps the bytes as read, and `serializeDicom`
-writes them back without adding a `(0008,0005)`. To declare the set in the output, add the
-`(0008,0005)` element yourself.
-
-A value that is not a term of `FALLBACK_CHARACTER_SETS` throws a `TypeError` whose `code` is
-`"DICOM_INVALID_OPTION"` before anything is read; its message does not echo the value.
-
-Omit (do not pass `undefined`) to read under the default repertoire.
-
-###### Example
-
-```ts
-import { parseDicom } from "@cosyte/dicom";
-const ds = parseDicom(bytes, { fallbackCharacterSet: "ISO_IR 100" });
-```
-
-##### fallbackCharacterSetForUnknown?
-
-> `readonly` `optional` **fallbackCharacterSetForUnknown?**: `boolean`
-
-`true` to read under `fallbackCharacterSet` also where `(0008,0005)` names a term this build
-does not decode (which raises `DICOM_UNSUPPORTED_CHARSET` either way). Off by default: an
-unknown term is a declaration, and it is not replaced unless asked. Given without a
-`fallbackCharacterSet`, or as anything but a boolean, it is refused as that option is.
-
-##### onWarning?
-
-> `readonly` `optional` **onWarning?**: [`OnWarningCallback`](#onwarningcallback)
-
-Synchronous callback invoked once per Tier-2 warning, after the warning
-has been pushed to `Dataset.warnings`. Throwing handlers are silently
-swallowed, for parser-state safety.
-
-Omit to skip the callback entirely.
-
-##### profile?
-
-> `readonly` `optional` **profile?**: [`Profile`](#profile-2)
-
-Source/vendor tolerance preset. Applies the profile's
-`escalations` / `suppressions` to warning emission and its
-`privateDictionary` to Implicit-VR resolution of private data elements.
-A profile only tightens or annotates: it never makes the default
-lenient parse throw outside the four Tier-3 fatals, and a private
-creator the profile does not recognize degrades to generic UN handling
-plus a `DICOM_PRIVATE_CREATOR_UNKNOWN` warning, never a wrong decode.
-
-Omit (do not pass `undefined`) for the unprofiled default behavior.
-
-##### stopBeforeTag?
-
-> `readonly` `optional` **stopBeforeTag?**: `string`
-
-Stop the parse before the first top-level Data Element whose tag is at or
-after this one, given as eight hexadecimal digits (`"7FE00010"` is Pixel
-Data). The Dataset then holds every top-level element before that point,
-each exactly as a full parse reads it, and `ds.warnings` ends with one
-`DICOM_PARSE_STOPPED_BEFORE_TAG` at the element the parse stopped before.
-Nothing past it is read, so a file cut short after that point still
-parses.
-
-Only the top-level Data Set stops: an element inside a Sequence Item is
-read whatever its tag, and the File Meta group is always read whole. The
-comparison is "at or after" rather than "equal", so a file without the tag
-still stops at the first element past where it would be; a file whose
-top-level elements are out of ascending order (PS3.5 section 7.1 requires
-the order) stops at the first one at or after the tag. When no top-level
-element reaches it, the whole file is read and no warning is added.
-
-A parse that stops does not check a DICOMDIR's Directory Record offsets
-(`DICOM_DIRECTORY_*` warnings), since the records they name may be past
-the stop and unread; `ds.directory` holds only the records it read. Parse
-the whole file to check them.
-
-The stop is never escalated, under `strict` or by a profile. A value
-that is not eight hexadecimal digits throws a `TypeError` before anything
-is read. To read only the header of a large file without loading the rest
-of it into memory, see `readDicomHeader`.
-
-Omit (do not pass `undefined`) to read the whole Data Set.
-
-###### Example
-
-```ts
-import { parseDicom } from "@cosyte/dicom";
-const ds = parseDicom(bytes, { stopBeforeTag: "7FE00010" });
-console.log(ds.has("00100010"), ds.has("7FE00010")); // true false
-```
-
-##### strict?
-
-> `readonly` `optional` **strict?**: `boolean`
-
-When `true`, every Tier-2 warning is escalated to a thrown
-`DicomParseError` carrying the warning code. Default `false`.
-
-🛑 **THE ESCALATED DIAGNOSTIC CARRIES SOURCE BYTES THAT THE WARNING DOES
-NOT.** A `DicomParseWarning.message` is a frozen registry string with only
-structural tokens filled in: `{tag}` renders only a tag PS3.6's element
-registry carries a literal row for, `{vr}` only one of the 34 VRs PS3.5
-section 6.2 defines, and a raw length or byte value a header carries is
-bound out of the factory signature rather than rendered. That now holds on
-the `deidentify()` codes too:
-`DICOM_DEIDENT_UNDEFINED_VR_NOT_AUDITABLE` and
-`DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE` rendered `Element.rawBytes.length`
-through `0.0.14`, which equals the declared Value Length and was reachable
-from a fabricated header, and both slots are gone. So is
-`DICOM_ITEM_CROSSES_SEQUENCE_END`'s remaining-bytes count, because **a raw
-number shifted by a constant the reader can compute is that raw number**: it
-was the enclosing sequence's declared Value Length less the bytes of that
-sequence already consumed. **The exceptions are named in one place that is
-not a record of a past change, and are deliberately not restated here**:
-the `WARNING_MESSAGES` docblock in `./warnings.ts`, which this JSDoc used to
-carry a copy of.
-**This is a statement about `w.message` and about nothing else**: the two
-byte counts still exist on `report.undefinedVrElements[].byteLength` and
-`report.unauditableSequences[].byteLength`, model fields on a type whose own
-docs say it is not a value-free surface. **No
-safe-to-log verdict is stated here**: that sentence was corrected twice and
-is deleted rather than tried a third time; the mechanism is above and the
-treatment is in the package's troubleshooting docs. The `DicomParseError`
-this option raises in its place is a different and larger surface: it also
-carries `snippet`,
-**16 raw bytes, unredacted**, read at the warning's own `byteOffset`.
-A message-only PHI review of the lenient path therefore does not transfer to
-the strict one. Log `err.code`, `err.byteOffset`, `err.offsetFrame` and
-`err.message`; treat `err.snippet` as PHI.
-
-**The snippet is cut in the SAME FRAME the `byteOffset` is counted in**, so
-it is the bytes at the offset the diagnostic names: file-absolute at the
-root, relative to the enclosing slice inside a defined-length Sequence or
-Item, and into the inflated stream under Deflated Explicit VR LE. It was not
-always: until the fatal-message registry the offset moved with the frame
-while the cut was always taken from the whole file, so inside a
-defined-length Item the 16 bytes were **an unrelated element's**: a
-diagnostic disclosing data from a part of the document the reader was never
-asked about. That is closed. **What is NOT closed, and never was a defect:
-the bytes are still raw source bytes.** Reading them as safe because the
-message beside them is registry-bound is the mistake this whole paragraph
-exists to prevent.
-
-**`byteOffset` NOW CARRIES A FRAME-OF-REFERENCE CONTRACT, AND IT IS A NAME
-AND NOT AN ORIGIN.** `err.offsetFrame` says which of three coordinate
-systems the number is counted in (`OFFSET_FRAMES`), so a consumer can tell a
-root offset from an Item-relative one instead of guessing. **A nested offset
-is still not a key you can look up against the root**, and it is not made
-into one here: where a slice begins is deliberately unpublished, because the
-distance between two frames is a declared Value Length off the wire. The
-escalated warning's own `position` is unchanged and still carries no frame
-beyond `deflated`; see `DicomPosition`.
-
-Omit (do not pass `undefined`) to use the default.
-
-##### stripPreamble?
-
-> `readonly` `optional` **stripPreamble?**: `"tolerate"` \| `"require"`
-
-Preamble policy:
-  - `"tolerate"` (default): attempt to start at offset 0 if `DICM` magic
-    is missing at offset 128; emit `DICOM_MISSING_PREAMBLE`.
-  - `"require"`: throw `DicomParseError(NOT_DICOM_PART_10)` when no
-    `DICM` magic is present.
-
-Omit to use the default.
 
 ***
 
@@ -3864,7 +3943,7 @@ const g: PersonNameGroup = {
 The Basic Offset Table and the fragments of one encapsulated Pixel Data
 element, each as the raw bytes of its Item Value.
 
-Every `Buffer` here is a view over the element's own `Element.rawBytes`, with
+Every `Uint8Array` here is a view over the element's own `Element.rawBytes`, with
 no Item header and no Sequence Delimitation Item in it, so it follows that
 element's retention: a zero-copy view over your input by default, and a copy
 that outlives it under `parseDicom(bytes, { copyValues: true })`.
@@ -3884,7 +3963,7 @@ if (pixels !== undefined) {
 
 ##### basicOffsetTable
 
-> `readonly` **basicOffsetTable**: `Buffer`\<`ArrayBufferLike`\> \| `undefined`
+> `readonly` **basicOffsetTable**: `Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
 
 The Basic Offset Table's Item Value, uninterpreted. **Zero bytes when the
 table is empty**, which PS3.5 2026c section A.4 permits and decoders must
@@ -3893,7 +3972,7 @@ A.4 does not permit; nothing is invented in its place.
 
 ##### fragments
 
-> `readonly` **fragments**: readonly `Buffer`\<`ArrayBufferLike`\>[]
+> `readonly` **fragments**: readonly `Uint8Array`\<`ArrayBufferLike`\>[]
 
 The Item Value of every Item after the Basic Offset Table, in file order.
 Each is returned whole: its content is never read, so bytes inside a
@@ -3904,7 +3983,7 @@ decoder "may not scan for a Sequence Delimitation Item").
 
 ### PrivateTagDefinition
 
-One private-data attribute definition supplied by a [Profile](#profile-2)'s
+One private-data attribute definition supplied by a [DicomProfile](#dicomprofile)'s
 private-dictionary overlay. The `vr` resolves the Implicit-VR of a private
 data element whose on-wire encoding carries no VR; `keyword` / `name` carry
 the vendor-documented identity for tooling and docs.
@@ -3936,78 +4015,9 @@ const def: PrivateTagDefinition = {
 
 ***
 
-### Profile
-
-A source/vendor tolerance preset. A `Profile` bundles three
-things that only ever **tighten or annotate** a parse: never loosen it
-past the Postel's-Law default:
-
- - `escalations`: Tier-2 warning codes promoted to a thrown
-   `DicomParseError` (a stricter posture for known-unsafe deviations).
- - `suppressions`: Tier-2 warning codes silenced because they are a
-   documented, benign quirk of the named source (annotation, not loss).
- - `privateDictionary`: a private-creator-keyed overlay resolving the
-   Implicit-VR of vendor private data elements via the file's **live**
-   private-creator string (never a hard-coded block number).
-
-Build one with `defineProfile()`; never hand-author the frozen shape.
-Profiles are immutable and composable via `extends`.
-
-#### Example
-
-```ts
-import { parseDicom, profiles } from "@cosyte/dicom";
-const ds = parseDicom(buf, { profile: profiles.siemens });
-console.log(ds.fileMeta?.transferSyntaxUID);
-```
-
-#### Properties
-
-##### describe?
-
-> `readonly` `optional` **describe?**: () => `string`
-
-Render a human-readable, deterministic one-line summary of the profile.
-
-###### Returns
-
-`string`
-
-##### description?
-
-> `readonly` `optional` **description?**: `string`
-
-##### escalations
-
-> `readonly` **escalations**: `ReadonlySet`\<[`WarningCode`](#warningcode)\>
-
-##### lineage
-
-> `readonly` **lineage**: readonly `string`[]
-
-##### name
-
-> `readonly` **name**: `string`
-
-##### privateDictionary
-
-> `readonly` **privateDictionary**: `ReadonlyMap`\<`string`, `ReadonlyMap`\<`string`, [`PrivateTagDefinition`](#privatetagdefinition)\>\>
-
-Creator string → canonical private-tag key (`"GGGGxxEE"`, e.g.
-`"0029xx10"`) → definition. The `xx` placeholder stands for the
-file-assigned private block byte, mirroring the published DICOM
-private-dictionary notation; resolution is therefore by creator string,
-never by a fixed block number.
-
-##### suppressions
-
-> `readonly` **suppressions**: `ReadonlySet`\<[`WarningCode`](#warningcode)\>
-
-***
-
 ### ReadDicomHeaderOptions
 
-The options of [readDicomHeader](#readdicomheader): every [ParseOptions](#parseoptions) field, and a limit on how much
+The options of [readDicomHeader](#readdicomheader): every [DicomParseOptions](#dicomparseoptions) field, and a limit on how much
 of the source is read.
 
 #### Example
@@ -4020,7 +4030,7 @@ const ds = await readDicomHeader("study.dcm", options);
 
 #### Extends
 
-- [`ParseOptions`](#parseoptions)
+- [`DicomParseOptions`](#dicomparseoptions)
 
 #### Properties
 
@@ -4039,7 +4049,7 @@ Omit to use the default.
 
 ###### Inherited from
 
-[`ParseOptions`](#parseoptions).[`copyValues`](#copyvalues)
+[`DicomParseOptions`](#dicomparseoptions).[`copyValues`](#copyvalues)
 
 ##### fallbackCharacterSet?
 
@@ -4063,7 +4073,7 @@ Nothing written changes: `Element.rawBytes` keeps the bytes as read, and `serial
 writes them back without adding a `(0008,0005)`. To declare the set in the output, add the
 `(0008,0005)` element yourself.
 
-A value that is not a term of `FALLBACK_CHARACTER_SETS` throws a `TypeError` whose `code` is
+A value that is not a term of `FALLBACK_CHARACTER_SETS` throws a `DicomParseError` whose `code` is
 `"DICOM_INVALID_OPTION"` before anything is read; its message does not echo the value.
 
 Omit (do not pass `undefined`) to read under the default repertoire.
@@ -4077,7 +4087,7 @@ const ds = parseDicom(bytes, { fallbackCharacterSet: "ISO_IR 100" });
 
 ###### Inherited from
 
-[`ParseOptions`](#parseoptions).[`fallbackCharacterSet`](#fallbackcharacterset)
+[`DicomParseOptions`](#dicomparseoptions).[`fallbackCharacterSet`](#fallbackcharacterset)
 
 ##### fallbackCharacterSetForUnknown?
 
@@ -4090,7 +4100,7 @@ unknown term is a declaration, and it is not replaced unless asked. Given withou
 
 ###### Inherited from
 
-[`ParseOptions`](#parseoptions).[`fallbackCharacterSetForUnknown`](#fallbackcharactersetforunknown)
+[`DicomParseOptions`](#dicomparseoptions).[`fallbackCharacterSetForUnknown`](#fallbackcharactersetforunknown)
 
 ##### maxBytes?
 
@@ -4098,7 +4108,7 @@ unknown term is a declaration, and it is not replaced unless asked. Given withou
 
 The most bytes of the source read into memory, a positive whole number. When the stop is not
 found within them and the source goes on past them, the read ends and `readDicomHeader` throws
-a `RangeError`; a source no longer than the limit is read as without one. One byte past the
+a `DicomParseError` coded `DICOM_HEADER_LIMIT_REACHED`; a source no longer than the limit is read as without one. One byte past the
 limit is read from a file, to learn whether it goes on; a stream's chunk that crosses the limit
 is cut there, though the stream itself made the whole chunk.
 
@@ -4120,14 +4130,14 @@ Omit to skip the callback entirely.
 
 ###### Inherited from
 
-[`ParseOptions`](#parseoptions).[`onWarning`](#onwarning)
+[`DicomParseOptions`](#dicomparseoptions).[`onWarning`](#onwarning)
 
 ##### profile?
 
-> `readonly` `optional` **profile?**: [`Profile`](#profile-2)
+> `readonly` `optional` **profile?**: [`DicomProfile`](#dicomprofile)
 
 Source/vendor tolerance preset. Applies the profile's
-`escalations` / `suppressions` to warning emission and its
+`escalations` / `expectations` to warning emission and its
 `privateDictionary` to Implicit-VR resolution of private data elements.
 A profile only tightens or annotates: it never makes the default
 lenient parse throw outside the four Tier-3 fatals, and a private
@@ -4138,7 +4148,7 @@ Omit (do not pass `undefined`) for the unprofiled default behavior.
 
 ###### Inherited from
 
-[`ParseOptions`](#parseoptions).[`profile`](#profile-1)
+[`DicomParseOptions`](#dicomparseoptions).[`profile`](#profile-1)
 
 ##### stopBeforeTag?
 
@@ -4166,7 +4176,8 @@ the stop and unread; `ds.directory` holds only the records it read. Parse
 the whole file to check them.
 
 The stop is never escalated, under `strict` or by a profile. A value
-that is not eight hexadecimal digits throws a `TypeError` before anything
+that is not eight hexadecimal digits throws a `DicomParseError` coded
+`DICOM_INVALID_OPTION` before anything
 is read. To read only the header of a large file without loading the rest
 of it into memory, see `readDicomHeader`.
 
@@ -4182,7 +4193,7 @@ console.log(ds.has("00100010"), ds.has("7FE00010")); // true false
 
 ###### Inherited from
 
-[`ParseOptions`](#parseoptions).[`stopBeforeTag`](#stopbeforetag)
+[`DicomParseOptions`](#dicomparseoptions).[`stopBeforeTag`](#stopbeforetag)
 
 ##### strict?
 
@@ -4191,50 +4202,12 @@ console.log(ds.has("00100010"), ds.has("7FE00010")); // true false
 When `true`, every Tier-2 warning is escalated to a thrown
 `DicomParseError` carrying the warning code. Default `false`.
 
-🛑 **THE ESCALATED DIAGNOSTIC CARRIES SOURCE BYTES THAT THE WARNING DOES
-NOT.** A `DicomParseWarning.message` is a frozen registry string with only
-structural tokens filled in: `{tag}` renders only a tag PS3.6's element
-registry carries a literal row for, `{vr}` only one of the 34 VRs PS3.5
-section 6.2 defines, and a raw length or byte value a header carries is
-bound out of the factory signature rather than rendered. That now holds on
-the `deidentify()` codes too:
-`DICOM_DEIDENT_UNDEFINED_VR_NOT_AUDITABLE` and
-`DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE` rendered `Element.rawBytes.length`
-through `0.0.14`, which equals the declared Value Length and was reachable
-from a fabricated header, and both slots are gone. So is
-`DICOM_ITEM_CROSSES_SEQUENCE_END`'s remaining-bytes count, because **a raw
-number shifted by a constant the reader can compute is that raw number**: it
-was the enclosing sequence's declared Value Length less the bytes of that
-sequence already consumed. **The exceptions are named in one place that is
-not a record of a past change, and are deliberately not restated here**:
-the `WARNING_MESSAGES` docblock in `./warnings.ts`, which this JSDoc used to
-carry a copy of.
-**This is a statement about `w.message` and about nothing else**: the two
-byte counts still exist on `report.undefinedVrElements[].byteLength` and
-`report.unauditableSequences[].byteLength`, model fields on a type whose own
-docs say it is not a value-free surface. **No
-safe-to-log verdict is stated here**: that sentence was corrected twice and
-is deleted rather than tried a third time; the mechanism is above and the
-treatment is in the package's troubleshooting docs. The `DicomParseError`
-this option raises in its place is a different and larger surface: it also
-carries `snippet`,
-**16 raw bytes, unredacted**, read at the warning's own `byteOffset`.
-A message-only PHI review of the lenient path therefore does not transfer to
-the strict one. Log `err.code`, `err.byteOffset`, `err.offsetFrame` and
-`err.message`; treat `err.snippet` as PHI.
-
-**The snippet is cut in the SAME FRAME the `byteOffset` is counted in**, so
-it is the bytes at the offset the diagnostic names: file-absolute at the
-root, relative to the enclosing slice inside a defined-length Sequence or
-Item, and into the inflated stream under Deflated Explicit VR LE. It was not
-always: until the fatal-message registry the offset moved with the frame
-while the cut was always taken from the whole file, so inside a
-defined-length Item the 16 bytes were **an unrelated element's**: a
-diagnostic disclosing data from a part of the document the reader was never
-asked about. That is closed. **What is NOT closed, and never was a defect:
-the bytes are still raw source bytes.** Reading them as safe because the
-message beside them is registry-bound is the mistake this whole paragraph
-exists to prevent.
+The thrown error carries the warning's own code and registry message,
+its `byteOffset`, `offsetFrame` and `contextPath`, and no byte of the
+input: `err.snippet` is deprecated and always empty. A
+`DicomParseWarning.message` is a frozen registry string with only
+structural tokens filled in; the `WARNING_MESSAGES` docblock in
+`./warnings.ts` names the exceptions in one place.
 
 **`byteOffset` NOW CARRIES A FRAME-OF-REFERENCE CONTRACT, AND IT IS A NAME
 AND NOT AN ORIGIN.** `err.offsetFrame` says which of three coordinate
@@ -4250,7 +4223,7 @@ Omit (do not pass `undefined`) to use the default.
 
 ###### Inherited from
 
-[`ParseOptions`](#parseoptions).[`strict`](#strict)
+[`DicomParseOptions`](#dicomparseoptions).[`strict`](#strict)
 
 ##### stripPreamble?
 
@@ -4259,14 +4232,14 @@ Omit (do not pass `undefined`) to use the default.
 Preamble policy:
   - `"tolerate"` (default): attempt to start at offset 0 if `DICM` magic
     is missing at offset 128; emit `DICOM_MISSING_PREAMBLE`.
-  - `"require"`: throw `DicomParseError(NOT_DICOM_PART_10)` when no
+  - `"require"`: throw `DicomParseError(DICOM_NOT_PART_10)` when no
     `DICM` magic is present.
 
 Omit to use the default.
 
 ###### Inherited from
 
-[`ParseOptions`](#parseoptions).[`stripPreamble`](#strippreamble)
+[`DicomParseOptions`](#dicomparseoptions).[`stripPreamble`](#strippreamble)
 
 ***
 
@@ -4329,6 +4302,31 @@ owner?.organization;                 // "SAMPLE CLINIC"
 ##### role?
 
 > `readonly` `optional` **role?**: `string`
+
+***
+
+### SerializeDicomOptions
+
+Options for [serializeDicom](#serializedicom). Omit a key rather than passing `undefined`.
+
+#### Example
+
+```ts
+import { parseDicom, serializeDicom, type SerializeDicomOptions } from "@cosyte/dicom";
+const options: SerializeDicomOptions = { normalize: true };
+const out = serializeDicom(parseDicom(buf), options);
+```
+
+#### Properties
+
+##### normalize?
+
+> `readonly` `optional` **normalize?**: `boolean`
+
+`true` to normalize the Data Set as it is written: every Data Set in
+ascending tag order, odd-length values padded to even length, and retired
+`(gggg,0000)` group lengths left out. Off by default: the writer then
+writes the Data Set as it was read. See [serializeDicom](#serializedicom).
 
 ***
 
@@ -4462,12 +4460,12 @@ toDicomJson(parseDicom(buf), options);
 
 Asked for each element of a binary VR (`OB`, `OD`, `OF`, `OL`, `OV`, `OW`, `UN`) that has a
 value, and for encapsulated Pixel Data, which has no inline form and is refused with
-`UNSUPPORTED_ELEMENT` without a URI. Return a URI to write the attribute as a `BulkDataURI`, or `undefined` to write its
+`DICOM_JSON_UNSUPPORTED_ELEMENT` without a URI. Return a URI to write the attribute as a `BulkDataURI`, or `undefined` to write its
 bytes inline as base64 in `InlineBinary`. A bulk value (Pixel Data `(7FE0,0010)`, Float and
 Double Float Pixel Data `(7FE0,0008)` and `(7FE0,0009)`, Overlay Data `(60xx,3000)`,
 Waveform Data `(5400,1010)`, Spectroscopy Data `(5600,0020)` and Encapsulated Document
 `(0042,0011)`) is written inline only when `inlineBulkData` is `true`; with no URI and no
-opt-in it is refused with `BULK_DATA_URI_REQUIRED`.
+opt-in it is refused with `DICOM_JSON_BULK_DATA_URI_REQUIRED`.
 
 ###### Parameters
 
@@ -4486,19 +4484,19 @@ opt-in it is refused with `BULK_DATA_URI_REQUIRED`.
 The Specific Character Set to read text under where its Data Set declares none (no
 `(0008,0005)`, or an empty one): one term of `FALLBACK_CHARACTER_SETS`, such as
 `"ISO_IR 100"`. Without it that text is the default repertoire ISO-IR 6, and a byte past
-`0x7F` is refused with `MALFORMED_VALUE`. A Data Set `parseDicom` read with its own
+`0x7F` is refused with `DICOM_JSON_MALFORMED_VALUE`. A Data Set `parseDicom` read with its own
 `fallbackCharacterSet` already carries the set on each element, and needs no option here. No
 `(0008,0005)` is added to the result. A value outside the list is refused with
-`INVALID_OPTION`.
+`DICOM_JSON_INVALID_OPTION`.
 
 ##### fallbackCharacterSetForUnknown?
 
 > `readonly` `optional` **fallbackCharacterSetForUnknown?**: `boolean`
 
 `true` to read under `fallbackCharacterSet` also where `(0008,0005)` names a term this build
-does not decode, which is otherwise refused with `UNSUPPORTED_CHARACTER_SET`; the
+does not decode, which is otherwise refused with `DICOM_JSON_UNSUPPORTED_CHARACTER_SET`; the
 `(0008,0005)` value is then written as it is. Given without a `fallbackCharacterSet`, or as
-anything but a boolean, it is refused with `INVALID_OPTION`.
+anything but a boolean, it is refused with `DICOM_JSON_INVALID_OPTION`.
 
 ##### inlineBulkData?
 
@@ -4557,7 +4555,7 @@ field to read first; it is the only outcome this finding has.
 
 **Two producers, and neither ships bytes.** The ordinary one is an
 `SQ` element whose `items` the parser never materialized. The second is a
-private data element retained under `RetainSafePrivate` whose `Profile` entry
+private data element retained under `RetainSafePrivate` whose `DicomProfile` entry
 declares it `SQ` while the parse tree says otherwise - `UN` under Implicit VR
 LE when the profile was passed to `deidentify()` but not to `parseDicom`, or
 whatever binary VR the sender wrote under Explicit VR, which wins in the
@@ -4825,7 +4823,7 @@ the scanner's reach.
 
 **The cost, stated at its real size**
 
-With `RetainSafePrivate` plus a `Profile`, three classes of private value
+With `RetainSafePrivate` plus a `DicomProfile`, three classes of private value
 reach the output on something this run enumerated: an instance the run walked
 as Data Elements, a Private Creator the profile's dictionary vouches for, and
 a zero-length value. **An ordinary vendor scalar under an ordinary string VR
@@ -4844,7 +4842,7 @@ disclosed instead; the disclosure said outright that it was not a fix.
 A private value reaches the output on one more route, and it is the one that
 rests on no enumeration at all: the **file's own** Private Data Element
 Characteristics Sequence (0008,0300), which §E.3.10 names first among the ways
-an Attribute is known safe and which needs no `Profile`. A value in a block
+an Attribute is known safe and which needs no `DicomProfile`. A value in a block
 whose Block Identifying Information Status (0008,0303) reads `SAFE`, or listed
 in a `MIXED` block's Nonidentifying Private Elements (0008,0304), is retained
 unexamined on the **sender's** written assertion, so it is never removed and
@@ -5053,6 +5051,37 @@ const removed = report.attributes.filter((a) => a.applied === ("removed" satisfi
 
 ***
 
+### ~~DefineProfileOptions~~
+
+> **DefineProfileOptions** = [`DefineDicomProfileOptions`](#definedicomprofileoptions)
+
+The old name of [DefineDicomProfileOptions](#definedicomprofileoptions).
+
+#### Deprecated
+
+Use `DefineDicomProfileOptions`. Removed in the next minor release.
+
+#### Example
+
+```ts
+import { type DefineDicomProfileOptions } from "@cosyte/dicom";
+const options: DefineDicomProfileOptions = { name: "acme" };
+```
+
+***
+
+### ~~DeidentifyError~~
+
+> **DeidentifyError** = [`DicomDeidentifyError`](#dicomdeidentifyerror)
+
+The old name of the [DicomDeidentifyError](#dicomdeidentifyerror) type.
+
+#### Deprecated
+
+Use `DicomDeidentifyError`. Removed in the next minor release.
+
+***
+
 ### DeidentifyErrorCode
 
 > **DeidentifyErrorCode** = *typeof* [`DEIDENTIFY_ERROR_CODES`](#deidentify_error_codes)\[keyof *typeof* [`DEIDENTIFY_ERROR_CODES`](#deidentify_error_codes)\]
@@ -5062,9 +5091,9 @@ One of the [DEIDENTIFY\_ERROR\_CODES](#deidentify_error_codes) values.
 #### Example
 
 ```ts
-import { DeidentifyError, type DeidentifyErrorCode } from "@cosyte/dicom";
-const code: DeidentifyErrorCode = "INVALID_OPTIONS";
-throw new DeidentifyError("unknown retain option", code);
+import { DicomDeidentifyError, type DeidentifyErrorCode } from "@cosyte/dicom";
+const code: DeidentifyErrorCode = "DICOM_DEIDENT_INVALID_OPTIONS";
+throw new DicomDeidentifyError("unknown retain option", code);
 ```
 
 ***
@@ -5092,7 +5121,7 @@ are) and `Rtn. Long. Modif. Dates` (keep them only as modified values).
   makes the run write `(0028,0303) = MODIFIED`.
 
 The two are **mutually exclusive**: §E.3.6 defines them as alternatives, and a
-call naming both is rejected with [DeidentifyError](#deidentifyerror). Leave both off and
+call naming both is rejected with [DicomDeidentifyError](#dicomdeidentifyerror). Leave both off and
 the Basic Profile action applies, which removes or empties dates.
 
 🩺 **Date *modification* is the caller's, on both branches.** This library
@@ -5129,6 +5158,42 @@ const fromStream: DicomByteSource = createReadStream("study.dcm");
 
 ***
 
+### DicomFatalCode
+
+> **DicomFatalCode** = *typeof* [`DICOM_FATAL_CODES`](#dicom_fatal_codes)\[keyof *typeof* [`DICOM_FATAL_CODES`](#dicom_fatal_codes)\]
+
+The Tier-3 fatal codes, the type over the `DICOM_FATAL_CODES` registry.
+
+**Treat the union as open.** A release can add a code, which widens this
+union, so a `switch` that lists every current member stops compiling, or
+misses the new code, on an upgrade. Handle the codes you care about by name
+and give the `switch` a `default` branch for the rest.
+
+**It is not the whole type of `DicomParseError.code`.** A Tier-2 warning
+escalated by `{ strict: true }` or by a profile's `escalate` list is
+thrown as a `DicomParseError` whose `code` is that warning's
+[DicomWarningCode](#dicomwarningcode), so `DicomParseError.code` is
+`DicomFatalCode | DicomWarningCode`. A `switch` over a caught error's `code` needs a
+`default` branch for the escalated warnings; see [DicomParseError](#dicomparseerror).
+
+#### Example
+
+```ts
+import type { DicomFatalCode } from "@cosyte/dicom";
+function describe(code: DicomFatalCode): string {
+  switch (code) {
+    case "DICOM_EMPTY_INPUT":
+      return "input was empty";
+    case "DICOM_NOT_PART_10":
+      return "input is not a DICOM Part 10 file";
+    default:
+      return `cannot read: ${code}`;
+  }
+}
+```
+
+***
+
 ### DicomJsonErrorCode
 
 > **DicomJsonErrorCode** = *typeof* [`DICOM_JSON_ERROR_CODES`](#dicom_json_error_codes)\[keyof *typeof* [`DICOM_JSON_ERROR_CODES`](#dicom_json_error_codes)\]
@@ -5139,7 +5204,7 @@ Discriminant for [DicomJsonError.code](#code-1).
 
 ```ts
 import type { DicomJsonErrorCode } from "@cosyte/dicom";
-const code: DicomJsonErrorCode = "BULK_DATA_UNRESOLVED";
+const code: DicomJsonErrorCode = "DICOM_JSON_BULK_DATA_UNRESOLVED";
 ```
 
 ***
@@ -5160,9 +5225,24 @@ const values: DicomJsonValue[] = ["ORIGINAL", "PRIMARY", null];
 
 ***
 
+### DicomProfileErrorCode
+
+> **DicomProfileErrorCode** = *typeof* [`DICOM_PROFILE_ERROR_CODES`](#dicom_profile_error_codes)\[keyof *typeof* [`DICOM_PROFILE_ERROR_CODES`](#dicom_profile_error_codes)\]
+
+One of the [DICOM\_PROFILE\_ERROR\_CODES](#dicom_profile_error_codes) values.
+
+#### Example
+
+```ts
+import type { DicomProfileErrorCode } from "@cosyte/dicom";
+const code: DicomProfileErrorCode = "DICOM_PROFILE_INVALID_DEFINITION";
+```
+
+***
+
 ### DicomValue
 
-> **DicomValue** = \{ `kind`: `"empty"`; \} \| \{ `kind`: `"text"`; `value`: `string`; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `kind`: `"strings"`; `values`: readonly `string`[]; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `kind`: `"personName"`; `values`: readonly [`PersonName`](#personname)[]; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `kind`: `"numbers"`; `values`: readonly `number`[]; \} \| \{ `kind`: `"bigints"`; `values`: readonly `bigint`[]; \} \| \{ `kind`: `"attributeTags"`; `values`: readonly [`Tag`](namespaces/Dictionary.md#tag-1)[]; \} \| \{ `kind`: `"decimalString"`; `values`: readonly (`number` \| `null`)[]; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `kind`: `"integerString"`; `values`: readonly (`number` \| `null`)[]; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `kind`: `"dates"`; `values`: readonly [`DicomDate`](#dicomdate)[]; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `kind`: `"times"`; `values`: readonly [`DicomTime`](#dicomtime)[]; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `kind`: `"dateTimes"`; `values`: readonly [`DicomDateTime`](#dicomdatetime)[]; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `bytes`: `Buffer`; `kind`: `"binary"`; \} \| \{ `items`: readonly [`Item`](#item)[]; `kind`: `"sequence"`; \}
+> **DicomValue** = \{ `kind`: `"empty"`; \} \| \{ `kind`: `"text"`; `value`: `string`; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `kind`: `"strings"`; `values`: readonly `string`[]; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `kind`: `"personName"`; `values`: readonly [`PersonName`](#personname)[]; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `kind`: `"numbers"`; `values`: readonly `number`[]; \} \| \{ `kind`: `"bigints"`; `values`: readonly `bigint`[]; \} \| \{ `kind`: `"attributeTags"`; `values`: readonly [`Tag`](namespaces/Dictionary.md#tag-1)[]; \} \| \{ `kind`: `"decimalString"`; `values`: readonly (`number` \| `null`)[]; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `kind`: `"integerString"`; `values`: readonly (`number` \| `null`)[]; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `kind`: `"dates"`; `values`: readonly [`DicomDate`](#dicomdate)[]; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `kind`: `"times"`; `values`: readonly [`DicomTime`](#dicomtime)[]; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `kind`: `"dateTimes"`; `values`: readonly [`DicomDateTime`](#dicomdatetime)[]; `warnings?`: readonly [`DicomParseWarning`](#dicomparsewarning)[]; \} \| \{ `bytes`: `Uint8Array`; `kind`: `"binary"`; \} \| \{ `items`: readonly [`Item`](#item)[]; `kind`: `"sequence"`; \}
 
 The lazily-decoded value of an [Element](#element), as a discriminated union
 on `kind`. See the module doc for the VR → kind mapping. Narrow on `kind`
@@ -5176,6 +5256,38 @@ const ds = parseDicom(buf);
 const v = ds.get("00100010")?.value; // Patient's Name (PN)
 if (v?.kind === "personName") {
   console.log(v.values[0]?.alphabetic.familyName);
+}
+```
+
+***
+
+### DicomWarningCode
+
+> **DicomWarningCode** = *typeof* [`DICOM_WARNING_CODES`](#dicom_warning_codes)\[keyof *typeof* [`DICOM_WARNING_CODES`](#dicom_warning_codes)\]
+
+Discriminant type for `DicomParseWarning.code`, and for
+`DicomParseError.code` when a warning is escalated. Narrowing by this
+code guarantees a typo-free comparison against the `DICOM_WARNING_CODES`
+registry.
+
+**Treat the union as open.** The registry gains codes between releases,
+and each addition widens this union, so a `switch` that lists every
+current member stops compiling, or silently misses the new code, on an
+upgrade. Handle the codes you care about by name and give the `switch` a
+`default` branch for the rest.
+
+#### Example
+
+```ts
+import type { DicomParseWarning, DicomWarningCode } from "@cosyte/dicom";
+function describe(w: DicomParseWarning): string {
+  const code: DicomWarningCode = w.code;
+  switch (code) {
+    case "DICOM_MISSING_PREAMBLE":
+      return "preamble missing";
+    default:
+      return `warning: ${code}`;
+  }
 }
 ```
 
@@ -5196,38 +5308,21 @@ const term: FallbackCharacterSet = "ISO_IR 100";
 
 ***
 
-### FatalCode
+### ~~FatalCode~~
 
-> **FatalCode** = *typeof* [`FATAL_CODES`](#fatal_codes)\[keyof *typeof* [`FATAL_CODES`](#fatal_codes)\]
+> **FatalCode** = [`DicomFatalCode`](#dicomfatalcode)
 
-The Tier-3 fatal codes, the type over the `FATAL_CODES` registry.
+The old name of [DicomFatalCode](#dicomfatalcode).
 
-**Treat the union as open.** A release can add a code, which widens this
-union, so a `switch` that lists every current member stops compiling, or
-misses the new code, on an upgrade. Handle the codes you care about by name
-and give the `switch` a `default` branch for the rest.
+#### Deprecated
 
-**It is not the whole type of `DicomParseError.code`.** A Tier-2 warning
-escalated by `{ strict: true }` or by a profile's `escalate` list is
-thrown as a `DicomParseError` whose `code` is that warning's
-[WarningCode](#warningcode), so `DicomParseError.code` is
-`FatalCode | WarningCode`. A `switch` over a caught error's `code` needs a
-`default` branch for the escalated warnings; see [DicomParseError](#dicomparseerror).
+Use `DicomFatalCode`. Removed in the next minor release.
 
 #### Example
 
 ```ts
-import type { FatalCode } from "@cosyte/dicom";
-function describe(code: FatalCode): string {
-  switch (code) {
-    case "EMPTY_INPUT":
-      return "input was empty";
-    case "NOT_DICOM_PART_10":
-      return "input is not a DICOM Part 10 file";
-    default:
-      return `cannot read: ${code}`;
-  }
-}
+import { type DicomFatalCode } from "@cosyte/dicom";
+const code: DicomFatalCode = "DICOM_EMPTY_INPUT";
 ```
 
 ***
@@ -5290,11 +5385,31 @@ const onWarning: OnWarningCallback = (w) => {
 
 ***
 
+### ~~ParseOptions~~
+
+> **ParseOptions** = [`DicomParseOptions`](#dicomparseoptions)
+
+The old name of [DicomParseOptions](#dicomparseoptions).
+
+#### Deprecated
+
+Use `DicomParseOptions`. Removed in the next minor release.
+
+#### Example
+
+```ts
+import { parseDicom, type DicomParseOptions } from "@cosyte/dicom";
+const options: DicomParseOptions = { strict: true };
+parseDicom(bytes, options);
+```
+
+***
+
 ### PatientIssueCode
 
 > **PatientIssueCode** = *typeof* [`PATIENT_ISSUE_CODES`](#patient_issue_codes)\[keyof *typeof* [`PATIENT_ISSUE_CODES`](#patient_issue_codes)\]
 
-Discriminant for [PatientIssue.code](#code-6).
+Discriminant for [PatientIssue.code](#code-7).
 
 **Treat the union as open.** A release can add a code, which widens this
 union, so a `switch` that lists every current member stops compiling, or
@@ -5307,6 +5422,37 @@ and give the `switch` a `default` branch for the rest.
 import type { PatientIssueCode } from "@cosyte/dicom";
 const code: PatientIssueCode = "DICOM_PATIENT_CODE_SEQUENCE_EMPTY";
 ```
+
+***
+
+### ~~Profile~~
+
+> **Profile** = [`DicomProfile`](#dicomprofile)
+
+The old name of [DicomProfile](#dicomprofile).
+
+#### Deprecated
+
+Use `DicomProfile`. Removed in the next minor release.
+
+#### Example
+
+```ts
+import { profiles, type DicomProfile } from "@cosyte/dicom";
+const profile: DicomProfile = profiles.siemens;
+```
+
+***
+
+### ~~ProfileDefinitionError~~
+
+> **ProfileDefinitionError** = [`DicomProfileDefinitionError`](#dicomprofiledefinitionerror)
+
+The old name of the [DicomProfileDefinitionError](#dicomprofiledefinitionerror) type.
+
+#### Deprecated
+
+Use `DicomProfileDefinitionError`. Removed in the next minor release.
 
 ***
 
@@ -5333,7 +5479,7 @@ const csa: ProfilePrivateTags = {
 
 > **SerializeErrorCode** = *typeof* [`SERIALIZE_ERROR_CODES`](#serialize_error_codes)\[keyof *typeof* [`SERIALIZE_ERROR_CODES`](#serialize_error_codes)\]
 
-Discriminant for [DicomSerializeError.code](#code-3).
+Discriminant for [DicomSerializeError.code](#code-4).
 
 **Treat the union as open.** A release can add a code, which widens this
 union, so a `switch` that lists every current member stops compiling, or
@@ -5346,11 +5492,11 @@ and give the `switch` a `default` branch for the rest.
 import type { SerializeErrorCode } from "@cosyte/dicom";
 function describe(code: SerializeErrorCode): string {
   switch (code) {
-    case "MISSING_TRANSFER_SYNTAX":
+    case "DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX":
       return "dataset has no Transfer Syntax UID to serialize under";
-    case "UNSUPPORTED_TRANSFER_SYNTAX":
+    case "DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX":
       return "Transfer Syntax UID is neither native nor a section A.4 one";
-    case "INVALID_ENCAPSULATED_PIXEL_DATA":
+    case "DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA":
       return "top-level Pixel Data is not a section A.4 fragment stream";
     default:
       return `cannot serialize: ${code}`;
@@ -5364,7 +5510,7 @@ function describe(code: SerializeErrorCode): string {
 
 > **ValueErrorCode** = *typeof* [`VALUE_ERROR_CODES`](#value_error_codes)\[keyof *typeof* [`VALUE_ERROR_CODES`](#value_error_codes)\]
 
-Discriminant for [DicomValueError.code](#code-4).
+Discriminant for [DicomValueError.code](#code-5).
 
 **Treat the union as open.** A release can add a code, which widens this
 union, so a `switch` that lists every current member stops compiling, or
@@ -5377,7 +5523,7 @@ and give the `switch` a `default` branch for the rest.
 import type { ValueErrorCode } from "@cosyte/dicom";
 function describe(code: ValueErrorCode): string {
   switch (code) {
-    case "FRAME_INDEX_OUT_OF_RANGE":
+    case "DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE":
       return "frame index outside [0, numberOfFrames)";
     default:
       return `value error: ${code}`;
@@ -5387,34 +5533,21 @@ function describe(code: ValueErrorCode): string {
 
 ***
 
-### WarningCode
+### ~~WarningCode~~
 
-> **WarningCode** = *typeof* [`WARNING_CODES`](#warning_codes)\[keyof *typeof* [`WARNING_CODES`](#warning_codes)\]
+> **WarningCode** = [`DicomWarningCode`](#dicomwarningcode)
 
-Discriminant type for `DicomParseWarning.code`, and for
-`DicomParseError.code` when a warning is escalated. Narrowing by this
-code guarantees a typo-free comparison against the `WARNING_CODES`
-registry.
+The old name of [DicomWarningCode](#dicomwarningcode).
 
-**Treat the union as open.** The registry gains codes between releases,
-and each addition widens this union, so a `switch` that lists every
-current member stops compiling, or silently misses the new code, on an
-upgrade. Handle the codes you care about by name and give the `switch` a
-`default` branch for the rest.
+#### Deprecated
+
+Use `DicomWarningCode`. Removed in the next minor release.
 
 #### Example
 
 ```ts
-import type { DicomParseWarning, WarningCode } from "@cosyte/dicom";
-function describe(w: DicomParseWarning): string {
-  const code: WarningCode = w.code;
-  switch (code) {
-    case "DICOM_MISSING_PREAMBLE":
-      return "preamble missing";
-    default:
-      return `warning: ${code}`;
-  }
-}
+import { type DicomWarningCode } from "@cosyte/dicom";
+const code: DicomWarningCode = "DICOM_MISSING_PREAMBLE";
 ```
 
 ## Variables
@@ -5468,6 +5601,25 @@ DICOM `2.25` UUID-derived root (PS3.5 §B.2) - no registration required.
 import { makeUidRemapper, DEFAULT_UID_ROOT } from "@cosyte/dicom";
 const remap = makeUidRemapper(DEFAULT_UID_ROOT);
 remap.map("1.2.840.113619.2.55.3").startsWith("2.25."); // true
+```
+
+***
+
+### ~~defineProfile~~
+
+> `const` **defineProfile**: *typeof* [`defineDicomProfile`](#definedicomprofile) = `defineDicomProfile`
+
+The old name of [defineDicomProfile](#definedicomprofile).
+
+#### Deprecated
+
+Use `defineDicomProfile`. Removed in the next minor release.
+
+#### Example
+
+```ts
+import { defineDicomProfile } from "@cosyte/dicom";
+const acme = defineDicomProfile({ name: "acme" });
 ```
 
 ***
@@ -5528,14 +5680,14 @@ DEIDENTIFICATION_METHOD_CODES.rows.length; // 13
 
 ### DEIDENTIFY\_ERROR\_CODES
 
-> `const` **DEIDENTIFY\_ERROR\_CODES**: `Readonly`\<\{ `INVALID_OPTIONS`: `"INVALID_OPTIONS"`; `UNSUPPORTED_TRANSFER_SYNTAX`: `"UNSUPPORTED_TRANSFER_SYNTAX"`; \}\>
+> `const` **DEIDENTIFY\_ERROR\_CODES**: `Readonly`\<\{ `DICOM_DEIDENT_INVALID_OPTIONS`: `"DICOM_DEIDENT_INVALID_OPTIONS"`; `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`: `"DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX"`; \}\>
 
-Stable codes for [DeidentifyError](#deidentifyerror).
+Stable codes for [DicomDeidentifyError](#dicomdeidentifyerror).
 
-- `INVALID_OPTIONS`: an author-time misconfiguration of the call itself (an
+- `DICOM_DEIDENT_INVALID_OPTIONS`: an author-time misconfiguration of the call itself (an
   unknown Retain option, both PS3.15 §E.3.6 temporal Options at once, a
   malformed `uidRoot`).
-- `UNSUPPORTED_TRANSFER_SYNTAX`: the Dataset's File Meta Transfer Syntax UID
+- `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`: the Dataset's File Meta Transfer Syntax UID
   is one this de-identifier refuses to act on, whatever the options. Today
   that is exactly the four JPIP Referenced syntaxes of PS3.5 2026c sections
   A.6, A.7, A.11 and A.12: such an object references its pixels through
@@ -5547,8 +5699,8 @@ Stable codes for [DeidentifyError](#deidentifyerror).
 
 ```ts
 import { DEIDENTIFY_ERROR_CODES } from "@cosyte/dicom";
-DEIDENTIFY_ERROR_CODES.INVALID_OPTIONS; // "INVALID_OPTIONS"
-DEIDENTIFY_ERROR_CODES.UNSUPPORTED_TRANSFER_SYNTAX; // "UNSUPPORTED_TRANSFER_SYNTAX"
+DEIDENTIFY_ERROR_CODES.DICOM_DEIDENT_INVALID_OPTIONS; // "DICOM_DEIDENT_INVALID_OPTIONS"
+DEIDENTIFY_ERROR_CODES.DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX; // "DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX"
 ```
 
 ***
@@ -5568,45 +5720,33 @@ DEIDENTIFY_OPTIONS.includes("RetainUIDs"); // true
 
 ***
 
-### DICOM\_JSON\_ERROR\_CODES
+### ~~DeidentifyError~~
 
-> `const` **DICOM\_JSON\_ERROR\_CODES**: `Readonly`\<\{ `BULK_DATA_UNRESOLVED`: `"BULK_DATA_UNRESOLVED"`; `BULK_DATA_URI_REQUIRED`: `"BULK_DATA_URI_REQUIRED"`; `CONVERSION_FAILED`: `"CONVERSION_FAILED"`; `INVALID_JSON`: `"INVALID_JSON"`; `INVALID_OPTION`: `"INVALID_OPTION"`; `MALFORMED_VALUE`: `"MALFORMED_VALUE"`; `NESTING_TOO_DEEP`: `"NESTING_TOO_DEEP"`; `UNREPRESENTABLE_NUMBER`: `"UNREPRESENTABLE_NUMBER"`; `UNSUPPORTED_BYTE_ORDER`: `"UNSUPPORTED_BYTE_ORDER"`; `UNSUPPORTED_CHARACTER_SET`: `"UNSUPPORTED_CHARACTER_SET"`; `UNSUPPORTED_ELEMENT`: `"UNSUPPORTED_ELEMENT"`; `UNSUPPORTED_TRANSFER_SYNTAX`: `"UNSUPPORTED_TRANSFER_SYNTAX"`; `UNSUPPORTED_VR`: `"UNSUPPORTED_VR"`; `VALUE_TOO_LONG`: `"VALUE_TOO_LONG"`; `VR_MISMATCH`: `"VR_MISMATCH"`; \}\>
+> `const` **DeidentifyError**: *typeof* [`DicomDeidentifyError`](#dicomdeidentifyerror) = `DicomDeidentifyError`
 
-Stable string codes `toDicomJson` and `fromDicomJson` may throw. Narrow on
-[DicomJsonError.code](#code-1) to react to a specific refusal.
+The old name of [DicomDeidentifyError](#dicomdeidentifyerror): the same class, so `instanceof` matches under
+either name.
 
-#### Example
+#### Deprecated
 
-```ts
-import { DICOM_JSON_ERROR_CODES } from "@cosyte/dicom";
-DICOM_JSON_ERROR_CODES.UNSUPPORTED_VR; // "UNSUPPORTED_VR"
-```
-
-***
-
-### FALLBACK\_CHARACTER\_SETS
-
-> `const` **FALLBACK\_CHARACTER\_SETS**: readonly \[`"ISO_IR 6"`, `"ISO_IR 100"`, `"ISO_IR 101"`, `"ISO_IR 109"`, `"ISO_IR 110"`, `"ISO_IR 144"`, `"ISO_IR 127"`, `"ISO_IR 126"`, `"ISO_IR 138"`, `"ISO_IR 148"`, `"ISO_IR 203"`, `"ISO_IR 13"`, `"ISO_IR 166"`, `"ISO_IR 192"`\]
-
-The Specific Character Set defined terms a caller may name as `fallbackCharacterSet`, the set
-`parseDicom`, `readDicomHeader` and `toDicomJson` read text under where a Data Set declares
-none: one value of the default repertoire (`ISO_IR 6`), a single-byte `ISO_IR` set, or
-`ISO_IR 192`. These are the single-valued terms both the reader and `toDicomJson` decode; the
-code-extension spellings (`ISO 2022 IR nnn`) need more than one value, and `GB18030` and `GBK`
-are not carried by `toDicomJson`, so neither is a fallback.
+Use `DicomDeidentifyError`. Removed in the next minor release.
 
 #### Example
 
 ```ts
-import { FALLBACK_CHARACTER_SETS } from "@cosyte/dicom";
-FALLBACK_CHARACTER_SETS.includes("ISO_IR 100"); // true
+import { DicomDeidentifyError, deidentify } from "@cosyte/dicom";
+try {
+  deidentify(ds);
+} catch (err) {
+  if (err instanceof DicomDeidentifyError) console.error(err.code);
+}
 ```
 
 ***
 
-### FATAL\_CODES
+### DICOM\_FATAL\_CODES
 
-> `const` **FATAL\_CODES**: `object`
+> `const` **DICOM\_FATAL\_CODES**: `object`
 
 Stable string codes for every Tier-3 fatal the parser may throw.
 
@@ -5616,30 +5756,48 @@ narrow on `err.code` to react to a specific structural failure.
 
 #### Type Declaration
 
-##### EMPTY\_INPUT
+##### DICOM\_EMPTY\_INPUT
 
-> `readonly` **EMPTY\_INPUT**: `"EMPTY_INPUT"` = `"EMPTY_INPUT"`
+> `readonly` **DICOM\_EMPTY\_INPUT**: `"DICOM_EMPTY_INPUT"` = `"DICOM_EMPTY_INPUT"`
 
-##### INVALID\_FILE\_META
+##### DICOM\_HEADER\_LIMIT\_REACHED
 
-> `readonly` **INVALID\_FILE\_META**: `"INVALID_FILE_META"` = `"INVALID_FILE_META"`
+> `readonly` **DICOM\_HEADER\_LIMIT\_REACHED**: `"DICOM_HEADER_LIMIT_REACHED"` = `"DICOM_HEADER_LIMIT_REACHED"`
 
-##### NOT\_DICOM\_PART\_10
+`readDicomHeader` read `maxBytes` without reaching the tag it stops before.
 
-> `readonly` **NOT\_DICOM\_PART\_10**: `"NOT_DICOM_PART_10"` = `"NOT_DICOM_PART_10"`
+##### DICOM\_INVALID\_FILE\_META
 
-##### UNSUPPORTED\_TRANSFER\_SYNTAX
+> `readonly` **DICOM\_INVALID\_FILE\_META**: `"DICOM_INVALID_FILE_META"` = `"DICOM_INVALID_FILE_META"`
 
-> `readonly` **UNSUPPORTED\_TRANSFER\_SYNTAX**: `"UNSUPPORTED_TRANSFER_SYNTAX"` = `"UNSUPPORTED_TRANSFER_SYNTAX"`
+##### DICOM\_INVALID\_OPTION
+
+> `readonly` **DICOM\_INVALID\_OPTION**: `"DICOM_INVALID_OPTION"` = `"DICOM_INVALID_OPTION"`
+
+An option the call does not take, refused before a byte is read.
+
+##### DICOM\_INVALID\_SOURCE
+
+> `readonly` **DICOM\_INVALID\_SOURCE**: `"DICOM_INVALID_SOURCE"` = `"DICOM_INVALID_SOURCE"`
+
+A `readDicomHeader` source, or a chunk of one, that is not bytes.
+
+##### DICOM\_NOT\_PART\_10
+
+> `readonly` **DICOM\_NOT\_PART\_10**: `"DICOM_NOT_PART_10"` = `"DICOM_NOT_PART_10"`
+
+##### DICOM\_UNSUPPORTED\_TRANSFER\_SYNTAX
+
+> `readonly` **DICOM\_UNSUPPORTED\_TRANSFER\_SYNTAX**: `"DICOM_UNSUPPORTED_TRANSFER_SYNTAX"` = `"DICOM_UNSUPPORTED_TRANSFER_SYNTAX"`
 
 #### Example
 
 ```ts
-import { parseDicom, FATAL_CODES, DicomParseError } from "@cosyte/dicom";
+import { parseDicom, DICOM_FATAL_CODES, DicomParseError } from "@cosyte/dicom";
 try {
   parseDicom(Buffer.alloc(0));
 } catch (err) {
-  if (err instanceof DicomParseError && err.code === FATAL_CODES.EMPTY_INPUT) {
+  if (err instanceof DicomParseError && err.code === DICOM_FATAL_CODES.DICOM_EMPTY_INPUT) {
     // handle empty input
   }
 }
@@ -5647,226 +5805,47 @@ try {
 
 ***
 
-### OFFSET\_FRAMES
+### DICOM\_JSON\_ERROR\_CODES
 
-> `const` **OFFSET\_FRAMES**: `object`
+> `const` **DICOM\_JSON\_ERROR\_CODES**: `Readonly`\<\{ `DICOM_JSON_BULK_DATA_UNRESOLVED`: `"DICOM_JSON_BULK_DATA_UNRESOLVED"`; `DICOM_JSON_BULK_DATA_URI_REQUIRED`: `"DICOM_JSON_BULK_DATA_URI_REQUIRED"`; `DICOM_JSON_CONVERSION_FAILED`: `"DICOM_JSON_CONVERSION_FAILED"`; `DICOM_JSON_INVALID_JSON`: `"DICOM_JSON_INVALID_JSON"`; `DICOM_JSON_INVALID_OPTION`: `"DICOM_JSON_INVALID_OPTION"`; `DICOM_JSON_MALFORMED_VALUE`: `"DICOM_JSON_MALFORMED_VALUE"`; `DICOM_JSON_NESTING_TOO_DEEP`: `"DICOM_JSON_NESTING_TOO_DEEP"`; `DICOM_JSON_UNREPRESENTABLE_NUMBER`: `"DICOM_JSON_UNREPRESENTABLE_NUMBER"`; `DICOM_JSON_UNSUPPORTED_BYTE_ORDER`: `"DICOM_JSON_UNSUPPORTED_BYTE_ORDER"`; `DICOM_JSON_UNSUPPORTED_CHARACTER_SET`: `"DICOM_JSON_UNSUPPORTED_CHARACTER_SET"`; `DICOM_JSON_UNSUPPORTED_ELEMENT`: `"DICOM_JSON_UNSUPPORTED_ELEMENT"`; `DICOM_JSON_UNSUPPORTED_TRANSFER_SYNTAX`: `"DICOM_JSON_UNSUPPORTED_TRANSFER_SYNTAX"`; `DICOM_JSON_UNSUPPORTED_VR`: `"DICOM_JSON_UNSUPPORTED_VR"`; `DICOM_JSON_VALUE_TOO_LONG`: `"DICOM_JSON_VALUE_TOO_LONG"`; `DICOM_JSON_VR_MISMATCH`: `"DICOM_JSON_VR_MISMATCH"`; \}\>
 
-The coordinate systems a `byteOffset` this parser publishes can be counted
-in.
-
-A byte offset is a number and a number alone says nothing about where its
-zero is. This parser reads a Data Set out of three different buffers over one
-`parseDicom` call, so the same small integer means three different things
-depending on which one is being read, and until the diagnostic
-PHI-residuals fix closed it, nothing on the thrown error said which. A consumer
-cutting `input.subarray(err.byteOffset, err.byteOffset + 16)` to see what
-upset the parser was, inside a Sequence Item, cutting an unrelated element:
-the exact defect the `{ strict: true }` snippet itself was once fixed for.
-
-**A frame NAME is published; a frame ORIGIN is not, and that asymmetry is
-deliberate.** The name is drawn from the closed set below, which the parser
-chooses and no sender can influence, and that membership is the whole of its
-bound. An origin has no such table: it is a position reached by summing the
-declared lengths that led to it, so two of them differ by a wire field, and a
-message that already publishes `byteOffset` would be one number short of
-one. **That is a weaker argument than an impossibility and is stated as
-weaker**, since the library publishes positions freely in the `"input"`
-frame; a graded pass said so. The item asked for the frame to be NAMED, and
-nothing here needs the origin, so the cheap side of the trade is taken.
-
-#### Type Declaration
-
-##### INFLATED\_DATASET
-
-> `readonly` **INFLATED\_DATASET**: `"inflated-dataset"` = `"inflated-dataset"`
-
-Byte 0 is byte 0 of the inflated Data Set of a Deflated Explicit VR LE
-object (`1.2.840.10008.1.2.1.99`). The compressed input holds no such
-byte, so the offset does not index it at any scale.
-
-##### INPUT
-
-> `readonly` **INPUT**: `"input"` = `"input"`
-
-Byte 0 is byte 0 of the buffer handed to `parseDicom`. The only frame in
-which indexing the caller's own input by `byteOffset` is meaningful.
-
-##### VALUE\_SLICE
-
-> `readonly` **VALUE\_SLICE**: `"value-slice"` = `"value-slice"`
-
-Byte 0 is byte 0 of a slice this parser cut from inside a Value Field: a
-defined-length Sequence Item's value, or an `SQ`/`UN` value handed to a
-descent. **Where that cut begins is deliberately not published**; see
-this table's own note.
+Stable string codes `toDicomJson` and `fromDicomJson` may throw. Narrow on
+[DicomJsonError.code](#code-1) to react to a specific refusal.
 
 #### Example
 
 ```ts
-import { parseDicom, DicomParseError, OFFSET_FRAMES } from "@cosyte/dicom";
-try {
-  parseDicom(buffer);
-} catch (err) {
-  if (err instanceof DicomParseError && err.offsetFrame === OFFSET_FRAMES.INPUT) {
-    // Only here is `err.byteOffset` an index into the buffer you passed in.
-    console.error(buffer.subarray(err.byteOffset, err.byteOffset + 16));
-  }
-}
+import { DICOM_JSON_ERROR_CODES } from "@cosyte/dicom";
+DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_VR; // "DICOM_JSON_UNSUPPORTED_VR"
 ```
 
 ***
 
-### PATIENT\_ISSUE\_CODES
+### DICOM\_PROFILE\_ERROR\_CODES
 
-> `const` **PATIENT\_ISSUE\_CODES**: `object`
+> `const` **DICOM\_PROFILE\_ERROR\_CODES**: `Readonly`\<\{ `DICOM_PROFILE_INVALID_DEFINITION`: `"DICOM_PROFILE_INVALID_DEFINITION"`; \}\>
 
-Stable codes for what the patient view reports about the non-human patient attributes. Compare
-`issue.code` against a member to narrow.
-
-#### Type Declaration
-
-##### DICOM\_PATIENT\_CODE\_INCOMPLETE
-
-> `readonly` **DICOM\_PATIENT\_CODE\_INCOMPLETE**: `"DICOM_PATIENT_CODE_INCOMPLETE"` = `"DICOM_PATIENT_CODE_INCOMPLETE"`
-
-##### DICOM\_PATIENT\_CODE\_SEQUENCE\_EMPTY
-
-> `readonly` **DICOM\_PATIENT\_CODE\_SEQUENCE\_EMPTY**: `"DICOM_PATIENT_CODE_SEQUENCE_EMPTY"` = `"DICOM_PATIENT_CODE_SEQUENCE_EMPTY"`
-
-##### DICOM\_PATIENT\_CODE\_SEQUENCE\_EXTRA\_ITEMS
-
-> `readonly` **DICOM\_PATIENT\_CODE\_SEQUENCE\_EXTRA\_ITEMS**: `"DICOM_PATIENT_CODE_SEQUENCE_EXTRA_ITEMS"` = `"DICOM_PATIENT_CODE_SEQUENCE_EXTRA_ITEMS"`
-
-##### DICOM\_PATIENT\_VALUE\_NOT\_ENUMERATED
-
-> `readonly` **DICOM\_PATIENT\_VALUE\_NOT\_ENUMERATED**: `"DICOM_PATIENT_VALUE_NOT_ENUMERATED"` = `"DICOM_PATIENT_VALUE_NOT_ENUMERATED"`
-
-##### DICOM\_PATIENT\_VALUE\_WRONG\_TYPE
-
-> `readonly` **DICOM\_PATIENT\_VALUE\_WRONG\_TYPE**: `"DICOM_PATIENT_VALUE_WRONG_TYPE"` = `"DICOM_PATIENT_VALUE_WRONG_TYPE"`
+Stable codes for [DicomProfileDefinitionError](#dicomprofiledefinitionerror): one today,
+`DICOM_PROFILE_INVALID_DEFINITION`, for every way a profile definition can be
+malformed. The message says which. Treat the set as open.
 
 #### Example
 
 ```ts
-import { parseDicom, PATIENT_ISSUE_CODES } from "@cosyte/dicom";
-const p = parseDicom(buf).patient;
-if (p.issues?.some((i) => i.code === PATIENT_ISSUE_CODES.DICOM_PATIENT_VALUE_NOT_ENUMERATED)) {
-  // sexNeutered holds a value other than ALTERED or UNALTERED
-}
+import { DICOM_PROFILE_ERROR_CODES } from "@cosyte/dicom";
+DICOM_PROFILE_ERROR_CODES.DICOM_PROFILE_INVALID_DEFINITION; // "DICOM_PROFILE_INVALID_DEFINITION"
 ```
 
 ***
 
-### profiles
+### DICOM\_WARNING\_CODES
 
-> `const` **profiles**: `Readonly`\<\{ `ge`: [`Profile`](#profile-2); `lenient`: [`Profile`](#profile-2); `philips`: [`Profile`](#profile-2); `siemens`: [`Profile`](#profile-2); `strict`: [`Profile`](#profile-2); \}\>
-
-Frozen namespace of every built-in profile: three vendor private-dictionary
-overlays (`ge`, `siemens`, `philips`) and two posture presets (`strict`,
-`lenient`). Pass one straight to `parseDicom`.
-
-#### Example
-
-```ts
-import { parseDicom, profiles } from "@cosyte/dicom";
-const ds = parseDicom(buf, { profile: profiles.siemens });
-console.log(profiles.siemens.describe?.());
-```
-
-***
-
-### SERIALIZE\_ERROR\_CODES
-
-> `const` **SERIALIZE\_ERROR\_CODES**: `object`
-
-Stable string codes the serializer may throw. Narrow on
-[DicomSerializeError.code](#code-3) to react to a specific failure.
-
-#### Type Declaration
-
-##### DIRECTORY\_OFFSET\_DEFLATED
-
-> `readonly` **DIRECTORY\_OFFSET\_DEFLATED**: `"DIRECTORY_OFFSET_DEFLATED"` = `"DIRECTORY_OFFSET_DEFLATED"`
-
-##### DIRECTORY\_OFFSET\_UNRESOLVED
-
-> `readonly` **DIRECTORY\_OFFSET\_UNRESOLVED**: `"DIRECTORY_OFFSET_UNRESOLVED"` = `"DIRECTORY_OFFSET_UNRESOLVED"`
-
-##### INVALID\_ENCAPSULATED\_PIXEL\_DATA
-
-> `readonly` **INVALID\_ENCAPSULATED\_PIXEL\_DATA**: `"INVALID_ENCAPSULATED_PIXEL_DATA"` = `"INVALID_ENCAPSULATED_PIXEL_DATA"`
-
-##### MISSING\_TRANSFER\_SYNTAX
-
-> `readonly` **MISSING\_TRANSFER\_SYNTAX**: `"MISSING_TRANSFER_SYNTAX"` = `"MISSING_TRANSFER_SYNTAX"`
-
-##### UNSUPPORTED\_TRANSFER\_SYNTAX
-
-> `readonly` **UNSUPPORTED\_TRANSFER\_SYNTAX**: `"UNSUPPORTED_TRANSFER_SYNTAX"` = `"UNSUPPORTED_TRANSFER_SYNTAX"`
-
-##### VALUE\_TOO\_LONG\_FOR\_VR
-
-> `readonly` **VALUE\_TOO\_LONG\_FOR\_VR**: `"VALUE_TOO_LONG_FOR_VR"` = `"VALUE_TOO_LONG_FOR_VR"`
-
-#### Example
-
-```ts
-import { SERIALIZE_ERROR_CODES } from "@cosyte/dicom";
-SERIALIZE_ERROR_CODES.MISSING_TRANSFER_SYNTAX; // "MISSING_TRANSFER_SYNTAX"
-```
-
-***
-
-### VALUE\_ERROR\_CODES
-
-> `const` **VALUE\_ERROR\_CODES**: `object`
-
-Stable string codes the domain helpers may throw. Narrow on
-[DicomValueError.code](#code-4) to react to a specific contract violation.
-
-#### Type Declaration
-
-##### FRAME\_INDEX\_OUT\_OF\_RANGE
-
-> `readonly` **FRAME\_INDEX\_OUT\_OF\_RANGE**: `"FRAME_INDEX_OUT_OF_RANGE"` = `"FRAME_INDEX_OUT_OF_RANGE"`
-
-##### MISSING\_REQUIRED\_FUNCTIONAL\_GROUP
-
-> `readonly` **MISSING\_REQUIRED\_FUNCTIONAL\_GROUP**: `"MISSING_REQUIRED_FUNCTIONAL_GROUP"` = `"MISSING_REQUIRED_FUNCTIONAL_GROUP"`
-
-#### Example
-
-```ts
-import { VALUE_ERROR_CODES } from "@cosyte/dicom";
-VALUE_ERROR_CODES.FRAME_INDEX_OUT_OF_RANGE; // "FRAME_INDEX_OUT_OF_RANGE"
-```
-
-***
-
-### VERSION
-
-> `const` **VERSION**: `string` = `"0.1.18"`
-
-The version of `@cosyte/dicom`, the same as its `package.json` `version`. The `version` script
-writes it with `cosyte-process sync-version` in the commit that bumps the package.
-
-#### Example
-
-```ts
-import { VERSION } from "@cosyte/dicom";
-typeof VERSION; // => "string"
-```
-
-***
-
-### WARNING\_CODES
-
-> `const` **WARNING\_CODES**: `object`
+> `const` **DICOM\_WARNING\_CODES**: `object`
 
 Stable string codes for every Tier-2 warning the parser may emit.
 
 The registry is frozen via `as const` so TypeScript infers the exact
-string-literal union for `WarningCode`, at no run-time cost. The set is
+string-literal union for `DicomWarningCode`, at no run-time cost. The set is
 open: a release can add a code, and a code once published keeps its name.
 Reserved codes that no stage emits yet carry inline comments naming the
 stage that will.
@@ -6092,11 +6071,305 @@ stage that will.
 #### Example
 
 ```ts
-import { parseDicom, WARNING_CODES } from "@cosyte/dicom";
+import { parseDicom, DICOM_WARNING_CODES } from "@cosyte/dicom";
 const ds = parseDicom(buf);
-if (ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_MISSING_PREAMBLE)) {
+if (ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE)) {
   // handle bare File Meta input
 }
+```
+
+***
+
+### FALLBACK\_CHARACTER\_SETS
+
+> `const` **FALLBACK\_CHARACTER\_SETS**: readonly \[`"ISO_IR 6"`, `"ISO_IR 100"`, `"ISO_IR 101"`, `"ISO_IR 109"`, `"ISO_IR 110"`, `"ISO_IR 144"`, `"ISO_IR 127"`, `"ISO_IR 126"`, `"ISO_IR 138"`, `"ISO_IR 148"`, `"ISO_IR 203"`, `"ISO_IR 13"`, `"ISO_IR 166"`, `"ISO_IR 192"`\]
+
+The Specific Character Set defined terms a caller may name as `fallbackCharacterSet`, the set
+`parseDicom`, `readDicomHeader` and `toDicomJson` read text under where a Data Set declares
+none: one value of the default repertoire (`ISO_IR 6`), a single-byte `ISO_IR` set, or
+`ISO_IR 192`. These are the single-valued terms both the reader and `toDicomJson` decode; the
+code-extension spellings (`ISO 2022 IR nnn`) need more than one value, and `GB18030` and `GBK`
+are not carried by `toDicomJson`, so neither is a fallback.
+
+#### Example
+
+```ts
+import { FALLBACK_CHARACTER_SETS } from "@cosyte/dicom";
+FALLBACK_CHARACTER_SETS.includes("ISO_IR 100"); // true
+```
+
+***
+
+### ~~FATAL\_CODES~~
+
+> `const` **FATAL\_CODES**: *typeof* [`DICOM_FATAL_CODES`](#dicom_fatal_codes) = `DICOM_FATAL_CODES`
+
+The old name of [DICOM\_FATAL\_CODES](#dicom_fatal_codes), holding the new, prefixed codes.
+
+#### Deprecated
+
+Use `DICOM_FATAL_CODES`. Removed in the next minor release.
+
+#### Example
+
+```ts
+import { DICOM_FATAL_CODES } from "@cosyte/dicom";
+DICOM_FATAL_CODES.DICOM_EMPTY_INPUT; // "DICOM_EMPTY_INPUT"
+```
+
+***
+
+### OFFSET\_FRAMES
+
+> `const` **OFFSET\_FRAMES**: `object`
+
+The coordinate systems a `byteOffset` this parser publishes can be counted
+in.
+
+A byte offset is a number and a number alone says nothing about where its
+zero is. This parser reads a Data Set out of three different buffers over one
+`parseDicom` call, so the same small integer means three different things
+depending on which one is being read, and until the diagnostic
+PHI-residuals fix closed it, nothing on the thrown error said which. A consumer
+cutting `input.subarray(err.byteOffset, err.byteOffset + 16)` to see what
+upset the parser was, inside a Sequence Item, cutting an unrelated element:
+the exact defect the `{ strict: true }` snippet itself was once fixed for.
+
+**A frame NAME is published; a frame ORIGIN is not, and that asymmetry is
+deliberate.** The name is drawn from the closed set below, which the parser
+chooses and no sender can influence, and that membership is the whole of its
+bound. An origin has no such table: it is a position reached by summing the
+declared lengths that led to it, so two of them differ by a wire field, and a
+message that already publishes `byteOffset` would be one number short of
+one. **That is a weaker argument than an impossibility and is stated as
+weaker**, since the library publishes positions freely in the `"input"`
+frame; a graded pass said so. The item asked for the frame to be NAMED, and
+nothing here needs the origin, so the cheap side of the trade is taken.
+
+#### Type Declaration
+
+##### INFLATED\_DATASET
+
+> `readonly` **INFLATED\_DATASET**: `"inflated-dataset"` = `"inflated-dataset"`
+
+Byte 0 is byte 0 of the inflated Data Set of a Deflated Explicit VR LE
+object (`1.2.840.10008.1.2.1.99`). The compressed input holds no such
+byte, so the offset does not index it at any scale.
+
+##### INPUT
+
+> `readonly` **INPUT**: `"input"` = `"input"`
+
+Byte 0 is byte 0 of the buffer handed to `parseDicom`. The only frame in
+which indexing the caller's own input by `byteOffset` is meaningful.
+
+##### VALUE\_SLICE
+
+> `readonly` **VALUE\_SLICE**: `"value-slice"` = `"value-slice"`
+
+Byte 0 is byte 0 of a slice this parser cut from inside a Value Field: a
+defined-length Sequence Item's value, or an `SQ`/`UN` value handed to a
+descent. **Where that cut begins is deliberately not published**; see
+this table's own note.
+
+#### Example
+
+```ts
+import { parseDicom, DicomParseError, OFFSET_FRAMES } from "@cosyte/dicom";
+try {
+  parseDicom(buffer);
+} catch (err) {
+  if (err instanceof DicomParseError && err.offsetFrame === OFFSET_FRAMES.INPUT) {
+    // Only here is `err.byteOffset` an index into the buffer you passed in.
+    console.error(buffer.subarray(err.byteOffset, err.byteOffset + 16));
+  }
+}
+```
+
+***
+
+### PATIENT\_ISSUE\_CODES
+
+> `const` **PATIENT\_ISSUE\_CODES**: `object`
+
+Stable codes for what the patient view reports about the non-human patient attributes. Compare
+`issue.code` against a member to narrow.
+
+#### Type Declaration
+
+##### DICOM\_PATIENT\_CODE\_INCOMPLETE
+
+> `readonly` **DICOM\_PATIENT\_CODE\_INCOMPLETE**: `"DICOM_PATIENT_CODE_INCOMPLETE"` = `"DICOM_PATIENT_CODE_INCOMPLETE"`
+
+##### DICOM\_PATIENT\_CODE\_SEQUENCE\_EMPTY
+
+> `readonly` **DICOM\_PATIENT\_CODE\_SEQUENCE\_EMPTY**: `"DICOM_PATIENT_CODE_SEQUENCE_EMPTY"` = `"DICOM_PATIENT_CODE_SEQUENCE_EMPTY"`
+
+##### DICOM\_PATIENT\_CODE\_SEQUENCE\_EXTRA\_ITEMS
+
+> `readonly` **DICOM\_PATIENT\_CODE\_SEQUENCE\_EXTRA\_ITEMS**: `"DICOM_PATIENT_CODE_SEQUENCE_EXTRA_ITEMS"` = `"DICOM_PATIENT_CODE_SEQUENCE_EXTRA_ITEMS"`
+
+##### DICOM\_PATIENT\_VALUE\_NOT\_ENUMERATED
+
+> `readonly` **DICOM\_PATIENT\_VALUE\_NOT\_ENUMERATED**: `"DICOM_PATIENT_VALUE_NOT_ENUMERATED"` = `"DICOM_PATIENT_VALUE_NOT_ENUMERATED"`
+
+##### DICOM\_PATIENT\_VALUE\_WRONG\_TYPE
+
+> `readonly` **DICOM\_PATIENT\_VALUE\_WRONG\_TYPE**: `"DICOM_PATIENT_VALUE_WRONG_TYPE"` = `"DICOM_PATIENT_VALUE_WRONG_TYPE"`
+
+#### Example
+
+```ts
+import { parseDicom, PATIENT_ISSUE_CODES } from "@cosyte/dicom";
+const p = parseDicom(buf).patient;
+if (p.issues?.some((i) => i.code === PATIENT_ISSUE_CODES.DICOM_PATIENT_VALUE_NOT_ENUMERATED)) {
+  // sexNeutered holds a value other than ALTERED or UNALTERED
+}
+```
+
+***
+
+### ~~ProfileDefinitionError~~
+
+> `const` **ProfileDefinitionError**: *typeof* [`DicomProfileDefinitionError`](#dicomprofiledefinitionerror) = `DicomProfileDefinitionError`
+
+The old name of [DicomProfileDefinitionError](#dicomprofiledefinitionerror): the same class, so `instanceof` matches
+under either name.
+
+#### Deprecated
+
+Use `DicomProfileDefinitionError`. Removed in the next minor release.
+
+#### Example
+
+```ts
+import { DicomProfileDefinitionError, defineDicomProfile } from "@cosyte/dicom";
+try {
+  defineDicomProfile({ name: "" });
+} catch (err) {
+  if (err instanceof DicomProfileDefinitionError) console.error(err.code);
+}
+```
+
+***
+
+### profiles
+
+> `const` **profiles**: `Readonly`\<\{ `ge`: [`DicomProfile`](#dicomprofile); `lenient`: [`DicomProfile`](#dicomprofile); `philips`: [`DicomProfile`](#dicomprofile); `siemens`: [`DicomProfile`](#dicomprofile); `strict`: [`DicomProfile`](#dicomprofile); \}\>
+
+Frozen namespace of every built-in profile: three vendor private-dictionary
+overlays (`ge`, `siemens`, `philips`) and two posture presets (`strict`,
+`lenient`). Pass one straight to `parseDicom`.
+
+#### Example
+
+```ts
+import { parseDicom, profiles } from "@cosyte/dicom";
+const ds = parseDicom(buf, { profile: profiles.siemens });
+console.log(profiles.siemens.describe?.());
+```
+
+***
+
+### SERIALIZE\_ERROR\_CODES
+
+> `const` **SERIALIZE\_ERROR\_CODES**: `object`
+
+Stable string codes the serializer may throw. Narrow on
+[DicomSerializeError.code](#code-4) to react to a specific failure.
+
+#### Type Declaration
+
+##### DICOM\_SERIALIZE\_DIRECTORY\_OFFSET\_DEFLATED
+
+> `readonly` **DICOM\_SERIALIZE\_DIRECTORY\_OFFSET\_DEFLATED**: `"DICOM_SERIALIZE_DIRECTORY_OFFSET_DEFLATED"` = `"DICOM_SERIALIZE_DIRECTORY_OFFSET_DEFLATED"`
+
+##### DICOM\_SERIALIZE\_DIRECTORY\_OFFSET\_UNRESOLVED
+
+> `readonly` **DICOM\_SERIALIZE\_DIRECTORY\_OFFSET\_UNRESOLVED**: `"DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED"` = `"DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED"`
+
+##### DICOM\_SERIALIZE\_INVALID\_ENCAPSULATED\_PIXEL\_DATA
+
+> `readonly` **DICOM\_SERIALIZE\_INVALID\_ENCAPSULATED\_PIXEL\_DATA**: `"DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA"` = `"DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA"`
+
+##### DICOM\_SERIALIZE\_MISSING\_TRANSFER\_SYNTAX
+
+> `readonly` **DICOM\_SERIALIZE\_MISSING\_TRANSFER\_SYNTAX**: `"DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX"` = `"DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX"`
+
+##### DICOM\_SERIALIZE\_UNSUPPORTED\_TRANSFER\_SYNTAX
+
+> `readonly` **DICOM\_SERIALIZE\_UNSUPPORTED\_TRANSFER\_SYNTAX**: `"DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX"` = `"DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX"`
+
+##### DICOM\_SERIALIZE\_VALUE\_TOO\_LONG\_FOR\_VR
+
+> `readonly` **DICOM\_SERIALIZE\_VALUE\_TOO\_LONG\_FOR\_VR**: `"DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR"` = `"DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR"`
+
+#### Example
+
+```ts
+import { SERIALIZE_ERROR_CODES } from "@cosyte/dicom";
+SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX; // "DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX"
+```
+
+***
+
+### VALUE\_ERROR\_CODES
+
+> `const` **VALUE\_ERROR\_CODES**: `object`
+
+Stable string codes the domain helpers may throw. Narrow on
+[DicomValueError.code](#code-5) to react to a specific contract violation.
+
+#### Type Declaration
+
+##### DICOM\_VALUE\_FRAME\_INDEX\_OUT\_OF\_RANGE
+
+> `readonly` **DICOM\_VALUE\_FRAME\_INDEX\_OUT\_OF\_RANGE**: `"DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE"` = `"DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE"`
+
+##### DICOM\_VALUE\_MISSING\_REQUIRED\_FUNCTIONAL\_GROUP
+
+> `readonly` **DICOM\_VALUE\_MISSING\_REQUIRED\_FUNCTIONAL\_GROUP**: `"DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP"` = `"DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP"`
+
+#### Example
+
+```ts
+import { VALUE_ERROR_CODES } from "@cosyte/dicom";
+VALUE_ERROR_CODES.DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE; // "DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE"
+```
+
+***
+
+### VERSION
+
+> `const` **VERSION**: `string` = `"0.1.18"`
+
+The version of `@cosyte/dicom`, the same as its `package.json` `version`. The `version` script
+writes it with `cosyte-process sync-version` in the commit that bumps the package.
+
+#### Example
+
+```ts
+import { VERSION } from "@cosyte/dicom";
+typeof VERSION; // => "string"
+```
+
+***
+
+### ~~WARNING\_CODES~~
+
+> `const` **WARNING\_CODES**: *typeof* [`DICOM_WARNING_CODES`](#dicom_warning_codes) = `DICOM_WARNING_CODES`
+
+The old name of [DICOM\_WARNING\_CODES](#dicom_warning_codes).
+
+#### Deprecated
+
+Use `DICOM_WARNING_CODES`. Removed in the next minor release.
+
+#### Example
+
+```ts
+import { DICOM_WARNING_CODES } from "@cosyte/dicom";
+DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE; // "DICOM_MISSING_PREAMBLE"
 ```
 
 ## Functions
@@ -6160,7 +6433,7 @@ if (v?.kind === "numbers") console.log(v.values[0]);
 
 ### decodeText()
 
-> **decodeText**(`bytes`, `terms`): `string`
+> **decodeText**(`input`, `terms`): `string`
 
 Decode bytes to a string under the Specific Character Set terms, never
 throwing.
@@ -6185,9 +6458,9 @@ unsupported label falls back to UTF-8, then to Latin-1 (1:1, cannot fail).
 
 #### Parameters
 
-##### bytes
+##### input
 
-`Buffer`
+`Uint8Array`
 
 ##### terms
 
@@ -6209,27 +6482,27 @@ decodeText(Buffer.from([0x1b, 0x24, 0x42, 0x3b, 0x33, 0x1b, 0x28, 0x42]), ["", "
 
 ***
 
-### defineProfile()
+### defineDicomProfile()
 
-> **defineProfile**(`opts`): [`Profile`](#profile-2)
+> **defineDicomProfile**(`opts`): [`DicomProfile`](#dicomprofile)
 
-Build a frozen [Profile](#profile-2) from a validated options object.
+Build a frozen [DicomProfile](#dicomprofile) from a validated options object.
 
 #### Parameters
 
 ##### opts
 
-[`DefineProfileOptions`](#defineprofileoptions)
+[`DefineDicomProfileOptions`](#definedicomprofileoptions)
 
 #### Returns
 
-[`Profile`](#profile-2)
+[`DicomProfile`](#dicomprofile)
 
 #### Example
 
 ```ts
-import { defineProfile, parseDicom } from "@cosyte/dicom";
-const acme = defineProfile({
+import { defineDicomProfile, parseDicom } from "@cosyte/dicom";
+const acme = defineDicomProfile({
   name: "acme",
   description: "ACME PACS quirks",
   privateTags: {
@@ -6291,7 +6564,7 @@ carries `(0028,7FE0)` is de-identified like any other, and keeps it.
 
 #### Throws
 
-(`UNSUPPORTED_TRANSFER_SYNTAX`) for a `Dataset`
+(`DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`) for a `Dataset`
   whose File Meta Transfer Syntax UID is one of the four JPIP Referenced
   syntaxes, whatever the options; its message is a fixed string. Checked
   first, so it is the code such a call gets even when its options are
@@ -6299,16 +6572,16 @@ carries `(0028,7FE0)` is de-identified like any other, and keeps it.
 
 #### Throws
 
-(`INVALID_OPTIONS`) for an unknown Retain option,
+(`DICOM_DEIDENT_INVALID_OPTIONS`) for an unknown Retain option,
   for both PS3.15 §E.3.6 temporal Options in one call, or for a malformed
   `uidRoot`.
 
 #### Throws
 
-(`VALUE_TOO_LONG_FOR_VR`) when the run
+(`DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR`) when the run
   re-encodes a Sequence Item, under an Explicit VR syntax, that keeps a Private
   Creator Data Element whose value is longer than 65,534 bytes. Only a
-  `RetainSafePrivate` run whose `Profile` names a creator that long keeps one;
+  `RetainSafePrivate` run whose `DicomProfile` names a creator that long keeps one;
   PS3.5 2026c section 6.2.2 forbids the `UN` such a value is otherwise written
   as, so the Item has no encoding. The same element at the root is returned,
   and `serializeDicom` refuses it with the same code.
@@ -6370,34 +6643,34 @@ The Data Set, read by `parseDicom`.
 
 #### Throws
 
-rather than guess: `INVALID_JSON` for an object of another shape,
-  `UNSUPPORTED_TRANSFER_SYNTAX` for a Transfer Syntax other than the four uncompressed and
-  Deflated ones, `UNSUPPORTED_VR` for an `SV` or `UV` `Value`, whose form we have not read in a
+rather than guess: `DICOM_JSON_INVALID_JSON` for an object of another shape,
+  `DICOM_JSON_UNSUPPORTED_TRANSFER_SYNTAX` for a Transfer Syntax other than the four uncompressed and
+  Deflated ones, `DICOM_JSON_UNSUPPORTED_VR` for an `SV` or `UV` `Value`, whose form we have not read in a
   pinned copy of PS3.18 and which a JSON number does not hold past 2^53, or a VR PS3.5 does not
   define,
-  `BULK_DATA_UNRESOLVED` for a `BulkDataURI` nothing resolved, `UNSUPPORTED_CHARACTER_SET` for
+  `DICOM_JSON_BULK_DATA_UNRESOLVED` for a `BulkDataURI` nothing resolved, `DICOM_JSON_UNSUPPORTED_CHARACTER_SET` for
   text its Specific Character Set is not encoded under here or that the written Data Set does
   not read back as (a character past U+007F under the default repertoire, which is ISO-IR 6, a
   C1 code point under `ISO_IR 100`, which no set defines, or a lone surrogate under
-  `ISO_IR 192`), `UNSUPPORTED_BYTE_ORDER` for an
+  `ISO_IR 192`), `DICOM_JSON_UNSUPPORTED_BYTE_ORDER` for an
   `OW`, `OF`, `OD`, `OL` or `OV` `InlineBinary` under Explicit VR Big Endian, whose byte order
-  the annex leaves open, `UNREPRESENTABLE_NUMBER` for
+  the annex leaves open, `DICOM_JSON_UNREPRESENTABLE_NUMBER` for
   a number out of its VR's range (an `IS` string's included) or an `FL` number float32 does not
-  hold, `MALFORMED_VALUE` for a `DS` or `IS` string, given or fetched, that is not one or is
-  longer than its VR allows, or bulk data that is not a whole number of values of its VR, `VALUE_TOO_LONG` for a
-  value its Value Length Field cannot hold, and `VR_MISMATCH` for an attribute whose VR the
+  hold, `DICOM_JSON_MALFORMED_VALUE` for a `DS` or `IS` string, given or fetched, that is not one or is
+  longer than its VR allows, or bulk data that is not a whole number of values of its VR, `DICOM_JSON_VALUE_TOO_LONG` for a
+  value its Value Length Field cannot hold, and `DICOM_JSON_VR_MISMATCH` for an attribute whose VR the
   written Data Set does not read back with, as under Implicit VR Little Endian, where no VR is
   written. One value holding a delimiter its VR splits on (a backslash in a multi-valued string
-  or a Person Name, an `=` in a Person Name group) is `INVALID_JSON`, never split, and so is a
+  or a Person Name, an `=` in a Person Name group) is `DICOM_JSON_INVALID_JSON`, never split, and so is a
   tag in group `0001`, `0003`, `0005`, `0007` or `FFFF`. A Specific
   Character Set of more than one value, or one we do not carry (an ISO 2022 term, `GB18030`,
-  `GBK`), at any depth, is `UNSUPPORTED_CHARACTER_SET`; an `InlineBinary` on a VR that is not
-  binary, or a `BulkDataURI` on a VR F.2.2 does not name or beside a `Value`, is `INVALID_JSON`;
+  `GBK`), at any depth, is `DICOM_JSON_UNSUPPORTED_CHARACTER_SET`; an `InlineBinary` on a VR that is not
+  binary, or a `BulkDataURI` on a VR F.2.2 does not name or beside a `Value`, is `DICOM_JSON_INVALID_JSON`;
   text, given or fetched, holding a control character its VR does not allow, ESC among them, is
-  `MALFORMED_VALUE`, and fetched text bytes its set does not define are
-  `UNSUPPORTED_CHARACTER_SET` (bytes that are not UTF-8 under `ISO_IR 192` `MALFORMED_VALUE`); Sequences nested more than 64 deep
-  are `NESTING_TOO_DEEP`; and any other error, one the `resolveBulkData` option threw included,
-  is `CONVERSION_FAILED`: no other error leaves this function.
+  `DICOM_JSON_MALFORMED_VALUE`, and fetched text bytes its set does not define are
+  `DICOM_JSON_UNSUPPORTED_CHARACTER_SET` (bytes that are not UTF-8 under `ISO_IR 192` `DICOM_JSON_MALFORMED_VALUE`); Sequences nested more than 64 deep
+  are `DICOM_JSON_NESTING_TOO_DEEP`; and any other error, one the `resolveBulkData` option threw included,
+  is `DICOM_JSON_CONVERSION_FAILED`: no other error leaves this function.
 
 #### Example
 
@@ -6558,21 +6831,21 @@ Implementation signature. Public JSDoc lives on the overloads above.
 
 #### Call Signature
 
-> **parseDicom**(`input`): [`Dataset`](#dataset)
+> **parseDicom**(`input`, `options?`): [`Dataset`](#dataset)
 
 Parse a DICOM Part 10 buffer into a structural [Dataset](#dataset).
 
 Lenient by default: recoverable deviations (missing preamble, File Meta
 group-length mismatch, odd-length value, etc.) are pushed into
-`ds.warnings` with stable codes from `WARNING_CODES`. Four unrecoverable
+`ds.warnings` with stable codes from `DICOM_WARNING_CODES`. Four unrecoverable
 structural failures throw `DicomParseError`:
 
-  - `EMPTY_INPUT`: empty `Buffer | Uint8Array | ArrayBuffer`.
-  - `NOT_DICOM_PART_10`: input lacks both `DICM` magic at offset 128 and
+  - `DICOM_EMPTY_INPUT`: an empty `Uint8Array` (a Node `Buffer` is one).
+  - `DICOM_NOT_PART_10`: input lacks both `DICM` magic at offset 128 and
     a recognizable `(0002,0000)` File Meta Group Length at offset 0.
-  - `INVALID_FILE_META`: File Meta is truncated or `(0002,0010)`
+  - `DICOM_INVALID_FILE_META`: File Meta is truncated or `(0002,0010)`
     Transfer Syntax UID is missing.
-  - `UNSUPPORTED_TRANSFER_SYNTAX`: Transfer Syntax UID is none of the
+  - `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`: Transfer Syntax UID is none of the
     supported ones: the four native syntaxes (`1.2.840.10008.1.2`,
     `…1.2.1`, `…1.2.2`, `…1.2.1.99`), every encapsulated Pixel Data
     syntax PS3.5 2026c section A.4 names (JPEG, JPEG-LS, JPEG 2000, HTJ2K,
@@ -6606,7 +6879,11 @@ reading the rest of the file at all.
 
 ###### input
 
-`ArrayBuffer` \| `Buffer`\<`ArrayBufferLike`\> \| `Uint8Array`\<`ArrayBufferLike`\>
+`Uint8Array`
+
+###### options?
+
+[`DicomParseOptions`](#dicomparseoptions)
 
 ##### Returns
 
@@ -6615,19 +6892,18 @@ reading the rest of the file at all.
 ##### Example
 
 ```ts
-import { parseDicom, WARNING_CODES, DicomParseError } from "@cosyte/dicom";
+import { parseDicom, DICOM_WARNING_CODES, DicomParseError } from "@cosyte/dicom";
 import { readFileSync } from "node:fs";
 
-// Three input shapes: Buffer, Uint8Array, ArrayBuffer.
+// Any Uint8Array, a Node Buffer included.
 const bytes = readFileSync("study.dcm");
 const ds1 = parseDicom(bytes);
 const ds2 = parseDicom(new Uint8Array(bytes));
-const ds3 = parseDicom(bytes.buffer);
 
 // Inspect File Meta + warnings.
 console.log(ds1.fileMeta?.transferSyntaxUID);
 for (const w of ds1.warnings) {
-  if (w.code === WARNING_CODES.DICOM_MISSING_PREAMBLE) {
+  if (w.code === DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE) {
     console.warn("bare File Meta input at offset", w.position.byteOffset);
   }
 }
@@ -6640,102 +6916,41 @@ try {
   });
 } catch (err) {
   if (err instanceof DicomParseError) {
-    console.error(err.code, err.byteOffset, err.snippet);
+    console.error(err.code, err.byteOffset, err.offsetFrame);
   }
 }
 ```
 
 #### Call Signature
 
-> **parseDicom**(`input`, `options`): [`Dataset`](#dataset)
+> **parseDicom**(`input`, `options?`): [`Dataset`](#dataset)
 
-Parse a DICOM Part 10 buffer into a structural [Dataset](#dataset).
-
-Lenient by default: recoverable deviations (missing preamble, File Meta
-group-length mismatch, odd-length value, etc.) are pushed into
-`ds.warnings` with stable codes from `WARNING_CODES`. Four unrecoverable
-structural failures throw `DicomParseError`:
-
-  - `EMPTY_INPUT`: empty `Buffer | Uint8Array | ArrayBuffer`.
-  - `NOT_DICOM_PART_10`: input lacks both `DICM` magic at offset 128 and
-    a recognizable `(0002,0000)` File Meta Group Length at offset 0.
-  - `INVALID_FILE_META`: File Meta is truncated or `(0002,0010)`
-    Transfer Syntax UID is missing.
-  - `UNSUPPORTED_TRANSFER_SYNTAX`: Transfer Syntax UID is none of the
-    supported ones: the four native syntaxes (`1.2.840.10008.1.2`,
-    `…1.2.1`, `…1.2.2`, `…1.2.1.99`), every encapsulated Pixel Data
-    syntax PS3.5 2026c section A.4 names (JPEG, JPEG-LS, JPEG 2000, HTJ2K,
-    RLE, MPEG, HEVC, JPEG XL, Deflated Image Frame, Encapsulated
-    Uncompressed), and the four JPIP Referenced syntaxes of sections A.6,
-    A.7, A.11 and A.12. The SMPTE ST 2110 syntaxes and every retired UID
-    stay refused.
-
-An object under a section A.4 syntax is read under Explicit VR Little Endian
-rules, as A.4 requires: its metadata is fully readable, and its Pixel Data
-fragments are handed back as opaque, undecoded bytes by
-[readPixelDataFragments](#readpixeldatafragments). **No pixel is ever decoded.**
-
-An object under a JPIP Referenced syntax is read the same way for metadata:
-sections A.6 and A.11 make the Data Set Explicit VR Little Endian, and
-sections A.7 and A.12 deflate that Data Set per RFC 1951, so it is inflated
-first under the Deflated reader's decompression cap. Its Pixel Data Provider
-URL (0028,7FE0) is returned as the `UR` element the file carries and is
-**never fetched, resolved or validated**. The object is read-only here:
-`serializeDicom` refuses to write the four JPIP syntaxes, and `deidentify`
-refuses to de-identify an object under one of them.
-
-Pass `{ strict: true }` to escalate every Tier-2 warning to a thrown
-`DicomParseError` carrying the warning code.
-
-Pass `{ stopBeforeTag: "7FE00010" }` to stop before Pixel Data and read only
-the header; `readDicomHeader` does that from a file or a stream without
-reading the rest of the file at all.
+Parse a DICOM Part 10 file held in an `ArrayBuffer`.
 
 ##### Parameters
 
 ###### input
 
-`ArrayBuffer` \| `Buffer`\<`ArrayBufferLike`\> \| `Uint8Array`\<`ArrayBufferLike`\>
+`ArrayBuffer`
 
-###### options
+###### options?
 
-[`ParseOptions`](#parseoptions)
+[`DicomParseOptions`](#dicomparseoptions)
 
 ##### Returns
 
 [`Dataset`](#dataset)
 
+##### Deprecated
+
+Pass a `Uint8Array` instead: `parseDicom(new Uint8Array(arrayBuffer))`. An
+`ArrayBuffer` is accepted for one more minor release.
+
 ##### Example
 
 ```ts
-import { parseDicom, WARNING_CODES, DicomParseError } from "@cosyte/dicom";
-import { readFileSync } from "node:fs";
-
-// Three input shapes: Buffer, Uint8Array, ArrayBuffer.
-const bytes = readFileSync("study.dcm");
-const ds1 = parseDicom(bytes);
-const ds2 = parseDicom(new Uint8Array(bytes));
-const ds3 = parseDicom(bytes.buffer);
-
-// Inspect File Meta + warnings.
-console.log(ds1.fileMeta?.transferSyntaxUID);
-for (const w of ds1.warnings) {
-  if (w.code === WARNING_CODES.DICOM_MISSING_PREAMBLE) {
-    console.warn("bare File Meta input at offset", w.position.byteOffset);
-  }
-}
-
-// Strict mode + onWarning callback.
-try {
-  parseDicom(bytes, {
-    strict: true,
-    onWarning: (w) => console.error(w.code, "at offset", w.position.byteOffset),
-  });
-} catch (err) {
-  if (err instanceof DicomParseError) {
-    console.error(err.code, err.byteOffset, err.snippet);
-  }
-}
+import { parseDicom } from "@cosyte/dicom";
+const ds = parseDicom(new Uint8Array(arrayBuffer));
 ```
 
 ***
@@ -6770,7 +6985,7 @@ pn.alphabetic.namePrefix; // "Dr"
 
 ### parseSpecificCharacterSet()
 
-> **parseSpecificCharacterSet**(`bytes`): readonly `string`[]
+> **parseSpecificCharacterSet**(`input`): readonly `string`[]
 
 Parse a `(0008,0005)` Specific Character Set value (a `CS`, possibly
 multi-valued via ``) into its trimmed **defined terms**.
@@ -6790,9 +7005,9 @@ could not map and skips the withheld marker for the same reason.
 
 #### Parameters
 
-##### bytes
+##### input
 
-`Buffer`
+`Uint8Array`
 
 #### Returns
 
@@ -6895,7 +7110,7 @@ the stream makes them: one that hands over the whole file in one chunk has alrea
 file in memory.
 
 `options.maxBytes` bounds what is read: past it, with the stop not found, the read ends with a
-`RangeError`. Set it for a source you do not trust.
+`DicomParseError` coded `DICOM_HEADER_LIMIT_REACHED`. Set it for a source you do not trust.
 
 #### Parameters
 
@@ -6963,11 +7178,11 @@ treating the list as complete.
 
 #### Throws
 
-with code `INVALID_FILE_META` when the element's
+with code `DICOM_INVALID_FILE_META` when the element's
   bytes are not an Item stream (an Item header cut short, an Item reaching past
   the bytes, or a tag other than `(FFFE,E000)` / `(FFFE,E0DD)`). `parseDicom`
   refuses such bytes itself, so only a hand-built `Element` reaches this; the
-  error carries no fragment byte and no length outside its 16-byte `snippet`.
+  error carries no fragment byte and no length.
 
 #### Example
 
@@ -7024,28 +7239,38 @@ resolveDecoderLabel(undefined); // "latin1"
 
 ### serializeDicom()
 
-> **serializeDicom**(`ds`): `Buffer`
+> **serializeDicom**(`ds`, `options?`): `Uint8Array`
 
-Serialize a [Dataset](#dataset) to a spec-clean DICOM Part 10 `Buffer`.
+Serialize a [Dataset](#dataset) to DICOM Part 10 bytes, writing the Data
+Set as it was read unless `options.normalize` asks for it to be normalized.
 
-The dataset's transfer syntax is preserved (no transcoding): pixel-data
-fragments are written back byte-for-byte, nested sequences carry the same
-bytes with each Item's Data Elements in ascending tag order, and scalar values
-are re-emitted with correct even-length padding and File Meta group length.
-Pure function - the input `Dataset` is never mutated.
+The dataset's transfer syntax is preserved (no transcoding) and pixel-data
+fragments are written back byte for byte. Pure function: the input `Dataset`
+is never mutated.
 
-**Element order.** Every Data Set is written in ascending tag order
-(PS3.5 2026c §7.1, §7.5.1): the root, and the Data Set of every Item in every
-Sequence the writer can walk on the wire, at every depth up to
-`NESTING_DEPTH_LIMIT`. Items stay in their order (PS3.5 2026c §7.5) and no
-value changes; only whole element spans move, and only where the parsed
-`items` match the bytes, so the output reads back as the source did. Limits:
+**As read, the default.** Every Data Set, the root and every Item's, is
+written in the order it was read; a value the parser read at an odd length
+is written at that length, while a value built in code (one `deidentify`
+replaced, a hand-built `Element`) is padded to even length; and a retired group length `(gggg,0000)` is kept
+while it still states the length of its group as written. One whose group a
+change made shorter or longer (`deidentify` removing an element, say) would
+be false in the output, and is left out. So `parseDicom(serializeDicom(ds))`
+reads every element back where `ds` had it.
+
+**Normalized, with `{ normalize: true }`.** Every Data Set is written in
+ascending tag order (PS3.5 2026c §7.1, §7.5.1): the root, and the Data Set of
+every Item in every Sequence the writer can walk on the wire, at every depth
+up to `NESTING_DEPTH_LIMIT`. Items stay in their order (PS3.5 2026c §7.5) and
+no value changes; only whole element spans move, and only where the parsed
+`items` match the bytes, so the output reads back as the source did. Odd-length
+root values are padded to even length (PS3.5 §6.2) and retired group lengths
+are left out (PS3.5 §7.2). Limits:
 a tag repeated inside an Item is kept twice, in source order, so that output
 still breaks PS3.5 2026c §7.1's "at most once"; a Sequence whose Item stream
 cannot be walked to exactly its end, one nested past the bound, one whose
 `items` do not match its bytes (a Sequence the parser did not descend, for
 one), and any `UN`-carried Sequence (under Implicit VR LE that includes a
-private Sequence inside an Item, even one a `Profile` resolved to `SQ`, since
+private Sequence inside an Item, even one a `DicomProfile` resolved to `SQ`, since
 a default read resolves its tag to `UN`) are written as read, unordered; an
 element whose own bytes do not show where a reader ends it (an
 undefined-length `UN` the parser could not read as a Sequence, or a value
@@ -7057,6 +7282,12 @@ see; and an element the parser relocated because a length lied is ordered
 where it was placed, since ordering cannot recover an order the source
 destroyed.
 
+**In both modes** the 128-byte preamble is written as zeros (the model does
+not keep the one read), the File Meta group is rebuilt in ascending tag order
+with a correct `(0002,0000)` group length (see encodeFileMeta), and a
+value past 65,534 bytes in a VR with a 16-bit Value Length Field is written
+as `UN` (PS3.5 2026c section 6.2.2), padded.
+
 **Encapsulated objects.** Under every Transfer Syntax PS3.5 2026c section A.4
 names (JPEG, JPEG-LS, JPEG 2000, HTJ2K, RLE and the rest: the list `parseDicom`
 reads), the File Meta Transfer Syntax UID is kept, the Data Set is written as
@@ -7066,7 +7297,7 @@ fragment Items byte for byte and in order, then a zero-length Sequence
 Delimitation Item. Nothing is decoded, transcoded or re-framed, and no offset
 table is interpreted or rebuilt. The limit sits with it: a top-level Data Set
 that section A.4 does not allow is refused with
-`INVALID_ENCAPSULATED_PIXEL_DATA` rather than repaired, which includes a
+`DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA` rather than repaired, which includes a
 fragment stream `parseDicom` read with `DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED`,
 an odd Item Length, an empty fragment, native or absent top-level Pixel Data,
 and Float or Double Float Pixel Data. Pixel Data nested in a Sequence Item is
@@ -7094,9 +7325,8 @@ convention for its bytes to be encoded correctly.
 over the *modeled* surface (every dataset element + the typed
 "../dataset/file-meta".FileMeta fields plus any non-modeled File Meta
 elements preserved on `extraElements`), not a byte-exact copy of the original
-file: the 128-byte preamble is normalized to zeros, the File Meta group is
-rebuilt in ascending tag order (modeled fields + `extraElements` - see
-encodeFileMeta), the Data Sets are ordered as above, odd-length values
+file: the preamble and the File Meta group are written as described above in
+both modes, and under `normalize` the Data Sets are ordered, odd-length values
 are padded even, and retired `(gggg,0000)` group lengths are dropped.
 
 #### Parameters
@@ -7105,22 +7335,26 @@ are padded even, and retired `(gggg,0000)` group lengths are dropped.
 
 [`Dataset`](#dataset)
 
+##### options?
+
+[`SerializeDicomOptions`](#serializedicomoptions) = `{}`
+
 #### Returns
 
-`Buffer`
+`Uint8Array`
 
 #### Throws
 
-with code `MISSING_TRANSFER_SYNTAX` when
+with code `DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX` when
   the dataset has no File Meta Transfer Syntax UID,
-  `UNSUPPORTED_TRANSFER_SYNTAX` when that UID is neither one of the four
-  native syntaxes nor a section A.4 one, `INVALID_ENCAPSULATED_PIXEL_DATA`
+  `DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX` when that UID is neither one of the four
+  native syntaxes nor a section A.4 one, `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA`
   when it is a section A.4 one and the top-level Pixel Data is not a fragment
-  stream section A.4 allows, `DIRECTORY_OFFSET_UNRESOLVED` when a DICOMDIR
+  stream section A.4 allows, `DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED` when a DICOMDIR
   carries an offset that is not zero and names no Directory Record the
   `Dataset` holds, or is not one 32-bit unsigned integer (never written stale
-  or as zero), or `DIRECTORY_OFFSET_DEFLATED` when a DICOMDIR under Deflated
-  Explicit VR LE carries a non-zero offset, or `VALUE_TOO_LONG_FOR_VR` when a
+  or as zero), or `DICOM_SERIALIZE_DIRECTORY_OFFSET_DEFLATED` when a DICOMDIR under Deflated
+  Explicit VR LE carries a non-zero offset, or `DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR` when a
   Private Creator Data Element under an Explicit VR syntax, or a File Meta
   Information element under any, has a value past 65,534 bytes in a VR with a
   16-bit Value Length Field (PS3.5 2026c section 6.2.2 forbids the `UN` such a
@@ -7131,7 +7365,8 @@ with code `MISSING_TRANSFER_SYNTAX` when
 ```ts
 import { parseDicom, serializeDicom } from "@cosyte/dicom";
 const ds = parseDicom(buf);
-const out = serializeDicom(ds); // spec-clean Part 10, same transfer syntax
+const out = serializeDicom(ds); // the Data Set as read, same transfer syntax
+const tidy = serializeDicom(ds, { normalize: true }); // ascending, padded
 // parseDicom(out) re-reads to a structurally-equal dataset.
 ```
 
@@ -7174,7 +7409,7 @@ The JSON text.
 
 #### Throws
 
-with `CONVERSION_FAILED` for a value `JSON.stringify` cannot
+with `DICOM_JSON_CONVERSION_FAILED` for a value `JSON.stringify` cannot
   write, such as a `bigint` or a cycle, for an error a `toJSON` method throws, and where the
   Data Set's own `toJSON` leaves no text; the error it replaces is not kept.
 
@@ -7296,18 +7531,18 @@ The Data Set as a DICOM JSON object.
 
 #### Throws
 
-rather than change or guess a value: `UNSUPPORTED_VR` for `SV`
-  and `UV` values, whose form we have not read in a pinned copy of PS3.18, `UNSUPPORTED_ELEMENT` for encapsulated Pixel Data the `bulkDataUri` option gives no
-  URI, or another undefined-length value that is not a read Sequence, `UNSUPPORTED_BYTE_ORDER` for an `OW`, `OF`, `OD`, `OL` or `OV`
-  value under Explicit VR Big Endian, `UNREPRESENTABLE_NUMBER` for NaN, an infinity, an `FL` or
+rather than change or guess a value: `DICOM_JSON_UNSUPPORTED_VR` for `SV`
+  and `UV` values, whose form we have not read in a pinned copy of PS3.18, `DICOM_JSON_UNSUPPORTED_ELEMENT` for encapsulated Pixel Data the `bulkDataUri` option gives no
+  URI, or another undefined-length value that is not a read Sequence, `DICOM_JSON_UNSUPPORTED_BYTE_ORDER` for an `OW`, `OF`, `OD`, `OL` or `OV`
+  value under Explicit VR Big Endian, `DICOM_JSON_UNREPRESENTABLE_NUMBER` for NaN, an infinity, an `FL` or
   `FD` negative zero, a `DS` or `IS` value that is not a number, or an `IS` that no JSON number
-  holds exactly, `MALFORMED_VALUE` for a binary value whose length is not a whole number of values, a
+  holds exactly, `DICOM_JSON_MALFORMED_VALUE` for a binary value whose length is not a whole number of values, a
   Person Name of more than three groups or text its Specific Character Set does not decode,
-  `UNSUPPORTED_CHARACTER_SET` for a Specific Character Set of more than one value or one we do
-  not carry, at any depth, `BULK_DATA_URI_REQUIRED` for a bulk value with no URI and no
-  `inlineBulkData`, `INVALID_OPTION` for a `fallbackCharacterSet` outside
+  `DICOM_JSON_UNSUPPORTED_CHARACTER_SET` for a Specific Character Set of more than one value or one we do
+  not carry, at any depth, `DICOM_JSON_BULK_DATA_URI_REQUIRED` for a bulk value with no URI and no
+  `inlineBulkData`, `DICOM_JSON_INVALID_OPTION` for a `fallbackCharacterSet` outside
   `FALLBACK_CHARACTER_SETS` or a `fallbackCharacterSetForUnknown` that is not a boolean given with
-  one, and `CONVERSION_FAILED` for any other error, one the `bulkDataUri` option
+  one, and `DICOM_JSON_CONVERSION_FAILED` for any other error, one the `bulkDataUri` option
   threw included.
 
 #### Example

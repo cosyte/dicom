@@ -11,7 +11,7 @@
  *   - Decompression-bomb mitigation (256 MiB cap; tested
  *     against a 1 KiB cap via `parseDeflatedLEWithCap` for tractability).
  *   - Stream-corruption mitigation (random non-deflate bytes
- *     throw `INVALID_FILE_META`, NOT a raw zlib `RangeError`).
+ *     throw `DICOM_INVALID_FILE_META`, NOT a raw zlib `RangeError`).
  *   - `inflateRawSync` invariant (NOT `inflateSync`) - verified by the
  *     symmetry of the round-trip test (encoder uses `deflateRawSync`,
  *     parser must use `inflateRawSync` for the round-trip to succeed) +
@@ -27,11 +27,12 @@ import { type Dataset } from "../../src/dataset/dataset.js";
 import { type Element } from "../../src/dataset/element.js";
 import { type Tag } from "../../src/dictionary/types.js";
 import { parseDeflatedLEWithCap } from "../../src/parser/deflated-le.js";
-import { DicomParseError, FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
+import { DicomParseError, DICOM_FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
 import { makeEmitter } from "../../src/parser/emit.js";
 import { parseDicom } from "../../src/parser/index.js";
 import { type ParseContext } from "../../src/parser/types.js";
-import { WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 interface DatasetWithElements {
   readonly _elements: ReadonlyMap<Tag, Element>;
@@ -70,7 +71,7 @@ describe("parseDeflatedLE - Deflated Explicit VR LE happy path", () => {
     expect(el).toBeDefined();
     expect(el?.vr).toBe("PN");
     expect(el?.length).toBe(8);
-    expect(el?.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(el?.rawBytes)?.toString("ascii")).toBe("DOE^JANE");
   });
 
   it("round-trips multiple elements (PN + UI)", () => {
@@ -86,7 +87,7 @@ describe("parseDeflatedLE - Deflated Explicit VR LE happy path", () => {
 
     const pn = elementsOf(ds).get("00100010");
     const ui = elementsOf(ds).get("00080018");
-    expect(pn?.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(pn?.rawBytes)?.toString("ascii")).toBe("DOE^JANE");
     expect(ui?.vr).toBe("UI");
   });
 });
@@ -101,7 +102,7 @@ describe("parseDeflatedLE - position.deflated annotation", () => {
 
     const ds = parseDicom(buf);
 
-    const vrMismatch = ds.warnings.find((w) => w.code === WARNING_CODES.DICOM_VR_MISMATCH);
+    const vrMismatch = ds.warnings.find((w) => w.code === DICOM_WARNING_CODES.DICOM_VR_MISMATCH);
     expect(vrMismatch).toBeDefined();
     expect(vrMismatch?.position.deflated).toBe(true);
   });
@@ -118,7 +119,7 @@ describe("parseDeflatedLE - position.deflated annotation", () => {
     const ds = parseDicom(buf);
 
     const fmWarn = ds.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
     );
     expect(fmWarn).toBeDefined();
     expect(fmWarn?.position.fileMeta).toBe(true);
@@ -149,14 +150,14 @@ describe("parseDeflatedLE - strict-mode escalation through inner emit", () => {
     parseDicom(buf, { onWarning });
 
     const calls = onWarning.mock.calls.map((c) => c[0] as DicomParseWarning);
-    const vrMismatch = calls.find((w) => w.code === WARNING_CODES.DICOM_VR_MISMATCH);
+    const vrMismatch = calls.find((w) => w.code === DICOM_WARNING_CODES.DICOM_VR_MISMATCH);
     expect(vrMismatch).toBeDefined();
     expect(vrMismatch?.position.deflated).toBe(true);
   });
 });
 
 describe("parseDeflatedLE - decompression-bomb cap", () => {
-  it("throws INVALID_FILE_META when inflated output exceeds the cap", () => {
+  it("throws DICOM_INVALID_FILE_META when inflated output exceeds the cap", () => {
     // Build a payload whose inflation exceeds a 1 KiB cap. ~2 KiB of
     // identical bytes deflates to a tiny buffer (the classic deflate-bomb
     // shape).
@@ -174,7 +175,7 @@ describe("parseDeflatedLE - decompression-bomb cap", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(DicomParseError);
       const e = err as DicomParseError;
-      expect(e.code).toBe(FATAL_CODES.INVALID_FILE_META);
+      expect(e.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
       expect(e.message).toMatch(/exceeds/i);
       expect(e.message).toMatch(/1024/);
       expect(e.byteOffset).toBe(64);
@@ -183,7 +184,7 @@ describe("parseDeflatedLE - decompression-bomb cap", () => {
 });
 
 describe("parseDeflatedLE - stream corruption", () => {
-  it("throws INVALID_FILE_META on random non-deflate bytes (NOT a raw zlib error)", () => {
+  it("throws DICOM_INVALID_FILE_META on random non-deflate bytes (NOT a raw zlib error)", () => {
     const garbage = Buffer.from([
       0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
       0x0f,
@@ -200,12 +201,12 @@ describe("parseDeflatedLE - stream corruption", () => {
     }
     expect(caught).toBeInstanceOf(DicomParseError);
     const e = caught as DicomParseError;
-    expect(e.code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect(e.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
     expect(e.message).toMatch(/inflate/i);
     expect(e.byteOffset).toBe(32);
   });
 
-  it("throws INVALID_FILE_META end-to-end through parseDicom for corrupted deflated payload", () => {
+  it("throws DICOM_INVALID_FILE_META end-to-end through parseDicom for corrupted deflated payload", () => {
     // Build a valid Part 10 + File Meta header pointing at Deflated Explicit VR LE, but
     // append non-deflate gibberish as the dataset payload.
     const valid = buildDicom({
@@ -266,8 +267,8 @@ describe("parseDeflatedLE - copyValues honored through inflated parse", () => {
     // Both modes must yield correct values - `copyValues` only controls
     // backing-buffer detachment (Buffer.from vs Buffer.subarray), not the
     // observable bytes.
-    expect(elView?.rawBytes.toString("ascii")).toBe("DOE^JANE");
-    expect(elCopy?.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(elView?.rawBytes)?.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(elCopy?.rawBytes)?.toString("ascii")).toBe("DOE^JANE");
     // copyValues=false yields a Buffer.subarray view - the underlying
     // ArrayBuffer is the inflated buffer (size = inflated dataset).
     // copyValues=true yields a Buffer.from copy - the underlying

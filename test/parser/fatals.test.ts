@@ -16,12 +16,7 @@ import * as zlib from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
-import {
-  FATAL_CODES,
-  OFFSET_FRAMES,
-  buildSnippet,
-  type ParseFrame,
-} from "../../src/parser/errors.js";
+import { DICOM_FATAL_CODES, OFFSET_FRAMES, type ParseFrame } from "../../src/parser/errors.js";
 import {
   ENCAPSULATED_TRANSFER_SYNTAX_EDITION,
   ENCAPSULATED_TRANSFER_SYNTAX_UIDS,
@@ -56,15 +51,15 @@ function rootFrame(size: number): ParseFrame {
 }
 
 describe("the Tier-3 fatal registry", () => {
-  it("names only the four locked Tier-3 codes", () => {
+  it("names only codes of the fatal registry, and every one of them", () => {
     // The taxonomy is locked at four. A key is not a code - several keys share
-    // `INVALID_FILE_META` - so this asserts the mapping stays inside the lock
+    // `DICOM_INVALID_FILE_META` - so this asserts the mapping stays inside the lock
     // rather than asserting a one-to-one relation that was never intended.
     const codes = new Set(Object.values(FATAL_MESSAGES).map((entry) => entry.code));
     for (const code of codes) {
-      expect(Object.values(FATAL_CODES)).toContain(code);
+      expect(Object.values(DICOM_FATAL_CODES)).toContain(code);
     }
-    expect(codes.size).toBe(4);
+    expect(codes.size).toBe(Object.keys(DICOM_FATAL_CODES).length);
   });
 
   it("has no entry carrying a tag slot", () => {
@@ -121,9 +116,7 @@ describe("the Tier-3 fatal registry", () => {
   it("takes a frame OBJECT, so no factory can be handed bytes without the label beside them", () => {
     // The tenth instance. Every factory's first parameter is the `ParseFrame`
     // pair, never a bare `Buffer` beside a frame name, because two parameters
-    // are two chances to half-update - and the disagreement is silent: a snippet
-    // cut from the Item's slice and an offset labeled `"input"` both look
-    // right on their own.
+    // are two chances to half-update, and the disagreement is silent.
     //
     // 🛑 THIS IS THE OMISSION MODE AND NOT AN IMPOSSIBILITY PROOF, WHICH A
     // GRADED PASS CORRECTED. A caller that deliberately composes
@@ -145,22 +138,22 @@ describe("the Tier-3 fatal registry", () => {
     ]) {
       expect(declaredParameters(factory)[0], factory.name).toBe("frame");
     }
-    // And the pair really does travel: the published frame is the one whose
-    // bytes the snippet came from.
+    // And the pair really does travel, while no byte of the frame does.
     const slice: ParseFrame = {
       buffer: Buffer.from("MRN-11111 PATIENT", "latin1"),
       name: OFFSET_FRAMES.VALUE_SLICE,
     };
     const err = elementLengthExceedsBuffer(slice, 0);
     expect(err.offsetFrame).toBe(OFFSET_FRAMES.VALUE_SLICE);
-    expect(err.snippet).toBe(buildSnippet(slice.buffer, 0));
+    expect(err.snippet).toBe("");
+    expect(err.message).not.toContain("MRN");
 
     // And the honest limit, asserted rather than left to the title: a hand-made
     // mismatched pair renders faithfully.
     const mismatched: ParseFrame = { buffer: slice.buffer, name: OFFSET_FRAMES.INPUT };
     const mislabelled = elementLengthExceedsBuffer(mismatched, 0);
     expect(mislabelled.offsetFrame).toBe(OFFSET_FRAMES.INPUT);
-    expect(mislabelled.snippet).toBe(err.snippet);
+    expect(mislabelled.snippet).toBe("");
   });
 
   it("leaves no unsubstituted slot behind after a build", () => {
@@ -237,7 +230,7 @@ describe("the Tier-3 fatal registry", () => {
     const buf = rootFrame(0);
     // A UID PS3.6 publishes a name for: the name reads, the UID does not.
     const known = unsupportedTransferSyntax(buf, 0, "1.2.840.10008.1.2.4.50");
-    expect(known.message).toMatch(/^\[UNSUPPORTED_TRANSFER_SYNTAX\] Transfer Syntax /u);
+    expect(known.message).toMatch(/^\[DICOM_UNSUPPORTED_TRANSFER_SYNTAX\] Transfer Syntax /u);
     expect(known.message).not.toContain("1.2.840.10008.1.2.4.50");
     // A UID it does not: a fixed phrase, and still no echo. The probe is a
     // syntactically valid UID carrying a marker, because a malformed one might

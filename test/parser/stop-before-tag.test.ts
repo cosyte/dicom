@@ -1,5 +1,5 @@
 /**
- * `ParseOptions.stopBeforeTag`: the parse ends before the first top-level Data Element whose tag is
+ * `DicomParseOptions.stopBeforeTag`: the parse ends before the first top-level Data Element whose tag is
  * at or after the one asked for, says so with `DICOM_PARSE_STOPPED_BEFORE_TAG`, and everything it
  * read before that point is what a full parse reads.
  *
@@ -11,10 +11,10 @@ import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
 
 import {
-  defineProfile,
+  defineDicomProfile,
   DicomParseError,
   parseDicom,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   type Dataset,
   type DicomParseWarning,
 } from "../../src/index.js";
@@ -32,6 +32,7 @@ import {
   TS_EXPLICIT_LE,
   TS_IMPLICIT_LE,
 } from "../_helpers/build-dicomdir.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const IMPLICIT_LE = "1.2.840.10008.1.2";
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -95,7 +96,7 @@ function rows(ds: Dataset): Row[] {
     vr: e.vr,
     byteOffset: e.byteOffset,
     length: e.length,
-    raw: e.rawBytes.toString("hex"),
+    raw: bufferOf(e.rawBytes).toString("hex"),
   }));
 }
 
@@ -124,7 +125,7 @@ describe("parseDicom with stopBeforeTag", () => {
 
         expect(codes(stopped.warnings)).toEqual([
           ...codes(full.warnings),
-          WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG,
+          DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG,
         ]);
         const last = stopped.warnings.at(-1);
         expect(last?.position.byteOffset).toBe(pixel?.byteOffset);
@@ -154,7 +155,7 @@ describe("parseDicom with stopBeforeTag", () => {
     const stopped = parseDicom(file(IMPLICIT_LE), { stopBeforeTag: "00000000" });
     expect(stopped.elements()).toHaveLength(0);
     expect(stopped.fileMeta?.transferSyntaxUID).toBe(IMPLICIT_LE);
-    expect(codes(stopped.warnings)).toEqual([WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG]);
+    expect(codes(stopped.warnings)).toEqual([DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG]);
   });
 
   it("reads the whole file, with no warning, when no top-level tag reaches the stop", () => {
@@ -168,13 +169,15 @@ describe("parseDicom with stopBeforeTag", () => {
   it("is never escalated, under strict mode or by a profile", () => {
     const bytes = file(EXPLICIT_LE);
     const strict = parseDicom(bytes, { strict: true, stopBeforeTag: PIXEL_DATA });
-    expect(codes(strict.warnings)).toEqual([WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG]);
-    const escalating = defineProfile({
+    expect(codes(strict.warnings)).toEqual([DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG]);
+    const escalating = defineDicomProfile({
       name: "escalates-the-stop",
-      escalate: [WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG],
+      escalate: [DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG],
     });
     const withProfile = parseDicom(bytes, { profile: escalating, stopBeforeTag: PIXEL_DATA });
-    expect(codes(withProfile.warnings)).toContain(WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG);
+    expect(codes(withProfile.warnings)).toContain(
+      DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG,
+    );
   });
 
   it("hands the warning to onWarning", () => {
@@ -183,7 +186,7 @@ describe("parseDicom with stopBeforeTag", () => {
       stopBeforeTag: PIXEL_DATA,
       onWarning: (w) => seen.push(w.code),
     });
-    expect(seen).toEqual([WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG]);
+    expect(seen).toEqual([DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG]);
   });
 
   it("does not read the bytes past the stop: a value that runs off the end is never reached", () => {
@@ -212,9 +215,11 @@ describe("parseDicom with stopBeforeTag", () => {
   it("refuses a stop tag that is not eight hexadecimal digits, without echoing it", () => {
     expect(() =>
       parseDicom(file(EXPLICIT_LE), { stopBeforeTag: 0x7fe00010 as unknown as string }),
-    ).toThrow(TypeError);
+    ).toThrow(/^\[DICOM_INVALID_OPTION\]/u);
     for (const bad of ["7FE0001", "7FE0,0010", "(7FE0,0010)", "", "7FE00010 ", "GGGGGGGG"]) {
-      expect(() => parseDicom(file(EXPLICIT_LE), { stopBeforeTag: bad })).toThrow(TypeError);
+      expect(() => parseDicom(file(EXPLICIT_LE), { stopBeforeTag: bad })).toThrow(
+        /^\[DICOM_INVALID_OPTION\]/u,
+      );
     }
     try {
       parseDicom(file(EXPLICIT_LE), { stopBeforeTag: "NOT-A-TAG-TOKEN" });
@@ -230,10 +235,10 @@ describe("parseDicom with stopBeforeTag on a DICOMDIR", () => {
   // resolve the offsets against, and must not report them as unresolved.
   const RECORD_SEQUENCE = "00041220";
   const DIRECTORY_CODES: readonly string[] = [
-    WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
-    WARNING_CODES.DICOM_DIRECTORY_OFFSET_MALFORMED,
-    WARNING_CODES.DICOM_DIRECTORY_RECORD_REVISITED,
-    WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED,
+    DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
+    DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_MALFORMED,
+    DICOM_WARNING_CODES.DICOM_DIRECTORY_RECORD_REVISITED,
+    DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED,
   ];
 
   for (const ts of [TS_IMPLICIT_LE, TS_EXPLICIT_LE, TS_EXPLICIT_BE, TS_DEFLATED_LE]) {
@@ -247,7 +252,7 @@ describe("parseDicom with stopBeforeTag on a DICOMDIR", () => {
       const fullBefore = codes(full.warnings).filter((c) => !DIRECTORY_CODES.includes(c));
       expect(codes(stopped.warnings)).toEqual([
         ...fullBefore,
-        WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG,
+        DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG,
       ]);
     });
   }
@@ -256,7 +261,7 @@ describe("parseDicom with stopBeforeTag on a DICOMDIR", () => {
     const { bytes } = buildDicomdir({ transferSyntax: TS_EXPLICIT_LE, ...twoPatientRecords() });
     expect(codes(parseDicom(bytes, { strict: true }).warnings)).toEqual([]);
     const stopped = parseDicom(bytes, { strict: true, stopBeforeTag: RECORD_SEQUENCE });
-    expect(codes(stopped.warnings)).toEqual([WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG]);
+    expect(codes(stopped.warnings)).toEqual([DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG]);
   });
 
   it("still reports the offsets of a DICOMDIR the stop does not reach", () => {
@@ -267,7 +272,7 @@ describe("parseDicom with stopBeforeTag on a DICOMDIR", () => {
       firstRoot: "pastEnd",
     });
     const full = parseDicom(bytes);
-    expect(codes(full.warnings)).toContain(WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED);
+    expect(codes(full.warnings)).toContain(DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED);
     const unstopped = parseDicom(bytes, { stopBeforeTag: "7FE00010" });
     expect(codes(unstopped.warnings)).toEqual(codes(full.warnings));
   });

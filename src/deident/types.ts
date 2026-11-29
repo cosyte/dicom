@@ -7,7 +7,7 @@
 
 import { type AnnexEActionCode, type AnnexEOption } from "../dictionary/annex-e.js";
 import { type Tag, type VR } from "../dictionary/types.js";
-import { type Profile } from "../parser/types.js";
+import { type DicomProfile } from "../parser/types.js";
 import { type DicomParseWarning } from "../parser/warnings.js";
 
 /**
@@ -30,7 +30,7 @@ import { type DicomParseWarning } from "../parser/warnings.js";
  *   makes the run write `(0028,0303) = MODIFIED`.
  *
  * The two are **mutually exclusive**: §E.3.6 defines them as alternatives, and a
- * call naming both is rejected with {@link DeidentifyError}. Leave both off and
+ * call naming both is rejected with {@link DicomDeidentifyError}. Leave both off and
  * the Basic Profile action applies, which removes or empties dates.
  *
  * 🩺 **Date *modification* is the caller's, on both branches.** This library
@@ -260,7 +260,7 @@ export interface EmbeddedAttributeFinding {
  *
  * **Two producers, and neither ships bytes.** The ordinary one is an
  * `SQ` element whose `items` the parser never materialized. The second is a
- * private data element retained under `RetainSafePrivate` whose `Profile` entry
+ * private data element retained under `RetainSafePrivate` whose `DicomProfile` entry
  * declares it `SQ` while the parse tree says otherwise - `UN` under Implicit VR
  * LE when the profile was passed to `deidentify()` but not to `parseDicom`, or
  * whatever binary VR the sender wrote under Explicit VR, which wins in the
@@ -390,7 +390,7 @@ export interface UnauditableSequenceFinding {
  *
  * **The cost, stated at its real size**
  *
- * With `RetainSafePrivate` plus a `Profile`, three classes of private value
+ * With `RetainSafePrivate` plus a `DicomProfile`, three classes of private value
  * reach the output on something this run enumerated: an instance the run walked
  * as Data Elements, a Private Creator the profile's dictionary vouches for, and
  * a zero-length value. **An ordinary vendor scalar under an ordinary string VR
@@ -409,7 +409,7 @@ export interface UnauditableSequenceFinding {
  * A private value reaches the output on one more route, and it is the one that
  * rests on no enumeration at all: the **file's own** Private Data Element
  * Characteristics Sequence (0008,0300), which §E.3.10 names first among the ways
- * an Attribute is known safe and which needs no `Profile`. A value in a block
+ * an Attribute is known safe and which needs no `DicomProfile`. A value in a block
  * whose Block Identifying Information Status (0008,0303) reads `SAFE`, or listed
  * in a `MIXED` block's Nonidentifying Private Elements (0008,0304), is retained
  * unexamined on the **sender's** written assertion, so it is never removed and
@@ -839,7 +839,7 @@ export interface UnregisteredElementRemoval {
  *   theoretical.
  * - **`unauditableSequences[].tag`** - see
  *   {@link UnauditableSequenceFinding}. Same shape as `removedPrivateTags` by a
- *   narrower route: a private carrier a {@link Profile} vouched for and this run
+ *   narrower route: a private carrier a {@link DicomProfile} vouched for and this run
  *   emptied is named there, and an under-declared length upstream can
  *   resynchronize the reader onto four bytes that spell such a block. The
  *   package's usual answer to a
@@ -945,7 +945,7 @@ export interface DeidentifyReport {
    * Carriers whose nested Data Sets this run could not reach and **emptied** for
    * it: an `SQ` whose items the parser did not materialize, so the run had no
    * Data Sets to walk and could not discharge PS3.15 §E.1.1's obligation inside
-   * them, and a private carrier a {@link Profile} declares `SQ` that the parse
+   * them, and a private carrier a {@link DicomProfile} declares `SQ` that the parse
    * tree resolved otherwise. Content was dropped from the de-identified output,
    * and for the first producer the matching `DICOM_SQ_NOT_DESCENDED` entry on
    * `Dataset.warnings` says why the parse refused.
@@ -971,7 +971,7 @@ export interface DeidentifyReport {
    * record is not capped at all.
    *
    * **It covers private sequences too.** A
-   * private `SQ` a {@link Profile} vouches for under `RetainSafePrivate` used to
+   * private `SQ` a {@link DicomProfile} vouches for under `RetainSafePrivate` used to
    * be kept verbatim and never appear here; it is now emptied and listed on the
    * same terms as any other, because the profile's license under PS3.15 §E.3.10
    * is over a private attribute and not over an item stream nothing could read.
@@ -991,7 +991,7 @@ export interface DeidentifyReport {
    * cap this record is the only complete account and the diagnostics are the
    * bounded one.
    *
-   * **Empty unless `RetainSafePrivate` plus a `Profile` is active**, because
+   * **Empty unless `RetainSafePrivate` plus a `DicomProfile` is active**, because
    * without both nothing private is retained far enough to be judged: the Basic
    * Profile removes every private attribute and names it in
    * {@link DeidentifyReport.removedPrivateTags} instead. A profile lookup that
@@ -1036,7 +1036,7 @@ export interface DeidentifyReport {
    * de-identified output unchanged, and the test sits at the top of it. Every
    * other outcome - `X` remove, `Z`/`C` empty, `D` dummy, `U` remap, and a
    * private tag the Basic Profile drops - already replaces the value. So a
-   * `RetainSafePrivate` element a {@link Profile} vouches for still reaches this
+   * `RetainSafePrivate` element a {@link DicomProfile} vouches for still reaches this
    * test and is still emptied. Its sibling
    * {@link DeidentifyReport.unauditableSequences} had a real one until
    * the private `SQ` descent fix; neither has one now, and they arrive at that by
@@ -1166,7 +1166,7 @@ export interface DeidentifyOptions {
    */
   readonly uidMap?: Map<string, string>;
   /**
-   * A {@link Profile} whose private-dictionary overlay names the
+   * A {@link DicomProfile} whose private-dictionary overlay names the
    * known-safe private attributes to keep when `RetainSafePrivate` is active.
    *
    * **Not the only way an attribute is known safe, and no longer required for
@@ -1190,7 +1190,7 @@ export interface DeidentifyOptions {
    * With neither this nor a declaration in the file, `RetainSafePrivate` keeps
    * nothing (fail-safe).
    */
-  readonly profile?: Profile;
+  readonly profile?: DicomProfile;
   /**
    * Text **added to** `(0012,0063)` De-identification Method. Default names the
    * Basic Profile and the active options.
@@ -1283,12 +1283,12 @@ export interface DeidentifyResult<TDataset> {
 }
 
 /**
- * Stable codes for {@link DeidentifyError}.
+ * Stable codes for {@link DicomDeidentifyError}.
  *
- * - `INVALID_OPTIONS`: an author-time misconfiguration of the call itself (an
+ * - `DICOM_DEIDENT_INVALID_OPTIONS`: an author-time misconfiguration of the call itself (an
  *   unknown Retain option, both PS3.15 §E.3.6 temporal Options at once, a
  *   malformed `uidRoot`).
- * - `UNSUPPORTED_TRANSFER_SYNTAX`: the Dataset's File Meta Transfer Syntax UID
+ * - `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`: the Dataset's File Meta Transfer Syntax UID
  *   is one this de-identifier refuses to act on, whatever the options. Today
  *   that is exactly the four JPIP Referenced syntaxes of PS3.5 2026c sections
  *   A.6, A.7, A.11 and A.12: such an object references its pixels through
@@ -1299,13 +1299,13 @@ export interface DeidentifyResult<TDataset> {
  * @example
  * ```ts
  * import { DEIDENTIFY_ERROR_CODES } from "@cosyte/dicom";
- * DEIDENTIFY_ERROR_CODES.INVALID_OPTIONS; // "INVALID_OPTIONS"
- * DEIDENTIFY_ERROR_CODES.UNSUPPORTED_TRANSFER_SYNTAX; // "UNSUPPORTED_TRANSFER_SYNTAX"
+ * DEIDENTIFY_ERROR_CODES.DICOM_DEIDENT_INVALID_OPTIONS; // "DICOM_DEIDENT_INVALID_OPTIONS"
+ * DEIDENTIFY_ERROR_CODES.DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX; // "DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX"
  * ```
  */
 export const DEIDENTIFY_ERROR_CODES = Object.freeze({
-  INVALID_OPTIONS: "INVALID_OPTIONS",
-  UNSUPPORTED_TRANSFER_SYNTAX: "UNSUPPORTED_TRANSFER_SYNTAX",
+  DICOM_DEIDENT_INVALID_OPTIONS: "DICOM_DEIDENT_INVALID_OPTIONS",
+  DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX: "DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX",
 } as const);
 
 /**
@@ -1313,9 +1313,9 @@ export const DEIDENTIFY_ERROR_CODES = Object.freeze({
  *
  * @example
  * ```ts
- * import { DeidentifyError, type DeidentifyErrorCode } from "@cosyte/dicom";
- * const code: DeidentifyErrorCode = "INVALID_OPTIONS";
- * throw new DeidentifyError("unknown retain option", code);
+ * import { DicomDeidentifyError, type DeidentifyErrorCode } from "@cosyte/dicom";
+ * const code: DeidentifyErrorCode = "DICOM_DEIDENT_INVALID_OPTIONS";
+ * throw new DicomDeidentifyError("unknown retain option", code);
  * ```
  */
 export type DeidentifyErrorCode =
@@ -1324,27 +1324,27 @@ export type DeidentifyErrorCode =
 /**
  * Thrown by {@link deidentify} when it will not de-identify, for one of two
  * reasons a caller tells apart by `code` (see {@link DEIDENTIFY_ERROR_CODES}):
- * an author-time misconfiguration of the call (`INVALID_OPTIONS`: an unknown
+ * an author-time misconfiguration of the call (`DICOM_DEIDENT_INVALID_OPTIONS`: an unknown
  * Retain option, a malformed UID root), or a Dataset under a Transfer Syntax this
- * de-identifier refuses (`UNSUPPORTED_TRANSFER_SYNTAX`: the four JPIP Referenced
+ * de-identifier refuses (`DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`: the four JPIP Referenced
  * syntaxes). Distinct from the parser's fatal codes, the value layer's
  * `DicomValueError`, and the serializer's `DicomSerializeError`. The message
  * carries only structural facts (option names, the UID root) or a fixed string -
- * never a decoded value, and for `UNSUPPORTED_TRANSFER_SYNTAX` nothing read from
+ * never a decoded value, and for `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX` nothing read from
  * the Dataset at all.
  *
  * @example
  * ```ts
- * import { deidentify, DeidentifyError } from "@cosyte/dicom";
+ * import { deidentify, DicomDeidentifyError } from "@cosyte/dicom";
  * try {
  *   // @ts-expect-error - not a valid option
  *   deidentify(ds, { retain: ["RetainEverything"] });
  * } catch (e) {
- *   if (e instanceof DeidentifyError) console.error(e.code); // "INVALID_OPTIONS"
+ *   if (e instanceof DicomDeidentifyError) console.error(e.code); // "DICOM_DEIDENT_INVALID_OPTIONS"
  * }
  * ```
  */
-export class DeidentifyError extends Error {
+export class DicomDeidentifyError extends Error {
   public readonly code: DeidentifyErrorCode;
 
   /**
@@ -1353,7 +1353,7 @@ export class DeidentifyError extends Error {
    */
   public constructor(message: string, code: DeidentifyErrorCode) {
     super(message);
-    this.name = "DeidentifyError";
+    this.name = "DicomDeidentifyError";
     this.code = code;
   }
 }

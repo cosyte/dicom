@@ -2,7 +2,7 @@
  * Implicit VR Little Endian dataset parser (`1.2.840.10008.1.2`).
  *
  * Three rules govern it:
- *   - VR resolution goes through the 5-case fallback in `resolveImplicitVR`
+ *   - VR resolution goes through the 5-case fallback in `resolveImplicitVr`
  *     (single VR / multi-VR / repeating-group family / private → UN /
  *     unknown standard → UN silently).
  *   - Private-creator stack tracking and `Element.privateCreator` population
@@ -29,7 +29,7 @@
  * into a sequence whose items exist.
  * The two branches differ in one respect that is deliberate: a defined length
  * leaves a complete alternative reading if the descent fails, so it degrades
- * through `tryParseDefinedLengthSQ`, while undefined length has none and throws.
+ * through `tryParseDefinedLengthSq`, while undefined length has none and throws.
  *
  * `parseImplicitLE` accepts an optional `stopOnItemDelim` flag and returns
  * `endOffset`: both required by the InnerParser contract the SQ parser
@@ -37,7 +37,7 @@
  *
  * Threat model: all `RangeError`s from the
  * `ByteCursor` are caught and re-thrown as
- * `DicomParseError(INVALID_FILE_META, ..., headerStart, snippet)`; every
+ * `DicomParseError(DICOM_INVALID_FILE_META, ..., headerStart)`; every
  * `length` is bounds-checked against `buffer.length - cursor.position`
  * before the slice.
  *
@@ -53,7 +53,7 @@ import { defineRow } from "./data-set-map.js";
 import {
   applySpecificCharacterSet,
   registerPrivateCreator,
-  resolveImplicitVR,
+  resolveImplicitVr,
   resolvePrivateCreator,
   safeModelCreator,
 } from "./element-header.js";
@@ -63,7 +63,7 @@ import {
   undefinedLengthOnNonSqImplicit,
   unexpectedFffeAtDatasetRoot,
 } from "./fatals.js";
-import { parseSequence, tryParseDefinedLengthSQ, tryParseUnAsSQ } from "./sequence.js";
+import { parseSequence, tryParseDefinedLengthSq, tryParseUnAsSq } from "./sequence.js";
 import { noteAssumedCharset } from "./fallback.js";
 import { stopsHere } from "./stop.js";
 import { type ParseContext } from "./types.js";
@@ -102,7 +102,7 @@ export function parseImplicitLE(
 
   while (cursor.position < buffer.length) {
     const headerStart = cursor.position;
-    // `ParseOptions.stopBeforeTag`: the top-level Data Set ends here when this element is at or
+    // `DicomParseOptions.stopBeforeTag`: the top-level Data Set ends here when this element is at or
     // after the stop tag. See `./stop.ts`.
     if (ctx.stop !== undefined && stopsHere(buffer, headerStart, true, ctx, emit)) break;
     let group: number;
@@ -139,7 +139,7 @@ export function parseImplicitLE(
     }
 
     const position = { byteOffset: headerStart };
-    const vr = resolveImplicitVR(tag, ctx, emit, position, length);
+    const vr = resolveImplicitVr(tag, ctx, emit, position, length);
 
     // length === 0xFFFFFFFF: under Implicit VR LE, only valid for SQ
     // (delegate to parseSequence). For non-SQ
@@ -190,7 +190,7 @@ export function parseImplicitLE(
       // so a `UN` that is genuinely not a sequence still reaches the throw
       // below with the base behavior unchanged.
       if (vr === "UN") {
-        const cp246 = tryParseUnAsSQ(
+        const cp246 = tryParseUnAsSq(
           buffer,
           cursor.position,
           0xffffffff,
@@ -259,7 +259,7 @@ export function parseImplicitLE(
     // Implicit VR, and the writer reconstructs the header from the value. A
     // full-span slice would make it emit the header twice.
     if (vr === "SQ") {
-      const seq = tryParseDefinedLengthSQ(
+      const seq = tryParseDefinedLengthSq(
         buffer,
         valueStart,
         length,
@@ -290,7 +290,7 @@ export function parseImplicitLE(
         );
         continue;
       }
-      // Descent refused: `tryParseDefinedLengthSQ` has already rolled the parser
+      // Descent refused: `tryParseDefinedLengthSq` has already rolled the parser
       // back and emitted `DICOM_SQ_NOT_DESCENDED`. Fall through to the scalar
       // construction below, which is byte-for-byte the pre-fix behavior: the
       // element keeps its declared value span with no `items`.
@@ -317,7 +317,7 @@ export function parseImplicitLE(
       ctx.pixelRepresentation = length === 2 ? buffer.readUInt16LE(valueStart) : undefined;
     }
 
-    // The first text element read under `ParseOptions.fallbackCharacterSet` says so, once.
+    // The first text element read under `DicomParseOptions.fallbackCharacterSet` says so, once.
     if (ctx.fallback !== undefined) noteAssumedCharset(ctx.fallback, ctx, emit, position, tag, vr);
 
     const privateCreator = safeModelCreator(resolvePrivateCreator(tag, ctx), ctx);

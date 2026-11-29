@@ -19,7 +19,7 @@
  * absent or native top-level Pixel Data, odd or empty fragments, a stream that
  * ends before its delimiter). The writer is the conservative half: it checks
  * the whole shape before anything is emitted and refuses a departure with
- * `INVALID_ENCAPSULATED_PIXEL_DATA`, never repairing it. A delimiter appended
+ * `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA`, never repairing it. A delimiter appended
  * to a stream the reader flagged as possibly short would be a well-formed file
  * that may be missing frames.
  *
@@ -43,6 +43,7 @@ import { Buffer } from "node:buffer";
 import { type Dataset } from "../dataset/dataset.js";
 import { type Tag } from "../dictionary/types.js";
 import { DicomSerializeError, SERIALIZE_ERROR_CODES } from "./errors.js";
+import { bufferOf } from "../dataset/bytes.js";
 
 /**
  * `(7FE0,0010)` Pixel Data.
@@ -106,7 +107,7 @@ const MESSAGES = {
 
 function refuse(reason: keyof typeof MESSAGES): never {
   throw new DicomSerializeError(
-    SERIALIZE_ERROR_CODES.INVALID_ENCAPSULATED_PIXEL_DATA,
+    SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA,
     MESSAGES[reason],
   );
 }
@@ -146,7 +147,7 @@ function itemStreamEnd(raw: Buffer): number {
  * zero-length Sequence Delimitation Item. Reads `ds`, never changes it.
  *
  * @throws {DicomSerializeError} with code
- *   `INVALID_ENCAPSULATED_PIXEL_DATA` when the top-level Data Set is not one a
+ *   `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA` when the top-level Data Set is not one a
  *   section A.4 Transfer Syntax may carry (see the module doc).
  *
  * @internal
@@ -159,7 +160,7 @@ export function encapsulatedPixelData(ds: Dataset): readonly Buffer[] {
   // The input contract: an undefined-length element's `rawBytes` is its whole
   // on-wire span, so the span's own header must say `(7FE0,0010)` of
   // undefined length before the bytes after it can be read as its Items.
-  const raw = el.rawBytes;
+  const raw = bufferOf(el.rawBytes);
   if (
     raw.length < ELEMENT_HEADER_LENGTH ||
     raw.readUInt16LE(0) !== 0x7fe0 ||

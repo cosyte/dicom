@@ -26,18 +26,18 @@ been corrected twice and then deleted.
 
 These are non-goals, not gaps. Each is a companion package or another tool's job.
 
-| Not in v1                                                                                                                                                                                 | Where it goes         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| **Pixel decode or decompression** in any transfer syntax, frame assembly from fragments, offset-table interpretation, rendering, windowing, or any measurement computed from pixels       | `@cosyte/dicom-pixel` |
-| **Repairing a fragment stream on write.** `serializeDicom` writes each PS3.5 2026c section A.4 syntax and refuses a malformed top-level Pixel Data with `INVALID_ENCAPSULATED_PIXEL_DATA` | out of scope          |
-| **Burned-in annotation removal / Clean Pixel Data.** A de-identified output from this package is **metadata-de-identified only**, and it warns rather than claiming otherwise             | `@cosyte/dicom-pixel` |
-| **Networking.** No DIMSE: no C-STORE, C-FIND, C-MOVE, MWL or MPPS                                                                                                                         | `@cosyte/dicom-net`   |
-| **Web services.** No DICOMweb: no QIDO, WADO or STOW. The DICOM JSON Model is converted (`toDicomJson`, `fromDicomJson`), but no `BulkDataURI` is fetched                                 | `@cosyte/dicomweb`    |
-| **Transcoding.** The serializer re-emits in the dataset's source transfer syntax only                                                                                                     | out of scope          |
-| **Terminology resolution.** Coded values are surfaced with their designator and canonical source but are never validated, looked up, or cross-mapped; `SRT` is not normalized to `SCT`    | `@cosyte/terminology` |
-| **Typed SR and RT models.** SR content trees and RT objects are navigable as raw structure, with no clinical model over them. Deliberately flagged and deferred rather than half-built    | out of scope for v1   |
-| **Patient matching.** Patient ID is surfaced with its issuer; the library never decides that two identifiers are the same person                                                          | out of scope          |
-| **A File-set view.** A DICOMDIR's Directory Record tree is read and its offsets rewritten on write (below), but no DICOMDIR is built from files and nothing is removed from a File-set    | out of scope for v1   |
+| Not in v1                                                                                                                                                                                                 | Where it goes         |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| **Pixel decode or decompression** in any transfer syntax, frame assembly from fragments, offset-table interpretation, rendering, windowing, or any measurement computed from pixels                       | `@cosyte/dicom-pixel` |
+| **Repairing a fragment stream on write.** `serializeDicom` writes each PS3.5 2026c section A.4 syntax and refuses a malformed top-level Pixel Data with `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA` | out of scope          |
+| **Burned-in annotation removal / Clean Pixel Data.** A de-identified output from this package is **metadata-de-identified only**, and it warns rather than claiming otherwise                             | `@cosyte/dicom-pixel` |
+| **Networking.** No DIMSE: no C-STORE, C-FIND, C-MOVE, MWL or MPPS                                                                                                                                         | `@cosyte/dicom-net`   |
+| **Web services.** No DICOMweb: no QIDO, WADO or STOW. The DICOM JSON Model is converted (`toDicomJson`, `fromDicomJson`), but no `BulkDataURI` is fetched                                                 | `@cosyte/dicomweb`    |
+| **Transcoding.** The serializer re-emits in the dataset's source transfer syntax only                                                                                                                     | out of scope          |
+| **Terminology resolution.** Coded values are surfaced with their designator and canonical source but are never validated, looked up, or cross-mapped; `SRT` is not normalized to `SCT`                    | `@cosyte/terminology` |
+| **Typed SR and RT models.** SR content trees and RT objects are navigable as raw structure, with no clinical model over them. Deliberately flagged and deferred rather than half-built                    | out of scope for v1   |
+| **Patient matching.** Patient ID is surfaced with its issuer; the library never decides that two identifiers are the same person                                                                          | out of scope          |
+| **A File-set view.** A DICOMDIR's Directory Record tree is read and its offsets rewritten on write (below), but no DICOMDIR is built from files and nothing is removed from a File-set                    | out of scope for v1   |
 
 Supported transfer syntaxes: the four native ones plus **every encapsulation syntax PS3.5 2026c
 section A.4 names**, listed in
@@ -48,11 +48,11 @@ syntaxes back under the object's own UID, a de-identified object included: the D
 VR LE, and the top-level Pixel Data as `OB` of undefined length, its Basic Offset Table and fragment
 Items copied byte for byte and in order, then a Sequence Delimitation Item. Nothing is transcoded,
 re-framed, or re-encoded, and no offset table is rebuilt. The writer's limit sits with it: a
-top-level Data Set section A.4 does not allow is refused with `INVALID_ENCAPSULATED_PIXEL_DATA`,
+top-level Data Set section A.4 does not allow is refused with `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA`,
 never repaired (see below). The four JPIP Referenced syntaxes are read too, for metadata only (next
-paragraph). Every other registered UID stays the fatal `UNSUPPORTED_TRANSFER_SYNTAX`, named by its
+paragraph). Every other registered UID stays the fatal `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`, named by its
 PS3.6 registry name: the SMPTE ST 2110 syntaxes and every retired UID, the retired JPEG processes
-included; `serializeDicom` refuses the same UIDs with its own `UNSUPPORTED_TRANSFER_SYNTAX`.
+included; `serializeDicom` refuses the same UIDs with its own `DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX`.
 Deflated Explicit VR LE deflates the whole dataset stream rather than the pixels, and it is inflated
 on parse.
 
@@ -67,10 +67,10 @@ carries, its decoded `value` the URL text with only its trailing padding removed
 fetched, resolved, or validated**, and nothing in this package opens a connection to the host it
 names. The limits sit with that capability:
 
-- **`serializeDicom` refuses all four** with `UNSUPPORTED_TRANSFER_SYNTAX` and returns no bytes. A
+- **`serializeDicom` refuses all four** with `DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX` and returns no bytes. A
   JPIP object is read, never written.
-- **`deidentify()` refuses all four**: it throws a `DeidentifyError` carrying the
-  `UNSUPPORTED_TRANSFER_SYNTAX` code, whatever options you pass, and returns no dataset and no report.
+- **`deidentify()` refuses all four**: it throws a `DicomDeidentifyError` carrying the
+  `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX` code, whatever options you pass, and returns no dataset and no report.
   `(0028,7FE0)` has no PS3.15 Table E.1-1 row, so a de-identified copy would keep the URL by
   omission, and whether that URL can carry identity is an open question this package has not ruled
   on. The refusal keys on the File Meta Transfer Syntax alone: a non-JPIP object that carries
@@ -87,7 +87,7 @@ short. Two misuses of an encapsulation syntax that PS3.5 2026c section A.4 forbi
 **without** a code: an object with no top-level Pixel Data, and one whose top-level Pixel Data is
 native, for which `readPixelDataFragments` returns `undefined`, as it does under Explicit VR LE.
 And **the writer is stricter than the reader**: `serializeDicom` throws a `DicomSerializeError`
-with code `INVALID_ENCAPSULATED_PIXEL_DATA`, and returns no bytes, for every top-level Data Set
+with code `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA`, and returns no bytes, for every top-level Data Set
 under a section A.4 syntax that the section does not allow, rather than repairing it. That is no
 top-level Pixel Data, native top-level Pixel Data, Float or Double Float Pixel Data
 `(7FE0,0008)` / `(7FE0,0009)`, a fragment stream not ended by its Sequence Delimitation Item (so an
@@ -120,11 +120,11 @@ the file was read, including after `deidentify()` has moved every record. The li
   de-identified files, and the non-de-identified DICOMDIR is not removed from its File-set;
   `deidentify()` raises `DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED` on every DICOMDIR run.
 - **A DICOMDIR carrying an offset that names no record is refused on write**, with
-  `DicomSerializeError` code `DIRECTORY_OFFSET_UNRESOLVED` and no bytes returned: an offset that did
+  `DicomSerializeError` code `DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED` and no bytes returned: an offset that did
   not resolve on read, a value that is not one 32-bit unsigned integer, and a non-zero offset on a
   `Dataset` whose Directory Record Sequence was removed or emptied, or was never there. It is never
   written stale (it would name the wrong bytes) and never written as zero (that prunes the tree).
-- **A Deflated DICOMDIR with records is refused on write**, with `DIRECTORY_OFFSET_DEFLATED`: a
+- **A Deflated DICOMDIR with records is refused on write**, with `DICOM_SERIALIZE_DIRECTORY_OFFSET_DEFLATED`: a
   position inside a deflated stream names no Item a reader can seek to, so any non-zero offset is
   refused, and `parseDicom` resolves no offset of such a file and warns
   `DICOM_DIRECTORY_OFFSET_DEFLATED`, because PS3.10 requires a DICOMDIR File to use Explicit VR
@@ -161,7 +161,7 @@ structural fact about DICOM that no reader can resolve from the wire.
 
 - **`RetainSafePrivate` now keeps only what this run could account for, and everything else private
   is REMOVED.** Two routes in the package write a private value into de-identified output: a
-  `Profile` you pass, and the **file's own** Private Data Element Characteristics Sequence
+  `DicomProfile` you pass, and the **file's own** Private Data Element Characteristics Sequence
   `(0008,0300)`, which needs no profile. Four classes of value take them: one the run **walked
   as Data Elements** and put through the Annex E action table (a private `SQ` whose items the parser
   materialized), a **Private Creator `(gggg,00EE)` whose whole decoded value is a member of your
@@ -214,7 +214,7 @@ structural fact about DICOM that no reader can resolve from the wire.
   Patient ID inside it reaches de-identified output with **no warning and no report entry**. That is
   measured and still exactly true for this route, which is every default `deidentify()` run. The only
   carrier that gets a diagnostic is one that is itself a private attribute reached through
-  `RetainSafePrivate` plus a `Profile` (the bullet above). A carrier reached through the file's own
+  `RetainSafePrivate` plus a `DicomProfile` (the bullet above). A carrier reached through the file's own
   `(0008,0300)` declaration gets **none**: the declaration is what makes that value known safe, so
   the run keeps it rather than judging it, which is the sender-trust cost stated in that bullet.
   What the profile-route diagnostic says is "this
@@ -327,7 +327,7 @@ structural fact about DICOM that no reader can resolve from the wire.
   three states PS3.15 2026c defines: **`REMOVED`** when no Retain Longitudinal Temporal Information
   Option was active, **`UNMODIFIED`** when `RetainLongitudinalTemporal` was, and **`MODIFIED`** when
   `RetainLongitudinalTemporalModifiedDates` was. §E.3.6 defines those last two as **mutually
-  exclusive** Options, so a call naming both is rejected with a `DeidentifyError`.
+  exclusive** Options, so a call naming both is rejected with a `DicomDeidentifyError`.
 
   **The limitation is what `MODIFIED` does not mean here.** §E.3.6 has two halves: the object's dates
   "shall be modified", and "the manner of date modification shall be described in the Conformance
@@ -357,10 +357,9 @@ structural fact about DICOM that no reader can resolve from the wire.
   on it either: like `(0012,0062)`, it is a statement the object makes about itself, and the report's
   shape is unchanged by it.
 
-- **A `DicomParseError` is not safe to log whole.** It carries `snippet`, up to 16 raw source bytes as
-  hex, and the library does not redact them. Log `err.code`, `err.byteOffset`, `err.offsetFrame`, and
-  `err.message`. `{ strict: true }` turns **every** Tier-2 warning into one of these, so a PHI review
-  of the lenient path does not transfer to the strict one.
+- **A `DicomParseError` carries no byte of the input.** Its deprecated `snippet` is always empty. Log
+  `err.code`, `err.byteOffset`, `err.offsetFrame`, and `err.message`. `{ strict: true }` turns
+  **every** Tier-2 warning into one of these, with the warning's registry message.
 
 ---
 
@@ -375,7 +374,7 @@ on the wire.
   nothing is guessed for the one it replaced; `DICOM_DUPLICATE_TAG_IN_DATA_SET` reports the loss. The
   File Meta group loses a repeat the **opposite** way round, first-match wins, reported by
   `DICOM_DUPLICATE_FILE_META_ELEMENT`. Neither can fire on a conformant file.
-- **The writer orders what it can walk, and only that.** A tag repeated inside an Item is written
+- **Under `normalize`, the writer orders what it can walk, and only that.** A tag repeated inside an Item is written
   twice, a Sequence that cannot be walked, is nested past `NESTING_DEPTH_LIMIT` or whose parsed
   `items` do not match its bytes and any `UN`-carried Sequence are written as read, an element whose
   own bytes do not show where a reader ends it is written after the ascending rest of its Data Set

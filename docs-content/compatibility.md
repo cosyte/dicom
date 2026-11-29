@@ -11,7 +11,7 @@ The standard this reads is vendored under `vendor/nema/` and SHA-256 pinned, one
 
 ## Supported transfer syntaxes
 
-Supported transfer syntaxes (**pixels never decoded** in any of them): the four native ones, Implicit VR LE `1.2.840.10008.1.2`, Explicit VR LE `1.2.840.10008.1.2.1`, Deflated Explicit VR LE `1.2.840.10008.1.2.1.99`, and Explicit VR BE `1.2.840.10008.1.2.2` (retired, legacy-only), plus **every encapsulation syntax PS3.5 2026c section A.4 names**: JPEG Baseline, Extended, Lossless, and Lossless First-Order Prediction; RLE Lossless; JPEG-LS Lossless and Near-Lossless; JPEG 2000 and HTJ2K; MPEG2; MPEG-4 AVC/H.264; HEVC/H.265 Main and Main 10; JPEG XL; Deflated Image Frame Compression; and Encapsulated Uncompressed Explicit VR LE (`Dictionary.uid()` names each UID). An encapsulated object is read under Explicit VR LE rules, as section A.4 requires: its metadata parses in full, and [`readPixelDataFragments`](./recipes.md#read-raw-pixel-data-without-decoding-it) hands back its Basic Offset Table and fragments as raw, **undecoded** bytes. `serializeDicom` writes each of those syntaxes back under the object's own UID, a de-identified object included: the Data Set as Explicit VR LE and the top-level Pixel Data as `OB` of undefined length, its Basic Offset Table and fragment Items byte for byte, then a Sequence Delimitation Item. **The limit sits with it**: a top-level Pixel Data section A.4 does not allow (absent, native, beside Float or Double Float Pixel Data, a stream not ended by its delimiter, an odd or empty Item) is refused with `INVALID_ENCAPSULATED_PIXEL_DATA`, never repaired, so an object read with `DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED` is not written. The four JPIP Referenced syntaxes are read for metadata and only read: JPIP Referenced `…1.2.4.94` and JPIP HTJ2K Referenced `…1.2.4.204` (sections A.6 and A.11) under Explicit VR LE rules, and JPIP Referenced Deflate `…1.2.4.95` and JPIP HTJ2K Referenced Deflate `…1.2.4.205` (sections A.7 and A.12) inflated first, under the same decompression cap and inflate fatals as Deflated Explicit VR LE. Such an object carries no Pixel Data; `ds.get("00287FE0")` returns its Pixel Data Provider URL as the `UR` element the file carries, and **the URL is never fetched, resolved or validated**. **The limits sit with it**: `serializeDicom` refuses each of them with `UNSUPPORTED_TRANSFER_SYNTAX`; `deidentify()` refuses each with a `DeidentifyError` whose code is `UNSUPPORTED_TRANSFER_SYNTAX`, because `(0028,7FE0)` has no PS3.15 Table E.1-1 row and would be kept by omission (the refusal keys on the File Meta Transfer Syntax alone, so a non-JPIP object that carries `(0028,7FE0)` is de-identified like any other and keeps it); and an object with no URL, with a top-level Pixel Data, or with a Photometric Interpretation outside the four Values section A.6 allows parses without a code. Every other registered UID is rejected by `parseDicom` with the fatal `UNSUPPORTED_TRANSFER_SYNTAX`, named by its PS3.6 registry name: the SMPTE ST 2110 syntaxes, and every retired UID, the retired JPEG processes included. Deflated Explicit VR LE deflates the whole dataset stream rather than the pixels, and it is inflated on parse.
+Supported transfer syntaxes (**pixels never decoded** in any of them): the four native ones, Implicit VR LE `1.2.840.10008.1.2`, Explicit VR LE `1.2.840.10008.1.2.1`, Deflated Explicit VR LE `1.2.840.10008.1.2.1.99`, and Explicit VR BE `1.2.840.10008.1.2.2` (retired, legacy-only), plus **every encapsulation syntax PS3.5 2026c section A.4 names**: JPEG Baseline, Extended, Lossless, and Lossless First-Order Prediction; RLE Lossless; JPEG-LS Lossless and Near-Lossless; JPEG 2000 and HTJ2K; MPEG2; MPEG-4 AVC/H.264; HEVC/H.265 Main and Main 10; JPEG XL; Deflated Image Frame Compression; and Encapsulated Uncompressed Explicit VR LE (`Dictionary.uid()` names each UID). An encapsulated object is read under Explicit VR LE rules, as section A.4 requires: its metadata parses in full, and [`readPixelDataFragments`](./recipes.md#read-raw-pixel-data-without-decoding-it) hands back its Basic Offset Table and fragments as raw, **undecoded** bytes. `serializeDicom` writes each of those syntaxes back under the object's own UID, a de-identified object included: the Data Set as Explicit VR LE and the top-level Pixel Data as `OB` of undefined length, its Basic Offset Table and fragment Items byte for byte, then a Sequence Delimitation Item. **The limit sits with it**: a top-level Pixel Data section A.4 does not allow (absent, native, beside Float or Double Float Pixel Data, a stream not ended by its delimiter, an odd or empty Item) is refused with `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA`, never repaired, so an object read with `DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED` is not written. The four JPIP Referenced syntaxes are read for metadata and only read: JPIP Referenced `…1.2.4.94` and JPIP HTJ2K Referenced `…1.2.4.204` (sections A.6 and A.11) under Explicit VR LE rules, and JPIP Referenced Deflate `…1.2.4.95` and JPIP HTJ2K Referenced Deflate `…1.2.4.205` (sections A.7 and A.12) inflated first, under the same decompression cap and inflate fatals as Deflated Explicit VR LE. Such an object carries no Pixel Data; `ds.get("00287FE0")` returns its Pixel Data Provider URL as the `UR` element the file carries, and **the URL is never fetched, resolved or validated**. **The limits sit with it**: `serializeDicom` refuses each of them with `DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX`; `deidentify()` refuses each with a `DicomDeidentifyError` whose code is `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`, because `(0028,7FE0)` has no PS3.15 Table E.1-1 row and would be kept by omission (the refusal keys on the File Meta Transfer Syntax alone, so a non-JPIP object that carries `(0028,7FE0)` is de-identified like any other and keeps it); and an object with no URL, with a top-level Pixel Data, or with a Photometric Interpretation outside the four Values section A.6 allows parses without a code. Every other registered UID is rejected by `parseDicom` with the fatal `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`, named by its PS3.6 registry name: the SMPTE ST 2110 syntaxes, and every retired UID, the retired JPEG processes included. Deflated Explicit VR LE deflates the whole dataset stream rather than the pixels, and it is inflated on parse.
 
 ## Real-world tolerance
 
@@ -41,12 +41,12 @@ ds.patient.id; // => "MRN-42" /* synthetic */
 | 0    | Silent         | No deviation detected          | none                     |
 | 1    | Auto-handled   | Trivial deviation, no warning  | trailing-space tidy      |
 | 2    | Warning        | Recoverable deviation          | `DICOM_MISSING_PREAMBLE` |
-| 3    | Fatal (always) | Unrecoverable structural error | `NOT_DICOM_PART_10`      |
+| 3    | Fatal (always) | Unrecoverable structural error | `DICOM_NOT_PART_10`      |
 
-Tier-2 warnings are plain data on `ds.warnings`. Each carries a stable string `code`, a `message` looked up from a frozen registry, and a `position` with the byte offset where it occurred, so you can react programmatically. **What a message may contain is stated here as a mechanism rather than as a verdict**, because the verdict form of this paragraph was corrected twice and is deleted rather than tried a third time. The only substitutions into a registry template are structural. `{tag}` renders **only when PS3.6's element registry carries a literal row for that tag**, and `<withheld>` otherwise, so a tag that is private, a Group Length `(gggg,0000)`, a repeating-group member such as `(6000,3000)` Overlay Data, or four bytes a lying Value Length composed out of somebody's value is not echoed. `{vr}` renders only one of the 34 VRs PS3.5 2026c §6.2 defines. **A raw number a header carries is bound out of the factory signature rather than checked, where it is bound at all** (a declared Value Length has neither a shape nor a membership to test), so `DICOM_ODD_LENGTH_VALUE_PADDED` no longer prints the odd length and `DICOM_NONZERO_RESERVED_BYTES` no longer prints the two reserved bytes. **A raw number SHIFTED by a constant the reader can compute is that raw number**, so it is bound the same way: `DICOM_ITEM_CROSSES_SEQUENCE_END` no longer prints how many bytes remained inside the sequence, because that count is the sequence's own declared Value Length less the bytes of the sequence already consumed, and an addition puts it back. **The exceptions are named in one place that is not a record of a past change, and are deliberately not restated here**: the `WARNING_MESSAGES` docblock in [`src/parser/warnings.ts`](https://github.com/cosyte/dicom/blob/main/src/parser/warnings.ts). No count of the copies is quoted, here or there: this package deletes a count it has corrected twice rather than incrementing it. `w.code` and `w.position` carry nothing from the document. **This is a statement about `w.message` and not about the rest of the output**: `DicomParseError.snippet` is still 16 raw source bytes, and `DeidentifyReport`'s value-bearing fields are named on the type. **The cost is real and is not minimized**: on a well-formed file a message about a private, overlay or group-length element no longer names its tag. The element is still in the Data Set under that tag and `position.byteOffset` locates the header.
+Tier-2 warnings are plain data on `ds.warnings`. Each carries a stable string `code`, a `message` looked up from a frozen registry, and a `position` with the byte offset where it occurred, so you can react programmatically. **What a message may contain is stated here as a mechanism rather than as a verdict**, because the verdict form of this paragraph was corrected twice and is deleted rather than tried a third time. The only substitutions into a registry template are structural. `{tag}` renders **only when PS3.6's element registry carries a literal row for that tag**, and `<withheld>` otherwise, so a tag that is private, a Group Length `(gggg,0000)`, a repeating-group member such as `(6000,3000)` Overlay Data, or four bytes a lying Value Length composed out of somebody's value is not echoed. `{vr}` renders only one of the 34 VRs PS3.5 2026c §6.2 defines. **A raw number a header carries is bound out of the factory signature rather than checked, where it is bound at all** (a declared Value Length has neither a shape nor a membership to test), so `DICOM_ODD_LENGTH_VALUE_PADDED` no longer prints the odd length and `DICOM_NONZERO_RESERVED_BYTES` no longer prints the two reserved bytes. **A raw number SHIFTED by a constant the reader can compute is that raw number**, so it is bound the same way: `DICOM_ITEM_CROSSES_SEQUENCE_END` no longer prints how many bytes remained inside the sequence, because that count is the sequence's own declared Value Length less the bytes of the sequence already consumed, and an addition puts it back. **The exceptions are named in one place that is not a record of a past change, and are deliberately not restated here**: the `WARNING_MESSAGES` docblock in [`src/parser/warnings.ts`](https://github.com/cosyte/dicom/blob/main/src/parser/warnings.ts). No count of the copies is quoted, here or there: this package deletes a count it has corrected twice rather than incrementing it. `w.code` and `w.position` carry nothing from the document. **This is a statement about `w.message` and not about the rest of the output**: `DeidentifyReport`'s value-bearing fields are named on the type, and `DicomParseError.snippet` is deprecated and always empty. **The cost is real and is not minimized**: on a well-formed file a message about a private, overlay or group-length element no longer names its tag. The element is still in the Data Set under that tag and `position.byteOffset` locates the header.
 
 ```ts runnable
-import { parseDicom, WARNING_CODES } from "@cosyte/dicom";
+import { parseDicom, DICOM_WARNING_CODES } from "@cosyte/dicom";
 
 const ds = parseDicom(
   Buffer.from(
@@ -57,18 +57,18 @@ const ds = parseDicom(
 
 const recovered: string[] = [];
 for (const w of ds.warnings) {
-  if (w.code === WARNING_CODES.DICOM_UN_PARSED_AS_SQ) {
+  if (w.code === DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ) {
     // a UN element was recovered as an implicit-VR sequence (CP-246)
     recovered.push(w.code);
   }
 }
 recovered.length; // => 0
-ds.warnings[0]?.code === WARNING_CODES.DICOM_MISSING_PREAMBLE; // => true
+ds.warnings[0]?.code === DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE; // => true
 ```
 
-The Tier-2 codes (`DICOM_MISSING_PREAMBLE`, `DICOM_FILE_META_GROUP_LENGTH_MISMATCH`, `DICOM_UN_PARSED_AS_SQ`, `DICOM_ODD_LENGTH_VALUE_PADDED`, `DICOM_PRIVATE_CREATOR_UNKNOWN`, `DICOM_VR_MISMATCH`, `DICOM_DA_LEGACY_FORMAT`, … ) live in [`src/parser/warnings.ts`](https://github.com/cosyte/dicom/blob/main/src/parser/warnings.ts), which is the only place their number is worth reading: it said 26 here while the registry held 29, so the numeral is gone rather than corrected. Narrow on `w.code === WARNING_CODES.…` for typo-free comparisons, or pass `{ onWarning }` to `parseDicom` to stream them.
+The Tier-2 codes (`DICOM_MISSING_PREAMBLE`, `DICOM_FILE_META_GROUP_LENGTH_MISMATCH`, `DICOM_UN_PARSED_AS_SQ`, `DICOM_ODD_LENGTH_VALUE_PADDED`, `DICOM_PRIVATE_CREATOR_UNKNOWN`, `DICOM_VR_MISMATCH`, `DICOM_DA_LEGACY_FORMAT`, … ) live in [`src/parser/warnings.ts`](https://github.com/cosyte/dicom/blob/main/src/parser/warnings.ts), which is the only place their number is worth reading: it said 26 here while the registry held 29, so the numeral is gone rather than corrected. Narrow on `w.code === DICOM_WARNING_CODES.…` for typo-free comparisons, or pass `{ onWarning }` to `parseDicom` to stream them.
 
-The Tier-3 fatal codes (`NOT_DICOM_PART_10`, `INVALID_FILE_META`, `UNSUPPORTED_TRANSFER_SYNTAX`, `EMPTY_INPUT`) always throw a `DicomParseError`; they represent input the parser cannot meaningfully recover.
+The Tier-3 fatal codes (`DICOM_NOT_PART_10`, `DICOM_INVALID_FILE_META`, `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`, `DICOM_EMPTY_INPUT`) always throw a `DicomParseError`; they represent input the parser cannot meaningfully recover.
 
 **A pair of Tier-2 codes reports a LOSS rather than a tolerated deviation, and both are worth reading before you trust a parsed object.** A parsed Data Set is a map keyed by tag, so a file that carries one tag twice in the same Data Set loses the first element's value: the second replaces it, and the survivor looks exactly like an element the sender wrote once. `DICOM_DUPLICATE_TAG_IN_DATA_SET` is raised at the moment of the replacement, with the byte offset of the header that replaced. **That offset is the surviving element's own `Element.byteOffset`, which makes it a lookup only for a collision at the root**: inside a defined-length Sequence Item `Element.byteOffset` is relative to that item's own slice, so the same number can name an untouched root element and the warning does not tell you which Data Set it came from (`position.contextPath` is not populated by any parser warning). PS3.5 2026c §7.1 requires a tag to occur at most once in a Data Set and §7.5.1 requires the same inside an Item, so it cannot fire on a conformant file: the ordinary way to reach it is a length field that lies, which makes bytes inside somebody's value read as a Data Element header. **The reading is unchanged: last one read still wins, and nothing is guessed for the value that was replaced.** If you see this code, the object is missing something the file contained and no round trip will show you what; treat it as you would a fatal, and raise the file with the sender.
 
@@ -98,12 +98,12 @@ A profile bundles three things that only ever **tighten or annotate** a parse, n
 - **Escalations**: Tier-2 warning codes promoted to a thrown `DicomParseError` (a stricter posture), whose `code` is the warning's own code ([Error handling](./error-handling.md#when-a-warning-becomes-a-throw)).
 - **Suppressions**: benign, high-volume warning codes silenced for a known-quirky source.
 
-Five built-ins ship under the `profiles` namespace: `ge`, `siemens`, `philips` (vendor overlays, grounded in the public GDCM / dcm4che / dcm2niix dictionaries) and `strict` / `lenient` (posture presets). Build your own with `defineProfile()`. It validates input, composes via `extends`, and returns a frozen profile:
+Five built-ins ship under the `profiles` namespace: `ge`, `siemens`, `philips` (vendor overlays, grounded in the public GDCM / dcm4che / dcm2niix dictionaries) and `strict` / `lenient` (posture presets). Build your own with `defineDicomProfile()`. It validates input, composes via `extends`, and returns a frozen profile:
 
 ```ts runnable
-import { defineProfile, profiles } from "@cosyte/dicom";
+import { defineDicomProfile, profiles } from "@cosyte/dicom";
 
-const acmeStrict = defineProfile({
+const acmeStrict = defineDicomProfile({
   name: "acme-strict",
   extends: profiles.strict,
   privateTags: {
@@ -117,8 +117,33 @@ acmeStrict.name; // => "acme-strict"
 
 The warning registry and the de-identification report gain members as the package grows. Read them so that an addition cannot break your code:
 
-- `WARNING_CODES`, `WarningCode`: adding a member widens the exported union, and with it `DicomParseError.code`, which carries an escalated warning's code. That is additive for a consumer narrowing on a name, and breaking for one with an exhaustive `switch` over the union, so treat the union as open and give a `switch` a `default` branch.
+- `DICOM_WARNING_CODES`, `DicomWarningCode`: adding a member widens the exported union, and with it `DicomParseError.code`, which carries an escalated warning's code. That is additive for a consumer narrowing on a name, and breaking for one with an exhaustive `switch` over the union, so treat the union as open and give a `switch` a `default` branch.
 - `DeidentifyReport`: read it by field name.
+
+## Names kept for one minor release
+
+The names below were renamed so that a name for a concept our other libraries share carries the
+library's name. Each old name still works, as the same value or type, until the next minor release,
+and your editor marks it deprecated. Error and warning code strings could not be kept this way,
+because a code changes for every caller at once.
+
+| Old name                 | New name                      |
+| ------------------------ | ----------------------------- |
+| `defineProfile`          | `defineDicomProfile`          |
+| `DefineProfileOptions`   | `DefineDicomProfileOptions`   |
+| `Profile`                | `DicomProfile`                |
+| `ProfileDefinitionError` | `DicomProfileDefinitionError` |
+| `DeidentifyError`        | `DicomDeidentifyError`        |
+| `FATAL_CODES`            | `DICOM_FATAL_CODES`           |
+| `FatalCode`              | `DicomFatalCode`              |
+| `WARNING_CODES`          | `DICOM_WARNING_CODES`         |
+| `WarningCode`            | `DicomWarningCode`            |
+| `ParseOptions`           | `DicomParseOptions`           |
+
+`parseDicom` also still accepts an `ArrayBuffer` for one more minor release; pass a `Uint8Array`.
+`DicomParseError.snippet`, `DefineDicomProfileOptions.suppress` and `DicomProfile.suppressions` are
+kept the same way: see [Error handling](./error-handling.md) and
+[Profiles](./spec-notes-profiles.md).
 
 ## Citations on these pages
 

@@ -75,7 +75,7 @@ describe("Implicit VR: the VR the JSON names is the VR read back", () => {
       { "00100020": { vr: "UN", InlineBinary: latin1("ID42").toString("base64") } },
     ];
     for (const json of cases) {
-      expect(refusal(() => fromDicomJson(json, IMPLICIT))).toBe("VR_MISMATCH");
+      expect(refusal(() => fromDicomJson(json, IMPLICIT))).toBe("DICOM_JSON_VR_MISMATCH");
     }
   });
 
@@ -84,7 +84,7 @@ describe("Implicit VR: the VR the JSON names is the VR read back", () => {
       "00090010": { vr: "LO", Value: ["SYNTHETIC CREATOR"] },
       "00091002": { vr: "SQ", Value: [{ "00100020": { vr: "LO", Value: ["ID42"] } }] },
     };
-    expect(refusal(() => fromDicomJson(json, IMPLICIT))).toBe("VR_MISMATCH");
+    expect(refusal(() => fromDicomJson(json, IMPLICIT))).toBe("DICOM_JSON_VR_MISMATCH");
     const undefinedLength = { ...IMPLICIT, sequenceLength: "undefined" } as const;
     expect(toDicomJson(fromDicomJson(json, undefinedLength))).toEqual(json);
   });
@@ -93,7 +93,7 @@ describe("Implicit VR: the VR the JSON names is the VR read back", () => {
     const json: DicomJsonDataset = {
       "0040A730": { vr: "SQ", Value: [{ "00280010": { vr: "SS", Value: [-2] } }] },
     };
-    expect(refusal(() => fromDicomJson(json, IMPLICIT))).toBe("VR_MISMATCH");
+    expect(refusal(() => fromDicomJson(json, IMPLICIT))).toBe("DICOM_JSON_VR_MISMATCH");
   });
 
   it("names a withheld tag for a private mismatch, and the registered one otherwise", () => {
@@ -128,7 +128,7 @@ describe("Implicit VR: the VR the JSON names is the VR read back", () => {
       fromDicomJson({ "0020000d": { vr: "LO", Value: ["SYNTH"] } }, IMPLICIT);
       expect.unreachable();
     } catch (err) {
-      expect((err as DicomJsonError).code).toBe(DICOM_JSON_ERROR_CODES.VR_MISMATCH);
+      expect((err as DicomJsonError).code).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_VR_MISMATCH);
       expect((err as DicomJsonError).tag).toBe("0020000D");
     }
   });
@@ -148,7 +148,9 @@ describe("a delimiter inside a value is refused, never split on", () => {
   it("refuses a backslash in a multi-valued string VR", () => {
     for (const vr of ["AE", "AS", "CS", "DA", "DT", "LO", "SH", "TM", "UC", "UI"]) {
       const json = { "00090010": { vr, Value: ["A\\B"] } };
-      expect(refusal(() => fromDicomJson(json, LE))).toBe(DICOM_JSON_ERROR_CODES.INVALID_JSON);
+      expect(refusal(() => fromDicomJson(json, LE))).toBe(
+        DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON,
+      );
     }
   });
 
@@ -161,7 +163,9 @@ describe("a delimiter inside a value is refused, never split on", () => {
     for (const group of ["A=B", "A\\B", "=", "\\"]) {
       for (const key of ["Alphabetic", "Ideographic", "Phonetic"]) {
         const json = { "00100010": { vr: "PN", Value: [{ [key]: group }] } };
-        expect(refusal(() => fromDicomJson(json, LE))).toBe(DICOM_JSON_ERROR_CODES.INVALID_JSON);
+        expect(refusal(() => fromDicomJson(json, LE))).toBe(
+          DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON,
+        );
       }
     }
     const caret = { "00100010": { vr: "PN", Value: [{ Alphabetic: "DOE^JANE^^^" }] } };
@@ -179,7 +183,7 @@ describe("a number JSON cannot carry exactly is refused, or a DS carried as a st
   it("refuses a DS no double holds whose text is past the 16 bytes fromDicomJson reads", () => {
     for (const text of ["0.10000000000000001", "90071992547409930"]) {
       expect(refusal(() => one("00101020", "DS", latin1(text)))).toBe(
-        DICOM_JSON_ERROR_CODES.UNREPRESENTABLE_NUMBER,
+        DICOM_JSON_ERROR_CODES.DICOM_JSON_UNREPRESENTABLE_NUMBER,
       );
     }
   });
@@ -218,10 +222,10 @@ describe("a number JSON cannot carry exactly is refused, or a DS carried as a st
     expect(written(-1.2345678901e111)).toEqual(latin1("-12345678901e101"));
     // One more digit, or the sign, makes 17.
     expect(refusal(() => written(1.2345678901234e111))).toBe(
-      DICOM_JSON_ERROR_CODES.UNREPRESENTABLE_NUMBER,
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_UNREPRESENTABLE_NUMBER,
     );
     expect(refusal(() => written(-1.23456789012e111))).toBe(
-      DICOM_JSON_ERROR_CODES.UNREPRESENTABLE_NUMBER,
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_UNREPRESENTABLE_NUMBER,
     );
   });
 
@@ -239,7 +243,7 @@ describe("a number JSON cannot carry exactly is refused, or a DS carried as a st
     // A number that rounds to infinity, or to a subnormal float32, is refused.
     for (const n of [2 ** 128 - 2 ** 103, minNormal - 1.5 * 2 ** -149]) {
       expect(refusal(() => fromDicomJson(fl(n), LE))).toBe(
-        DICOM_JSON_ERROR_CODES.UNREPRESENTABLE_NUMBER,
+        DICOM_JSON_ERROR_CODES.DICOM_JSON_UNREPRESENTABLE_NUMBER,
       );
     }
   });
@@ -248,7 +252,7 @@ describe("a number JSON cannot carry exactly is refused, or a DS carried as a st
     for (const n of [1e-50, 1e-45, -1e-42, 4e38]) {
       const json = { "00089459": { vr: "FL", Value: [n] } };
       expect(refusal(() => fromDicomJson(json, LE))).toBe(
-        DICOM_JSON_ERROR_CODES.UNREPRESENTABLE_NUMBER,
+        DICOM_JSON_ERROR_CODES.DICOM_JSON_UNREPRESENTABLE_NUMBER,
       );
     }
     const subnormal = Math.fround(1e-45);
@@ -266,10 +270,10 @@ describe("a number JSON cannot carry exactly is refused, or a DS carried as a st
 describe("a Person Name has at most three component groups", () => {
   it("refuses a fourth group rather than drop it", () => {
     expect(refusal(() => one("00100010", "PN", latin1("A=B=C=D ")))).toBe(
-      DICOM_JSON_ERROR_CODES.MALFORMED_VALUE,
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE,
     );
     expect(refusal(() => one("00100010", "PN", latin1("X\\A=B=C=D=")))).toBe(
-      DICOM_JSON_ERROR_CODES.MALFORMED_VALUE,
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE,
     );
     expect(one("00100010", "PN", latin1("A=B=C "))).toEqual({
       vr: "PN",
@@ -290,8 +294,10 @@ describe("text bytes its character set does not decode are refused", () => {
   }
 
   it("refuses invalid UTF-8 under ISO_IR 192, never writing U+FFFD", () => {
-    expect(refusal(utf8Lo([0x41, 0x42, 0xff, 0xfe]))).toBe(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE);
-    expect(refusal(utf8Lo([0x41, 0xc3]))).toBe(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE);
+    expect(refusal(utf8Lo([0x41, 0x42, 0xff, 0xfe]))).toBe(
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE,
+    );
+    expect(refusal(utf8Lo([0x41, 0xc3]))).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE);
   });
 
   it("keeps a real U+FFFD and a leading byte order mark", () => {
@@ -317,7 +323,9 @@ describe("text bytes its character set does not decode are refused", () => {
       { tag: "00100020", vr: "LO", value: bytes },
     ]);
     expect(ds.get("00100020")?.value).toMatchObject({ kind: "strings" });
-    expect(refusal(() => toDicomJson(ds))).toBe(DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET);
+    expect(refusal(() => toDicomJson(ds))).toBe(
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET,
+    );
   });
 
   it("refuses bytes no designated set decodes under code extensions", () => {
@@ -333,7 +341,7 @@ describe("text bytes its character set does not decode are refused", () => {
           },
         ]),
       );
-    expect(refusal(run)).toBe(DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET);
+    expect(refusal(run)).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET);
   });
 
   it("refuses a C1 byte under ISO_IR 100 and a high byte under the default repertoire", () => {
@@ -348,7 +356,7 @@ describe("text bytes its character set does not decode are refused", () => {
             { tag: "00100020", vr: "LO", value: Buffer.from([0x41, byte]) },
           ]),
         );
-      expect(refusal(run), charset).toBe(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE);
+      expect(refusal(run), charset).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE);
     }
   });
 
@@ -380,9 +388,9 @@ describe("bulk values are never written inline by default", () => {
   it("refuses Pixel Data and the other bulk tags with no URI and no opt-in", () => {
     for (const [tag, vr] of bulk) {
       const ds = parsed([{ tag, vr, value: u16(1, 2) }]);
-      expect(refusal(() => toDicomJson(ds))).toBe("BULK_DATA_URI_REQUIRED");
+      expect(refusal(() => toDicomJson(ds))).toBe("DICOM_JSON_BULK_DATA_URI_REQUIRED");
       expect(refusal(() => toDicomJson(ds, { bulkDataUri: () => undefined }))).toBe(
-        "BULK_DATA_URI_REQUIRED",
+        "DICOM_JSON_BULK_DATA_URI_REQUIRED",
       );
       expect(toDicomJson(ds, { inlineBulkData: true })[tag]).toEqual({
         vr,
@@ -402,7 +410,7 @@ describe("bulk values are never written inline by default", () => {
         items: [{ elements: [{ tag: "54001010", vr: "OW", value: u16(7) }] }],
       } as unknown as BuildDicomElement,
     ]);
-    expect(refusal(() => toDicomJson(ds))).toBe("BULK_DATA_URI_REQUIRED");
+    expect(refusal(() => toDicomJson(ds))).toBe("DICOM_JSON_BULK_DATA_URI_REQUIRED");
     const empty = parsed([{ tag: "7FE00010", vr: "OW", value: Buffer.alloc(0) }]);
     expect(toDicomJson(empty)).toEqual({ "7FE00010": { vr: "OW" } });
   });

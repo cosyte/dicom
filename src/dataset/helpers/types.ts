@@ -310,8 +310,8 @@ export interface ImageView {
   readonly isEnhancedMultiFrame: boolean;
   /**
    * Resolve the functional-group macros for frame `index` Per-Frame-else-Shared.
-   * Throws {@link DicomValueError} `FRAME_INDEX_OUT_OF_RANGE` for an index
-   * outside `[0, numberOfFrames)` and `MISSING_REQUIRED_FUNCTIONAL_GROUP`
+   * Throws {@link DicomValueError} `DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE` for an index
+   * outside `[0, numberOfFrames)` and `DICOM_VALUE_MISSING_REQUIRED_FUNCTIONAL_GROUP`
    * when an enhanced object lacks a required geometry macro in both groups.
    */
   frame(index: number): FrameFunctionalGroups;

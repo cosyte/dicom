@@ -35,9 +35,9 @@ import {
 } from "../../src/arbitraries/encode.js";
 import {
   DicomParseError,
-  FATAL_CODES,
+  DICOM_FATAL_CODES,
   PATIENT_ISSUE_CODES,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   parseDicom,
   type Dataset,
 } from "../../src/index.js";
@@ -48,8 +48,20 @@ import {
   type BuildDicomSqElement,
 } from "../_helpers/build-dicom.js";
 import { checkPropertyAtDepth } from "../_helpers/property.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const SEED = 20_261_111;
+
+/**
+ * The fatals a byte string can produce. The other codes of the registry refuse a caller's option,
+ * source or limit, which no input generator reaches.
+ */
+const STRUCTURAL_FATALS: ReadonlySet<string> = new Set([
+  DICOM_FATAL_CODES.DICOM_EMPTY_INPUT,
+  DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
+  DICOM_FATAL_CODES.DICOM_NOT_PART_10,
+  DICOM_FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX,
+]);
 
 function sample<T>(arbitrary: fc.Arbitrary<T>, numRuns: number): T[] {
   return fc.sample(arbitrary, { seed: SEED, numRuns });
@@ -279,7 +291,7 @@ describe("encodeModel", () => {
           return { tag, vr: element.vr as VR, value: Buffer.from(element.valueHex, "hex") };
         }),
       });
-      expect(encodeModel(model).toString("hex")).toBe(expected.toString("hex"));
+      expect(bufferOf(encodeModel(model)).toString("hex")).toBe(expected.toString("hex"));
     }
   });
 
@@ -306,26 +318,28 @@ describe("encodeModel", () => {
 // ---------------------------------------------------------------------------
 
 describe("recoverableInput", () => {
-  const reads = sample(recoverableInput(), 3_000).map(read);
+  const reads = sample(recoverableInput(), 3_000)
+    .map((b) => bufferOf(b))
+    .map(read);
   const warnings = new Set(reads.flatMap((r) => r.ds?.warnings.map((w) => w.code) ?? []));
   const fatals = new Set(reads.flatMap((r) => (r.fatal === undefined ? [] : [r.fatal])));
 
   it("carries each deviation it documents, each recovered with its warning", () => {
     for (const code of [
-      WARNING_CODES.DICOM_MISSING_PREAMBLE,
-      WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH,
-      WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
-      WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
-      WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET,
-      WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE,
-      WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES,
+      DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE,
+      DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH,
+      DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
+      DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
+      DICOM_WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET,
+      DICOM_WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE,
+      DICOM_WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES,
     ]) {
       expect(warnings, code).toContain(code);
     }
   });
 
   it("folds in every fatal the reader has", () => {
-    expect(fatals).toStrictEqual(new Set(Object.values(FATAL_CODES)));
+    expect(fatals).toStrictEqual(STRUCTURAL_FATALS);
   });
 
   it("holds a conformant sequence of one item that reads with no warning", () => {
@@ -343,16 +357,20 @@ describe("recoverableInput", () => {
     expect(syntaxes).toContain(IMPLICIT_LE);
     expect(syntaxes).toContain(EXPLICIT_LE);
     expect(
-      named.some((r) => r.ds?.get("00100010")?.rawBytes.toString("latin1") === "SYNTHETIC^TEST"),
+      named.some(
+        (r) => bufferOf(r.ds?.get("00100010")?.rawBytes)?.toString("latin1") === "SYNTHETIC^TEST",
+      ),
     ).toBe(true);
   });
 });
 
 describe("fatalInput", () => {
   it("is always refused, with each of the four fatal codes", () => {
-    const reads = sample(fatalInput(), 400).map(read);
+    const reads = sample(fatalInput(), 400)
+      .map((b) => bufferOf(b))
+      .map(read);
     expect(reads.every((r) => r.fatal !== undefined)).toBe(true);
-    expect(new Set(reads.map((r) => r.fatal))).toStrictEqual(new Set(Object.values(FATAL_CODES)));
+    expect(new Set(reads.map((r) => r.fatal))).toStrictEqual(STRUCTURAL_FATALS);
   });
 
   it("writes text that is not Part 10 behind a NOTDICOM- prefix, 25 to 73 characters long", () => {
@@ -377,7 +395,7 @@ describe("the hostile generators", () => {
   it("dicomShapedGarbage is a zero preamble, DICM, then up to 400 random bytes", () => {
     const files = sample(dicomShapedGarbage(), 2_000);
     for (const file of files) {
-      expect(file.subarray(0, 128).equals(Buffer.alloc(128))).toBe(true);
+      expect(bufferOf(file.subarray(0, 128)).equals(Buffer.alloc(128))).toBe(true);
       expect(file.subarray(128, 132).toString()).toBe("DICM");
     }
     const lengths = files.map((f) => f.length - 132);
@@ -387,11 +405,11 @@ describe("the hostile generators", () => {
   });
 
   it("truncatedValidFile cuts a file under each of the four syntaxes, from nothing to whole", () => {
-    const files = sample(truncatedValidFile(), 2_000);
+    const files = sample(truncatedValidFile(), 2_000).map((b) => bufferOf(b));
     for (const syntax of [IMPLICIT_LE, EXPLICIT_LE, EXPLICIT_BE, DEFLATED_LE]) {
       const uid = Buffer.from(syntax.length % 2 === 0 ? syntax : `${syntax}\0`);
       expect(
-        files.some((f) => f.includes(uid)),
+        files.some((f) => bufferOf(f).includes(uid)),
         syntax,
       ).toBe(true);
     }
@@ -469,7 +487,7 @@ describe("animalPatientInput", () => {
     for (const syntax of [IMPLICIT_LE, EXPLICIT_LE]) {
       const uid = Buffer.from(syntax.length % 2 === 0 ? syntax : `${syntax}\0`);
       expect(
-        files.some((f) => f.includes(uid)),
+        files.some((f) => bufferOf(f).includes(uid)),
         syntax,
       ).toBe(true);
     }

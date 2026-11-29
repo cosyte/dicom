@@ -14,8 +14,8 @@ import { Buffer } from "node:buffer";
 
 import { describe, expect, it } from "vitest";
 
-import { readPixelDataFragments, WARNING_CODES } from "../../src/index.js";
-import { DicomParseError, FATAL_CODES } from "../../src/parser/errors.js";
+import { readPixelDataFragments, DICOM_WARNING_CODES } from "../../src/index.js";
+import { DicomParseError, DICOM_FATAL_CODES } from "../../src/parser/errors.js";
 import { parseDicom } from "../../src/parser/index.js";
 import { WARNING_MESSAGES } from "../../src/parser/warnings.js";
 import {
@@ -23,6 +23,7 @@ import {
   TS_EXPLICIT_LE,
   encapsulatedObject,
 } from "../fixtures/encapsulated/objects.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const JPEG_BASELINE = "1.2.840.10008.1.2.4.50";
 const RLE_LOSSLESS = "1.2.840.10008.1.2.5";
@@ -71,10 +72,11 @@ function renderings(): string[] {
   ];
 }
 
-/** Every field of the error except `snippet`, as text. */
-function nonSnippetText(err: DicomParseError): string {
+/** Every field of the error, as text. */
+function errorText(err: DicomParseError): string {
   return JSON.stringify({
     code: err.code,
+    snippet: err.snippet,
     message: err.message,
     name: err.name,
     byteOffset: err.byteOffset,
@@ -94,8 +96,8 @@ describe("the Basic Offset Table and every fragment, as raw bytes in file order"
       });
       const pixels = readPixelDataFragments(parseDicom(bytes));
       expect(pixels).toBeDefined();
-      expect(pixels?.basicOffsetTable?.equals(BOT_TWO_OFFSETS)).toBe(true);
-      expect(pixels?.fragments.map((f) => f.toString("hex"))).toStrictEqual(
+      expect(bufferOf(pixels?.basicOffsetTable)?.equals(BOT_TWO_OFFSETS)).toBe(true);
+      expect(pixels?.fragments.map((f) => bufferOf(f).toString("hex"))).toStrictEqual(
         [FRAGMENT_A, FRAGMENT_B, FRAGMENT_C].map((f) => f.toString("hex")),
       );
 
@@ -107,14 +109,14 @@ describe("the Basic Offset Table and every fragment, as raw bytes in file order"
         const length = bytes.readUInt32LE(at + 4);
         expect(bytes.readUInt16LE(at)).toBe(0xfffe);
         expect(bytes.readUInt16LE(at + 2)).toBe(0xe000);
-        expect(value?.equals(bytes.subarray(at + 8, at + 8 + length))).toBe(true);
+        expect(bufferOf(value)?.equals(bytes.subarray(at + 8, at + 8 + length))).toBe(true);
         at += 8 + length;
       }
       // What follows the last fragment is the delimiter, and no value holds it.
       expect(bytes.subarray(at, at + 8).equals(SEQ_DELIM_BYTES)).toBe(true);
       for (const value of pixels?.fragments ?? []) {
-        expect(value.includes(SEQ_DELIM_BYTES)).toBe(false);
-        expect(value.includes(Buffer.from([0xfe, 0xff, 0x00, 0xe0]))).toBe(false);
+        expect(bufferOf(value).includes(SEQ_DELIM_BYTES)).toBe(false);
+        expect(bufferOf(value).includes(Buffer.from([0xfe, 0xff, 0x00, 0xe0]))).toBe(false);
       }
     },
   );
@@ -126,7 +128,7 @@ describe("the Basic Offset Table and every fragment, as raw bytes in file order"
     expect(pixels?.basicOffsetTable).toBeDefined();
     expect(pixels?.basicOffsetTable?.length).toBe(0);
     expect(pixels?.fragments).toHaveLength(1);
-    expect(pixels?.fragments[0]?.equals(DEFAULT_FRAGMENT)).toBe(true);
+    expect(bufferOf(pixels?.fragments[0])?.equals(DEFAULT_FRAGMENT)).toBe(true);
   });
 });
 
@@ -153,7 +155,7 @@ describe("a fragment is returned whole, whatever its bytes", () => {
       const pixels = readPixelDataFragments(ds);
       expect(pixels?.fragments).toHaveLength(written.length);
       pixels?.fragments.forEach((fragment, i) => {
-        expect(fragment.equals(written[i] ?? Buffer.alloc(0))).toBe(true);
+        expect(bufferOf(fragment).equals(written[i] ?? Buffer.alloc(0))).toBe(true);
       });
       // ...and strict mode has nothing to escalate on account of the content.
       expect(() => parseDicom(bytes, { strict: true })).not.toThrow();
@@ -198,8 +200,8 @@ describe("copyValues keeps the fragments after the input is overwritten", () => 
     const ds = parseDicom(copied, { copyValues: true });
     copied.fill(0x00);
     const pixels = readPixelDataFragments(ds);
-    expect(pixels?.basicOffsetTable?.equals(BOT_TWO_OFFSETS)).toBe(true);
-    expect(pixels?.fragments.map((f) => f.toString("hex"))).toStrictEqual(
+    expect(bufferOf(pixels?.basicOffsetTable)?.equals(BOT_TWO_OFFSETS)).toBe(true);
+    expect(pixels?.fragments.map((f) => bufferOf(f).toString("hex"))).toStrictEqual(
       [FRAGMENT_A, FRAGMENT_B, FRAGMENT_C].map((f) => f.toString("hex")),
     );
 
@@ -211,8 +213,8 @@ describe("copyValues keeps the fragments after the input is overwritten", () => 
     const view = parseDicom(viewed);
     const aAt = viewed.indexOf(FRAGMENT_A);
     viewed.fill(0x00, aAt, aAt + FRAGMENT_A.length);
-    expect(readPixelDataFragments(view)?.fragments[0]?.equals(FRAGMENT_A)).toBe(false);
-    expect(readPixelDataFragments(ds)?.fragments[0]?.equals(FRAGMENT_A)).toBe(true);
+    expect(bufferOf(readPixelDataFragments(view)?.fragments[0])?.equals(FRAGMENT_A)).toBe(false);
+    expect(bufferOf(readPixelDataFragments(ds)?.fragments[0])?.equals(FRAGMENT_A)).toBe(true);
   });
 });
 
@@ -228,16 +230,16 @@ describe("an Item declaring a length past the bytes is a typed fatal that carrie
     expect(bytes.includes(NAME_FRAGMENT)).toBe(true);
 
     const err = fatalFrom(bytes);
-    expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
-    const text = nonSnippetText(err);
+    expect(err.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
+    const text = errorText(err);
     for (const r of renderings()) {
       expect(text, r).not.toContain(r);
     }
     expect(err.byteOffset).not.toBe(NAME_LENGTH);
 
-    // Non-vacuity: the same search finds the payload where it IS disclosed, in
-    // the 16-byte snippet, so a clean result above is not a search that cannot match.
-    expect(renderings().some((r) => err.snippet.includes(r))).toBe(true);
+    // Non-vacuity: the same search finds the payload in the input, so a clean
+    // result above is not a search that cannot match.
+    expect(renderings().some((r) => bytes.toString("latin1").includes(r))).toBe(true);
   });
 
   it.each([JPEG_BASELINE, RLE_LOSSLESS])(
@@ -249,8 +251,8 @@ describe("an Item declaring a length past the bytes is a typed fatal that carrie
         fragmentDeclaredLengthDelta: { index: 0, delta: NAME_LENGTH - NAME_FRAGMENT.length },
       });
       const err = fatalFrom(bytes);
-      expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
-      const text = nonSnippetText(err);
+      expect(err.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
+      const text = errorText(err);
       for (const r of renderings()) {
         expect(text, r).not.toContain(r);
       }
@@ -276,7 +278,7 @@ describe("a foreign tag in the Item stream, or an input cut inside an Item heade
         trailingBytes: tail,
       });
       const err = fatalFrom(bytes);
-      expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
+      expect(err.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
     });
   }
 });
@@ -291,7 +293,7 @@ describe("a stream that ends before its Sequence Delimitation Item is a declared
     const ds = parseDicom(bytes);
     expect(ds.warnings).toHaveLength(1);
     const [w] = ds.warnings;
-    expect(w?.code).toBe(WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED);
+    expect(w?.code).toBe(DICOM_WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED);
     // The message is the registry string with nothing substituted into it, so it
     // carries no fragment byte, no length and no count.
     expect(w?.message).toBe(WARNING_MESSAGES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED);
@@ -309,7 +311,7 @@ describe("a stream that ends before its Sequence Delimitation Item is a declared
       expect.fail("expected the strict escalation");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe(WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED);
+      expect(err.code).toBe(DICOM_WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED);
     }
   });
 

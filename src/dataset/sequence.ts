@@ -36,5 +36,6 @@ export class Sequence {
   public constructor(items: readonly Item[], length: number) {
     this.items = Object.freeze([...items]);
     this.length = length;
+    Object.freeze(this);
   }
 }

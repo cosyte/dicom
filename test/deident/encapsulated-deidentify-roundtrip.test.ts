@@ -20,6 +20,7 @@ import { type Dataset } from "../../src/dataset/dataset.js";
 import { type Element } from "../../src/dataset/element.js";
 import { PATIENT_ID, PATIENT_NAME, encapsulatedObject } from "../fixtures/encapsulated/objects.js";
 import { ENCAPSULATION_SET } from "../_helpers/ps35-section-a4.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 /** One element as the comparison sees it: tag, VR and value bytes, with its items at every depth. */
 interface Shape {
@@ -39,7 +40,7 @@ const NULL_PADDED: ReadonlySet<string> = new Set(["UI", "OB", "OW", "OF", "OD", 
  * odd (`YES` into `(0012,0062)`, for one), so the expectation carries the pad.
  */
 function padded(el: Element): Buffer {
-  const raw = el.rawBytes;
+  const raw = bufferOf(el.rawBytes);
   if (el.vr === "SQ" || el.length === 0xffffffff || raw.length % 2 === 0) return raw;
   return Buffer.concat([raw, Buffer.from([NULL_PADDED.has(el.vr) ? 0x00 : 0x20])]);
 }
@@ -81,9 +82,11 @@ describe("de-identified output under every section A.4 syntax re-reads to itself
     const before = readPixelDataFragments(source);
     const after = readPixelDataFragments(reread);
     expect(before?.fragments.length).toBeGreaterThan(0);
-    expect(after?.basicOffsetTable?.equals(before?.basicOffsetTable ?? Buffer.alloc(1))).toBe(true);
-    expect(after?.fragments.map((f) => f.toString("hex"))).toStrictEqual(
-      before?.fragments.map((f) => f.toString("hex")),
+    expect(
+      bufferOf(after?.basicOffsetTable)?.equals(before?.basicOffsetTable ?? Buffer.alloc(1)),
+    ).toBe(true);
+    expect(after?.fragments.map((f) => bufferOf(f).toString("hex"))).toStrictEqual(
+      before?.fragments.map((f) => bufferOf(f).toString("hex")),
     );
   });
 });
@@ -94,11 +97,11 @@ describe("the written de-identified file carries neither planted identifier", ()
 
     // Mutation control: the writer's output for the un-de-identified source carries both.
     const control = serializeDicom(source);
-    expect(control.includes(NAME)).toBe(true);
-    expect(control.includes(ID)).toBe(true);
+    expect(bufferOf(control).includes(NAME)).toBe(true);
+    expect(bufferOf(control).includes(ID)).toBe(true);
 
     const out = serializeDicom(deidentify(source).dataset);
-    expect(out.includes(NAME)).toBe(false);
-    expect(out.includes(ID)).toBe(false);
+    expect(bufferOf(out).includes(NAME)).toBe(false);
+    expect(bufferOf(out).includes(ID)).toBe(false);
   });
 });

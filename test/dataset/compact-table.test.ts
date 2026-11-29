@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 
 import { Dataset, Element, Item, parseDicom } from "../../src/index.js";
 import { buildDicom, type BuildDicomElement } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -41,7 +42,7 @@ function mapOf(elements: readonly BuildDicomElement[]): Map<string, string> {
 }
 
 function valueText(el: Element | undefined): string | undefined {
-  return el?.rawBytes.toString("latin1").trimEnd();
+  return bufferOf(el?.rawBytes)?.toString("latin1").trimEnd();
 }
 
 describe("the model's shape", () => {
@@ -59,28 +60,13 @@ describe("the model's shape", () => {
   );
 
   it("keeps no element map on a parsed Dataset or Item", () => {
-    expect(Object.keys(ds)).toEqual([
-      "fileMeta",
-      "warnings",
-      "_patient",
-      "_study",
-      "_series",
-      "_image",
-      "_directory",
-    ]);
+    // The memoized views are private fields, so a frozen instance can still memoize.
+    expect(Object.keys(ds)).toEqual(["fileMeta", "warnings"]);
+    expect(Object.isFrozen(ds)).toBe(true);
     const item = ds.get("0040A730")?.items?.[0];
     expect(item).toBeInstanceOf(Item);
-    expect(Object.keys(item ?? {})).toEqual([
-      "fileMeta",
-      "warnings",
-      "_patient",
-      "_study",
-      "_series",
-      "_image",
-      "_directory",
-      "index",
-      "fileOffset",
-    ]);
+    expect(Object.keys(item ?? {})).toEqual(["fileMeta", "warnings", "index", "fileOffset"]);
+    expect(Object.isFrozen(item)).toBe(true);
     expect(JSON.stringify(ds)).not.toContain("SYNTHETIC");
   });
 
@@ -97,8 +83,8 @@ describe("the model's shape", () => {
       "littleEndian",
       "specificCharacterSet",
       "items",
-      "_valueCache",
     ]);
+    expect(Object.isFrozen(el)).toBe(true);
   });
 
   it("keeps the element map of a Dataset built by hand", () => {

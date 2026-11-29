@@ -8,6 +8,7 @@ import { Element } from "../../../src/dataset/element.js";
 import { Item } from "../../../src/dataset/item.js";
 import { decodeElementValue } from "../../../src/dataset/vr/decode.js";
 import { checkPropertyAtDepth } from "../../_helpers/property.js";
+import { bufferOf } from "../../../src/dataset/bytes.js";
 
 function el(
   vr: VR,
@@ -108,7 +109,7 @@ describe("decodeElementValue - numeric strings (fail-safe, never NaN→0)", () =
     const e = el("DS", ascii("1.5\\bad\\"));
     const v = decodeElementValue(e);
     expect(v).toMatchObject({ kind: "decimalString", values: [1.5, null, null] });
-    expect(e.rawBytes.toString("latin1")).toBe("1.5\\bad\\");
+    expect(bufferOf(e.rawBytes).toString("latin1")).toBe("1.5\\bad\\");
   });
 
   it("DS rejects non-conformant numeric literals (hex/octal/binary) → null, not coerced", () => {

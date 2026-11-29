@@ -74,12 +74,10 @@
  *
  * ## What this module does NOT do
  *
- * **It does not make `DicomParseError` PHI-free, and it must never be described
- * that way.** `DicomParseError.snippet` is 16 raw source bytes rendered as hex,
- * it is attached to every fatal here, and hex is a re-encoding the
- * shared PHI runner cannot match. The registry bounds the **message**. The
- * snippet is documented as PHI on `ParseOptions.strict` and on the class, and
- * that documentation is the whole of the guarantee there.
+ * **It bounds the message and nothing else.** No fatal carries a byte of the
+ * input: `DicomParseError.snippet` is deprecated and always empty. What a
+ * message may say is this registry's business; what `byteOffset` and
+ * `contextPath` say is the business of the factories below.
  *
  * ## The tenth instance: the locator had no frame
  *
@@ -94,7 +92,7 @@
  *
  * So every factory here takes a {@link ParseFrame} rather than a `Buffer`: one
  * object carrying the frame's bytes AND the frame's name, so no call site can
- * pass a snippet source and forget to update the label beside it. **That is the
+ * pass an offset and forget to update the frame label beside it. **That is the
  * omission mode and it is the only one the type closes**: a call site that
  * deliberately writes `{ buffer: itemSlice, name: "input" }` still type-checks,
  * a graded pass built one, and this is not an impossibility proof. **The name is
@@ -110,10 +108,9 @@ import { uid as dictionaryUid } from "../dictionary/index.js";
 import { type VR } from "../dictionary/types.js";
 import {
   DicomParseError,
-  FATAL_CODES,
+  DICOM_FATAL_CODES,
   OFFSET_FRAMES,
-  buildSnippet,
-  type FatalCode,
+  type DicomFatalCode,
   type OffsetFrame,
   type ParseFrame,
 } from "./errors.js";
@@ -170,7 +167,7 @@ const ZLIB_CODES: ReadonlySet<string> = Object.freeze(
 /**
  * Stable keys for every distinct Tier-3 message this parser can throw.
  *
- * A key is **not** a {@link FatalCode}. The four codes are locked, and
+ * A key is **not** a {@link DicomFatalCode}. The codes are few, and
  * several of them are raised for structurally different reasons, so the code is
  * what a consumer narrows on and the key is what selects the prose. The mapping
  * from key to code lives in {@link FATAL_MESSAGES} and is total over this union,
@@ -183,7 +180,7 @@ export type FatalMessageKey = keyof typeof FATAL_MESSAGES;
 
 /** A registry entry: the Tier-3 code to raise, and the only place its prose exists. */
 interface FatalMessageEntry {
-  readonly code: FatalCode;
+  readonly code: DicomFatalCode;
   readonly message: string;
 }
 
@@ -202,31 +199,27 @@ interface FatalMessageEntry {
  * count of the bytes remaining in the frame**.
  */
 const FATAL_MESSAGES = Object.freeze({
-  EMPTY_INPUT: {
-    code: FATAL_CODES.EMPTY_INPUT,
+  DICOM_EMPTY_INPUT: {
+    code: DICOM_FATAL_CODES.DICOM_EMPTY_INPUT,
     message: "Input is empty.",
   },
-  EMPTY_INPUT_AFTER_NORMALIZATION: {
-    code: FATAL_CODES.EMPTY_INPUT,
-    message: "Input is empty after normalization.",
-  },
   NOT_DICOM_PART_10_REQUIRED: {
-    code: FATAL_CODES.NOT_DICOM_PART_10,
+    code: DICOM_FATAL_CODES.DICOM_NOT_PART_10,
     message: "Missing DICM magic at offset 128 (stripPreamble='require').",
   },
-  NOT_DICOM_PART_10: {
-    code: FATAL_CODES.NOT_DICOM_PART_10,
+  DICOM_NOT_PART_10: {
+    code: DICOM_FATAL_CODES.DICOM_NOT_PART_10,
     message:
       "Input is not a DICOM Part 10 file (no DICM magic at offset 128 and no recognizable File Meta group at offset 0).",
   },
   // `{ts}` is NOT the UID. It is the PS3.6 registry's own name for the UID, or a
   // fixed phrase when PS3.6 does not publish one; see `renderTransferSyntax`.
-  UNSUPPORTED_TRANSFER_SYNTAX: {
-    code: FATAL_CODES.UNSUPPORTED_TRANSFER_SYNTAX,
+  DICOM_UNSUPPORTED_TRANSFER_SYNTAX: {
+    code: DICOM_FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX,
     message: `{ts} in (0002,0010) is not supported by @cosyte/dicom v1 (supported: ${SUPPORTED_TRANSFER_SYNTAXES}).`,
   },
   FILE_META_TRUNCATED: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message: "File Meta is truncated.",
   },
   // The declared group length is deliberately absent. It is four bytes of the
@@ -236,79 +229,79 @@ const FATAL_MESSAGES = Object.freeze({
   // bytes a sender wrote in either reading, and in the other one they are part
   // of somebody's value.
   FILE_META_GROUP_LENGTH_OVERRUNS: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message:
       "(0002,0000) FileMetaInformationGroupLength declares more bytes than remain in the input. The declared length and the count of bytes that remain are withheld; the byte offset locates the group.",
   },
   FILE_META_TRANSFER_SYNTAX_MISSING: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message: "Required File Meta element (0002,0010) Transfer Syntax UID is missing or not UI.",
   },
   TRUNCATED_DATASET_HEADER: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message: "Truncated dataset (header read past buffer end).",
   },
   TRUNCATED_FFFE_HEADER: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message: "Truncated dataset (FFFE header read past buffer end).",
   },
   TRUNCATED_EXPLICIT_VR_HEADER: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message: "Truncated dataset (Explicit VR header read past buffer end).",
   },
   SQ_ITEM_HEADER_TRUNCATED: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message: "Truncated dataset (SQ item header read past buffer end).",
   },
   // Neither the marker's element number nor its length field is here. Both are
   // read at a position the reader may have desynchronized to, so both are
   // document content: the length field measured as 1109414477, `"MR B"`.
   UNEXPECTED_FFFE_AT_DATASET_LEVEL: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message:
       "An (FFFE,xxxx) delimitation item appears at Data Set level under Explicit VR, where no sequence is open. Its element number and its length field are withheld; the byte offset locates it.",
   },
   UNEXPECTED_FFFE_AT_DATASET_ROOT: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message:
       "An (FFFE,xxxx) delimitation item appears at Data Set level under Implicit VR LE, where no sequence is open. Its element number is withheld; the byte offset locates it.",
   },
   UNDEFINED_LENGTH_ON_NON_SQ_EXPLICIT: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message:
       "An element with VR={vr} declares undefined length (0xFFFFFFFF) under Explicit VR. PS3.5 2026c permits that for a Sequence (7.5.2 Delimitation of The Sequence of Items), for encapsulated (7FE0,0010) Pixel Data (A.4), and for the UN form CP-246 addresses (6.2.2 Unknown (UN) Value Representation), and this element is none of them. Its tag is withheld; the byte offset locates it.",
   },
   UNDEFINED_LENGTH_ON_NON_SQ_IMPLICIT: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message:
       "An element whose VR resolved to {vr} declares undefined length (0xFFFFFFFF) under Implicit VR LE, and the descent as an Implicit VR LE item stream (PS3.5 2026c 6.2.2, the UN form CP-246 addresses) did not succeed. Its tag is withheld; the byte offset locates it.",
   },
   ELEMENT_LENGTH_EXCEEDS_BUFFER: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message:
       "An element declares a Value Length reaching past the end of the bytes being read. Its tag, its declared length and the count of bytes that remain are withheld; the byte offset locates it.",
   },
   UNEXPECTED_TAG_INSIDE_SEQUENCE: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message:
       "A sequence's item stream holds a tag that is neither (FFFE,E000) Item nor (FFFE,E0DD) Sequence Delimitation Item (PS3.5 7.5). That tag is withheld: a value being read as an item stream makes its four bytes document content. The byte offset locates it.",
   },
   ENCAPSULATED_FRAGMENT_EXCEEDS_BUFFER: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message:
       "An encapsulated Pixel Data fragment declares a length reaching past the end of the bytes being read. The declared length is withheld; the byte offset locates the fragment.",
   },
   ITEM_LENGTH_EXCEEDS_BUFFER: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message:
       "An (FFFE,E000) Item declares a length reaching past the end of the bytes being read. The declared length is withheld; the byte offset locates the item.",
   },
   SQ_NESTING_DEPTH_EXCEEDED: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message: "SQ nesting depth exceeds {n}.",
   },
   INFLATED_PAYLOAD_EXCEEDS_CAP: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message: "Inflated Deflated TS payload exceeds {n}-byte cap.",
   },
   // `{zlib}` is a member of the nine-name `zlib.codes` table or nothing. zlib's
@@ -316,8 +309,41 @@ const FATAL_MESSAGES = Object.freeze({
   // the sender's bytes, which is the one shape of third-party text this parser
   // cannot vouch for.
   INFLATE_FAILED: {
-    code: FATAL_CODES.INVALID_FILE_META,
+    code: DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
     message: "Failed to inflate Deflated TS payload (zlib error code: {zlib}).",
+  },
+  // The caller's own mistakes. None of them echoes the value it refuses.
+  STOP_BEFORE_TAG_INVALID: {
+    code: DICOM_FATAL_CODES.DICOM_INVALID_OPTION,
+    message:
+      'DicomParseOptions.stopBeforeTag must be a tag of eight hexadecimal digits, such as "7FE00010" for Pixel Data.',
+  },
+  FALLBACK_CHARACTER_SET_INVALID: {
+    code: DICOM_FATAL_CODES.DICOM_INVALID_OPTION,
+    message:
+      'DicomParseOptions.fallbackCharacterSet must be a term of FALLBACK_CHARACTER_SETS, such as "ISO_IR 100", and fallbackCharacterSetForUnknown a boolean given with it.',
+  },
+  MAX_BYTES_INVALID: {
+    code: DICOM_FATAL_CODES.DICOM_INVALID_OPTION,
+    message: "ReadDicomHeaderOptions.maxBytes must be a positive whole number of bytes.",
+  },
+  SOURCE_INVALID: {
+    code: DICOM_FATAL_CODES.DICOM_INVALID_SOURCE,
+    message:
+      "readDicomHeader reads from a file path, a file URL, a file handle or an async iterable of bytes.",
+  },
+  INPUT_INVALID: {
+    code: DICOM_FATAL_CODES.DICOM_INVALID_SOURCE,
+    message: "parseDicom reads a Uint8Array (a Node Buffer is one).",
+  },
+  STREAM_CHUNK_INVALID: {
+    code: DICOM_FATAL_CODES.DICOM_INVALID_SOURCE,
+    message: "readDicomHeader reads a stream of Uint8Array or Buffer chunks.",
+  },
+  HEADER_LIMIT_REACHED: {
+    code: DICOM_FATAL_CODES.DICOM_HEADER_LIMIT_REACHED,
+    message:
+      "readDicomHeader read maxBytes ({n}) bytes of the source without reaching the tag it stops before.",
   },
 } as const satisfies Readonly<Record<string, FatalMessageEntry>>);
 
@@ -390,7 +416,6 @@ function build(
   key: FatalMessageKey,
   byteOffset: number,
   offsetFrame: OffsetFrame,
-  snippet: string,
   tokens: FatalTokens = {},
 ): DicomParseError {
   const entry: FatalMessageEntry = FATAL_MESSAGES[key];
@@ -399,28 +424,17 @@ function build(
     .replace("{ts}", renderTransferSyntax(tokens.ts))
     .replace("{zlib}", renderZlibCode(tokens.zlib))
     .replace("{n}", String(tokens.n ?? 0));
-  return new DicomParseError(entry.code, message, byteOffset, offsetFrame, snippet);
+  return new DicomParseError(entry.code, message, byteOffset, offsetFrame);
 }
 
 /**
- * Build a fatal whose snippet is cut from `frame.buffer` at `offset` and whose
- * published `offsetFrame` is `frame.name`.
+ * Build a fatal at `offset` whose published `offsetFrame` is `frame.name`.
  *
- * **THREE FACTORIES BYPASS IT, NOT TWO, AND THE THIRD IS THE ONE THAT MATTERS.**
- * A graded pass caught this sentence saying "every fatal but the two
- * `EMPTY_INPUT` forms": those two have no buffer to cut from, but
- * {@link unsupportedTransferSyntax} calls `build` directly so it can put PS3.6's
- * NAME for the UID in the snippet slot. That is the counterexample to every
- * universal about `snippet` in this package, so a sentence here that implies it
- * away is the same defect one file over. Enumerated rather than counted; the
- * derivation is `grep -n "return build(" src/parser/fatals.ts`.
- *
- * **The two come off one object on purpose**, so a factory cannot be handed a
- * snippet source without the label that belongs to it. It does not make a
- * mismatched pair impossible: composing one by hand still type-checks. What it
- * buys is that composing a frame is a single assignment, so no site can
- * half-update. **No count of those sites is written here**; see
- * {@link ParseFrame}, which says why and how to derive it.
+ * The frame comes as one object so a factory cannot be handed an offset
+ * without the name of the frame it is counted in. It does not make a
+ * mismatched pair impossible: composing one by hand still type-checks. **No
+ * count of those sites is written here**; see {@link ParseFrame}, which says
+ * why and how to derive it.
  */
 function at(
   key: FatalMessageKey,
@@ -428,7 +442,7 @@ function at(
   offset: number,
   tokens: FatalTokens = {},
 ): DicomParseError {
-  return build(key, offset, frame.name, buildSnippet(frame.buffer, offset), tokens);
+  return build(key, offset, frame.name, tokens);
 }
 
 // ---------------------------------------------------------------------------
@@ -438,8 +452,8 @@ function at(
 // ---------------------------------------------------------------------------
 
 /**
- * `EMPTY_INPUT` for a caller-supplied buffer of length zero, before
- * normalization. There is no buffer to cut a snippet from, so it is empty.
+ * `DICOM_EMPTY_INPUT` for a caller-supplied buffer of length zero, before
+ * normalization.
  *
  * @example
  * ```ts
@@ -451,25 +465,11 @@ function at(
 export function emptyInput(): DicomParseError {
   // The one frame that exists before a `ParseContext` does. There are no bytes
   // to be in a second one.
-  return build("EMPTY_INPUT", 0, OFFSET_FRAMES.INPUT, "");
+  return build("DICOM_EMPTY_INPUT", 0, OFFSET_FRAMES.INPUT);
 }
 
 /**
- * `EMPTY_INPUT` for a view that normalizes to zero bytes.
- *
- * @example
- * ```ts
- * throw emptyInputAfterNormalization();
- * ```
- *
- * @internal
- */
-export function emptyInputAfterNormalization(): DicomParseError {
-  return build("EMPTY_INPUT_AFTER_NORMALIZATION", 0, OFFSET_FRAMES.INPUT, "");
-}
-
-/**
- * `NOT_DICOM_PART_10` under `stripPreamble: "require"`, where the absence of
+ * `DICOM_NOT_PART_10` under `stripPreamble: "require"`, where the absence of
  * `DICM` at offset 128 is refused rather than tolerated.
  *
  * @example
@@ -484,7 +484,7 @@ export function notDicomPart10Required(frame: ParseFrame, offset: number): Dicom
 }
 
 /**
- * `NOT_DICOM_PART_10` after the tolerant path also failed to find a bare File
+ * `DICOM_NOT_PART_10` after the tolerant path also failed to find a bare File
  * Meta group at offset 0.
  *
  * @example
@@ -495,22 +495,18 @@ export function notDicomPart10Required(frame: ParseFrame, offset: number): Dicom
  * @internal
  */
 export function notDicomPart10(frame: ParseFrame, offset: number): DicomParseError {
-  return at("NOT_DICOM_PART_10", frame, offset);
+  return at("DICOM_NOT_PART_10", frame, offset);
 }
 
 /**
- * `UNSUPPORTED_TRANSFER_SYNTAX` for a `(0002,0010)` value outside the set this
+ * `DICOM_UNSUPPORTED_TRANSFER_SYNTAX` for a `(0002,0010)` value outside the set this
  * build registers: the four native syntaxes, the PS3.5 2026c section A.4
  * encapsulation syntaxes, and the four JPIP Referenced syntaxes of sections
  * A.6, A.7, A.11 and A.12.
  *
  * @remarks
  * The UID is a parameter and is **not** printed: `renderTransferSyntax` replaces
- * it with the PS3.6 registry's name for it, or with a fixed phrase. The snippet
- * follows the same rule and keeps the behavior every released version has: the
- * registry name when there is one, and 16 raw bytes at `offset` when there is
- * not. **That makes this the one fatal whose `snippet` may not be hex**, which
- * is worth knowing before writing code that parses it.
+ * it with the PS3.6 registry's name for it, or with a fixed phrase.
  *
  * @example
  * ```ts
@@ -524,18 +520,11 @@ export function unsupportedTransferSyntax(
   offset: number,
   ts: string,
 ): DicomParseError {
-  const name = dictionaryUid(ts)?.name ?? "";
-  return build(
-    "UNSUPPORTED_TRANSFER_SYNTAX",
-    offset,
-    frame.name,
-    name.length > 0 ? name : buildSnippet(frame.buffer, offset),
-    { ts },
-  );
+  return build("DICOM_UNSUPPORTED_TRANSFER_SYNTAX", offset, frame.name, { ts });
 }
 
 /**
- * `INVALID_FILE_META` for a File Meta group cut short mid-element.
+ * `DICOM_INVALID_FILE_META` for a File Meta group cut short mid-element.
  *
  * @example
  * ```ts
@@ -549,7 +538,7 @@ export function fileMetaTruncated(frame: ParseFrame, offset: number): DicomParse
 }
 
 /**
- * `INVALID_FILE_META` for a `(0002,0000)` group length declaring more bytes than
+ * `DICOM_INVALID_FILE_META` for a `(0002,0000)` group length declaring more bytes than
  * the input holds.
  *
  * @remarks
@@ -588,7 +577,7 @@ export function fileMetaGroupLengthOverruns(frame: ParseFrame, offset: number): 
 }
 
 /**
- * `INVALID_FILE_META` when the group carries no usable `(0002,0010)`.
+ * `DICOM_INVALID_FILE_META` when the group carries no usable `(0002,0010)`.
  *
  * @example
  * ```ts
@@ -602,7 +591,7 @@ export function fileMetaTransferSyntaxMissing(frame: ParseFrame, offset: number)
 }
 
 /**
- * `INVALID_FILE_META` for a Data Set element header read past the buffer end.
+ * `DICOM_INVALID_FILE_META` for a Data Set element header read past the buffer end.
  * Raised by both the Explicit and the Implicit element loops.
  *
  * @example
@@ -617,7 +606,7 @@ export function truncatedDatasetHeader(frame: ParseFrame, offset: number): Dicom
 }
 
 /**
- * `INVALID_FILE_META` for an `(FFFE,xxxx)` header read past the buffer end.
+ * `DICOM_INVALID_FILE_META` for an `(FFFE,xxxx)` header read past the buffer end.
  *
  * @example
  * ```ts
@@ -631,7 +620,7 @@ export function truncatedFffeHeader(frame: ParseFrame, offset: number): DicomPar
 }
 
 /**
- * `INVALID_FILE_META` for an Explicit VR element header read past the buffer end.
+ * `DICOM_INVALID_FILE_META` for an Explicit VR element header read past the buffer end.
  *
  * @example
  * ```ts
@@ -645,7 +634,7 @@ export function truncatedExplicitVrHeader(frame: ParseFrame, offset: number): Di
 }
 
 /**
- * `INVALID_FILE_META` for an SQ item header read past the buffer end.
+ * `DICOM_INVALID_FILE_META` for an SQ item header read past the buffer end.
  *
  * @example
  * ```ts
@@ -659,7 +648,7 @@ export function sqItemHeaderTruncated(frame: ParseFrame, offset: number): DicomP
 }
 
 /**
- * `INVALID_FILE_META` for a delimitation item at Data Set level under Explicit VR.
+ * `DICOM_INVALID_FILE_META` for a delimitation item at Data Set level under Explicit VR.
  *
  * @remarks
  * **The marker's element number and its length field are bound out of this
@@ -680,7 +669,7 @@ export function unexpectedFffeAtDatasetLevel(frame: ParseFrame, offset: number):
 }
 
 /**
- * `INVALID_FILE_META` for a delimitation item at Data Set level under Implicit
+ * `DICOM_INVALID_FILE_META` for a delimitation item at Data Set level under Implicit
  * VR LE, which has no length field in the message to withhold because the
  * Implicit loop never read one before refusing.
  *
@@ -696,7 +685,7 @@ export function unexpectedFffeAtDatasetRoot(frame: ParseFrame, offset: number): 
 }
 
 /**
- * `INVALID_FILE_META` for undefined length on a VR that may not carry it under
+ * `DICOM_INVALID_FILE_META` for undefined length on a VR that may not carry it under
  * Explicit VR.
  *
  * @remarks
@@ -723,11 +712,11 @@ export function undefinedLengthOnNonSqExplicit(
 }
 
 /**
- * `INVALID_FILE_META` for undefined length on a VR that may not carry it under
+ * `DICOM_INVALID_FILE_META` for undefined length on a VR that may not carry it under
  * Implicit VR LE, after the CP-246 descent failed.
  *
  * @remarks
- * The VR here is *resolved* by `resolveImplicitVR` from PS3.6 or from the active
+ * The VR here is *resolved* by `resolveImplicitVr` from PS3.6 or from the active
  * profile rather than read off the wire, so it was already a closed-set value
  * before `renderVr` saw it. The message says "resolved to" for that reason: the
  * sender wrote no VR at all.
@@ -748,7 +737,7 @@ export function undefinedLengthOnNonSqImplicit(
 }
 
 /**
- * `INVALID_FILE_META` for a Value Length reaching past the end of the bytes
+ * `DICOM_INVALID_FILE_META` for a Value Length reaching past the end of the bytes
  * being read. Raised by both the Explicit and the Implicit element loops.
  *
  * @remarks
@@ -783,7 +772,7 @@ export function elementLengthExceedsBuffer(frame: ParseFrame, offset: number): D
 }
 
 /**
- * `INVALID_FILE_META` for a tag inside a sequence that is neither Item nor
+ * `DICOM_INVALID_FILE_META` for a tag inside a sequence that is neither Item nor
  * Sequence Delimitation Item.
  *
  * @remarks
@@ -803,7 +792,7 @@ export function unexpectedTagInsideSequence(frame: ParseFrame, offset: number): 
 }
 
 /**
- * `INVALID_FILE_META` for an encapsulated Pixel Data fragment whose declared
+ * `DICOM_INVALID_FILE_META` for an encapsulated Pixel Data fragment whose declared
  * length reaches past the buffer.
  *
  * @example
@@ -821,7 +810,7 @@ export function encapsulatedFragmentExceedsBuffer(
 }
 
 /**
- * `INVALID_FILE_META` for an Item whose declared length reaches past the buffer.
+ * `DICOM_INVALID_FILE_META` for an Item whose declared length reaches past the buffer.
  *
  * @remarks
  * **The Item's declared length is bound out of this signature**, matching
@@ -840,7 +829,7 @@ export function itemLengthExceedsBuffer(frame: ParseFrame, offset: number): Dico
 }
 
 /**
- * `INVALID_FILE_META` for a sequence nested past `NESTING_DEPTH_LIMIT`.
+ * `DICOM_INVALID_FILE_META` for a sequence nested past `NESTING_DEPTH_LIMIT`.
  *
  * @remarks
  * `limit` is this library's own bound and not PS3.5's, which sets none. Never
@@ -862,7 +851,7 @@ export function sqNestingDepthExceeded(
 }
 
 /**
- * `INVALID_FILE_META` for a Deflated payload that inflates past the cap.
+ * `DICOM_INVALID_FILE_META` for a Deflated payload that inflates past the cap.
  *
  * @example
  * ```ts
@@ -880,7 +869,7 @@ export function inflatedPayloadExceedsCap(
 }
 
 /**
- * `INVALID_FILE_META` for a Deflated payload zlib refused.
+ * `DICOM_INVALID_FILE_META` for a Deflated payload zlib refused.
  *
  * @remarks
  * `code` is zlib's `err.code`, and it is rendered only when it names one of the
@@ -899,6 +888,35 @@ export function inflateFailed(
   code: string | undefined,
 ): DicomParseError {
   return at("INFLATE_FAILED", frame, offset, ...(code !== undefined ? [{ zlib: code }] : []));
+}
+
+/**
+ * A caller's mistake, refused with its registry message: an option the call
+ * does not take, a source that is not bytes, or a header limit reached. It
+ * carries offset 0 in the `"input"` frame, since no byte of the input is at
+ * fault.
+ *
+ * @example
+ * ```ts
+ * throw callerMistake("STOP_BEFORE_TAG_INVALID");
+ * throw callerMistake("HEADER_LIMIT_REACHED", 131_072);
+ * ```
+ *
+ * @internal
+ */
+export function callerMistake(
+  key:
+    | "STOP_BEFORE_TAG_INVALID"
+    | "FALLBACK_CHARACTER_SET_INVALID"
+    | "MAX_BYTES_INVALID"
+    | "SOURCE_INVALID"
+    | "INPUT_INVALID"
+    | "STREAM_CHUNK_INVALID"
+    | "HEADER_LIMIT_REACHED",
+  limit?: number,
+): DicomParseError {
+  // `limit` is the caller's own `maxBytes`, configuration rather than file content.
+  return build(key, 0, OFFSET_FRAMES.INPUT, limit === undefined ? {} : { n: limit });
 }
 
 /**

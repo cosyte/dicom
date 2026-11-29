@@ -24,7 +24,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEIDENTIFY_OPTIONS,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   deidentify,
   parseDicom,
   serializeDicom,
@@ -37,6 +37,7 @@ import {
   type BuildDicomElement,
   type BuildDicomOptions,
 } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 
@@ -146,9 +147,9 @@ describe("AC5: group 0004 is removed from a dataset that is not a DICOMDIR", () 
   it("removes them from the serialized bytes and from a re-parse", () => {
     const { dataset } = deidentify(parseDicom(buildDirectoryBearingFile()));
     const bytes = serializeDicom(dataset);
-    expect(bytes.includes(Buffer.from(FILE_SET.id, "latin1"))).toBe(false);
-    expect(bytes.includes(Buffer.from(FILE_SET.descriptor, "latin1"))).toBe(false);
-    expect(bytes.includes(Buffer.from(FILE_SET.referencedFile, "latin1"))).toBe(false);
+    expect(bufferOf(bytes).includes(Buffer.from(FILE_SET.id, "latin1"))).toBe(false);
+    expect(bufferOf(bytes).includes(Buffer.from(FILE_SET.descriptor, "latin1"))).toBe(false);
+    expect(bufferOf(bytes).includes(Buffer.from(FILE_SET.referencedFile, "latin1"))).toBe(false);
     expect(allTags(parseDicom(bytes)).filter((t) => t.startsWith("0004"))).toEqual([]);
   });
 
@@ -164,9 +165,9 @@ describe("AC5: group 0004 is removed from a dataset that is not a DICOMDIR", () 
     const { dataset, report } = deidentify(parseDicom(source));
     expect(dataset.has("00041220")).toBe(false);
     expect(report.group0004RemovalCount).toBe(1);
-    expect(serializeDicom(dataset).includes(Buffer.from(FILE_SET.patientName, "latin1"))).toBe(
-      false,
-    );
+    expect(
+      bufferOf(serializeDicom(dataset)).includes(Buffer.from(FILE_SET.patientName, "latin1")),
+    ).toBe(false);
   });
 
   it("holds under every Annex E Option, singly and all at once", () => {
@@ -238,9 +239,9 @@ describe("AC6: group 0004 is removed inside Sequence Items, at every depth reach
     const { dataset, report } = deidentify(parseDicom(source));
     expect(allTags(dataset)).not.toContain("00041500");
     expect(report.group0004RemovalCount).toBe(1);
-    expect(serializeDicom(dataset).includes(Buffer.from(FILE_SET.referencedFile, "latin1"))).toBe(
-      false,
-    );
+    expect(
+      bufferOf(serializeDicom(dataset)).includes(Buffer.from(FILE_SET.referencedFile, "latin1")),
+    ).toBe(false);
   });
 
   it("records the root removals without a context path and the nested ones with one", () => {
@@ -271,13 +272,15 @@ describe("AC7: a DICOMDIR keeps its group 0004 and is told what was not discharg
     expect(report.group0004Removals).toEqual([]);
     expect(report.group0004RemovalCount).toBe(0);
     // And they survive the write.
-    expect(serializeDicom(dataset).includes(Buffer.from(FILE_SET.id, "latin1"))).toBe(true);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from(FILE_SET.id, "latin1"))).toBe(
+      true,
+    );
   });
 
   it("records the diagnostic saying the File-set obligations were not discharged", () => {
     const { report } = deidentify(parseDicom(buildDicomdir()));
     const warning = report.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED,
     );
     expect(warning).toBeDefined();
     expect(warning?.message).toContain("File-set");
@@ -298,7 +301,7 @@ describe("AC7: a DICOMDIR keeps its group 0004 and is told what was not discharg
     );
     expect(
       report.warnings.some(
-        (w) => w.code === WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED,
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED,
       ),
     ).toBe(true);
     expect(report.group0004RemovalCount).toBe(0);
@@ -308,7 +311,7 @@ describe("AC7: a DICOMDIR keeps its group 0004 and is told what was not discharg
     const { report } = deidentify(parseDicom(buildDirectoryBearingFile()));
     expect(
       report.warnings.some(
-        (w) => w.code === WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED,
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED,
       ),
     ).toBe(false);
   });
@@ -329,7 +332,7 @@ describe("AC7: a DICOMDIR keeps its group 0004 and is told what was not discharg
     // below it.
     const { dataset } = deidentify(parseDicom(buildDicomdir()));
     const bytes = serializeDicom(dataset);
-    expect(bytes.includes(Buffer.from(FILE_SET.patientName, "latin1"))).toBe(false);
+    expect(bufferOf(bytes).includes(Buffer.from(FILE_SET.patientName, "latin1"))).toBe(false);
     expect(dataset.fileMeta?.mediaStorageSOPClassUID).toBe(SOP_CLASS_DICOMDIR);
   });
 });
@@ -356,8 +359,8 @@ describe("AC12: the report tells the two §E.1.1 rules apart", () => {
     ]);
     // Neither number is readable off the other, and both warnings are present.
     const codes = report.warnings.map((w) => w.code);
-    expect(codes).toContain(WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED);
-    expect(codes).toContain(WARNING_CODES.DICOM_DEIDENT_GROUP_0004_REMOVED);
+    expect(codes).toContain(DICOM_WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED);
+    expect(codes).toContain(DICOM_WARNING_CODES.DICOM_DEIDENT_GROUP_0004_REMOVED);
   });
 
   it("lets a caller count without re-parsing the output", () => {
@@ -378,8 +381,8 @@ describe("AC12: the report tells the two §E.1.1 rules apart", () => {
     expect(report.fileMetaElementsDroppedCount).toBe(0);
     expect(report.group0004RemovalCount).toBe(0);
     const codes = report.warnings.map((w) => w.code);
-    expect(codes).not.toContain(WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED);
-    expect(codes).not.toContain(WARNING_CODES.DICOM_DEIDENT_GROUP_0004_REMOVED);
+    expect(codes).not.toContain(DICOM_WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED);
+    expect(codes).not.toContain(DICOM_WARNING_CODES.DICOM_DEIDENT_GROUP_0004_REMOVED);
   });
 });
 
@@ -414,7 +417,9 @@ describe("AC14: the record is capped per run and the action is not", () => {
     expect(report.group0004Removals).toHaveLength(MAX_GROUP_0004_FINDINGS);
     expect(report.group0004RemovalCount).toBe(many);
     expect(allTags(dataset).filter((t) => t.startsWith("0004"))).toEqual([]);
-    expect(serializeDicom(dataset).includes(Buffer.from(FILE_SET.id, "latin1"))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from(FILE_SET.id, "latin1"))).toBe(
+      false,
+    );
   });
 
   it("caps per RUN and not per Data Set", () => {
@@ -446,7 +451,9 @@ describe("AC14: the record is capped per run and the action is not", () => {
     for (const count of [1, MAX_GROUP_0004_FINDINGS * 4]) {
       const { report } = deidentify(parseDicom(buildManyGroup0004(count)));
       expect(
-        report.warnings.filter((w) => w.code === WARNING_CODES.DICOM_DEIDENT_GROUP_0004_REMOVED),
+        report.warnings.filter(
+          (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_GROUP_0004_REMOVED,
+        ),
         String(count),
       ).toHaveLength(1);
     }
@@ -457,7 +464,7 @@ describe("AC13 (group-0004 half): the message text is registry-resolved and valu
   it("carries no tag, no value, no count and no context path", () => {
     const { report } = deidentify(parseDicom(buildDirectoryBearingFile()));
     const message =
-      report.warnings.find((w) => w.code === WARNING_CODES.DICOM_DEIDENT_GROUP_0004_REMOVED)
+      report.warnings.find((w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_GROUP_0004_REMOVED)
         ?.message ?? "";
     expect(message.length).toBeGreaterThan(0);
     for (const leak of [
@@ -478,7 +485,7 @@ describe("AC13 (group-0004 half): the message text is registry-resolved and valu
   it("is the same text whatever the file carried", () => {
     const a =
       deidentify(parseDicom(buildDirectoryBearingFile())).report.warnings.find(
-        (w) => w.code === WARNING_CODES.DICOM_DEIDENT_GROUP_0004_REMOVED,
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_GROUP_0004_REMOVED,
       )?.message ?? "";
     const b =
       deidentify(
@@ -487,7 +494,7 @@ describe("AC13 (group-0004 half): the message text is registry-resolved and valu
             elements: [{ tag: "00041130", vr: "CS", value: pad("OTHER_SITE_9") }],
           }),
         ),
-      ).report.warnings.find((w) => w.code === WARNING_CODES.DICOM_DEIDENT_GROUP_0004_REMOVED)
+      ).report.warnings.find((w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_GROUP_0004_REMOVED)
         ?.message ?? "";
     expect(a).toBe(b);
     expect(a.length).toBeGreaterThan(0);
@@ -498,7 +505,7 @@ describe("AC13 (group-0004 half): the message text is registry-resolved and valu
       deidentify(
         parseDicom(buildDirectoryBearingFile({ mediaStorageSOPClassUID: SOP_CLASS_DICOMDIR })),
       ).report.warnings.find(
-        (w) => w.code === WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED,
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED,
       )?.message ?? "";
     for (const leak of [FILE_SET.id, FILE_SET.descriptor, FILE_SET.patientName, "00041130"]) {
       expect(message).not.toContain(leak);
