@@ -12,7 +12,7 @@ import { parseFileMeta } from "../../src/parser/file-meta.js";
 import { parseDicom } from "../../src/parser/index.js";
 import { parsePart10Header } from "../../src/parser/part10-header.js";
 import { type ParseContext } from "../../src/parser/types.js";
-import { WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
 import { bufferOf } from "../../src/dataset/bytes.js";
 
 function ctxFor(buffer: Buffer): { ctx: ParseContext; emitted: DicomParseWarning[] } {
@@ -133,7 +133,7 @@ describe("parseFileMeta - group-length handling", () => {
     const { datasetStart } = parsePart10Header(buf, ctx, emitFor(ctx));
     parseFileMeta(buf, datasetStart, ctx, emitFor(ctx));
     const w = ctx.warnings.find(
-      (x) => x.code === WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
+      (x) => x.code === DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
     );
     expect(w).toBeDefined();
     expect(w?.position.fileMeta).toBe(true);
@@ -150,7 +150,7 @@ describe("parseFileMeta - group-length handling", () => {
     const { datasetStart } = parsePart10Header(buf, ctx, emitFor(ctx));
     const { fileMeta } = parseFileMeta(buf, datasetStart, ctx, emitFor(ctx));
     const w = ctx.warnings.find(
-      (x) => x.code === WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH,
+      (x) => x.code === DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH,
     );
     expect(w).toBeDefined();
     expect(w?.position.fileMeta).toBe(true);
@@ -258,7 +258,9 @@ describe("parseFileMeta - mismatch recovery loop", () => {
     const { datasetStart } = parsePart10Header(buf, ctx, emitFor(ctx));
     const { fileMeta } = parseFileMeta(buf, datasetStart, ctx, emitFor(ctx));
     expect(
-      ctx.warnings.some((w) => w.code === WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH),
+      ctx.warnings.some(
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH,
+      ),
     ).toBe(true);
     // All FM fields recovered despite the wrong group length.
     expect(fileMeta.transferSyntaxUID).toBe("1.2.840.10008.1.2.1");

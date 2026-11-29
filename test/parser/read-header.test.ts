@@ -19,10 +19,10 @@ import {
   DicomParseError,
   parseDicom,
   readDicomHeader,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   type Dataset,
   type DicomFileHandle,
-  type ParseOptions,
+  type DicomParseOptions,
 } from "../../src/index.js";
 import { buildDicom, type BuildDicomElement } from "../_helpers/build-dicom.js";
 import { bufferOf } from "../../src/dataset/bytes.js";
@@ -126,7 +126,7 @@ describe("readDicomHeader", () => {
     }
     expect(summary(await readDicomHeader(Readable.from([big])))).toEqual(expected);
     const last = (await readDicomHeader(bigPath)).warnings.at(-1);
-    expect(last?.code).toBe(WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG);
+    expect(last?.code).toBe(DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG);
   });
 
   it("does not read the Pixel Data: 8 MiB of it, and only the first 64 KiB of the file is read", async () => {
@@ -163,14 +163,14 @@ describe("readDicomHeader", () => {
 
   it("takes another stop tag and the other parse options", async () => {
     const seen: string[] = [];
-    const options: ParseOptions = {
+    const options: DicomParseOptions = {
       stopBeforeTag: "00100020",
       onWarning: (w) => seen.push(w.code),
     };
     const ds = await readDicomHeader(countingHandle(big), options);
     expect(summary(ds)).toEqual(summary(parseDicom(big, { stopBeforeTag: "00100020" })));
     // Called once for each warning of the parse it kept, not once for each prefix tried.
-    expect(seen).toEqual([WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG]);
+    expect(seen).toEqual([DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG]);
   });
 
   it("reads the whole file when nothing reaches the stop tag", async () => {

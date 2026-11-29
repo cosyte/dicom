@@ -23,13 +23,13 @@ import {
   DEIDENTIFY_ERROR_CODES,
   DEIDENTIFY_OPTIONS,
   Dataset,
-  DeidentifyError,
+  DicomDeidentifyError,
   deidentify,
   profiles,
   serializeDicom,
 } from "../../src/index.js";
 import { DEFAULT_MAX_INFLATED_BYTES } from "../../src/parser/deflated-le.js";
-import { DicomParseError, FATAL_CODES } from "../../src/parser/errors.js";
+import { DicomParseError, DICOM_FATAL_CODES } from "../../src/parser/errors.js";
 import { FATAL_MESSAGES } from "../../src/parser/fatals.js";
 import { parseDicom } from "../../src/parser/index.js";
 import {
@@ -199,7 +199,7 @@ describe("nothing opens a connection to the host the URL names", () => {
         const ds = parseDicom(jpipObject({ transferSyntax: uid, url }));
         const value = ds.get(PIXEL_DATA_PROVIDER_URL_TAG)?.value;
         expect(value).toStrictEqual({ kind: "text", value: url });
-        expect(attempt(() => deidentify(ds)).thrown).toBeInstanceOf(DeidentifyError);
+        expect(attempt(() => deidentify(ds)).thrown).toBeInstanceOf(DicomDeidentifyError);
         expect(attempt(() => serializeDicom(ds)).thrown).toBeInstanceOf(Error);
       }
       // Let the event loop turn, twice over, so a connection anything scheduled would have landed.
@@ -289,7 +289,7 @@ describe("a Deflate-pair Data Set that is not a raw-deflate stream is a fatal th
     expect(result).toBeUndefined();
     expect(thrown).toBeInstanceOf(DicomParseError);
     const err = thrown as DicomParseError;
-    expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+    expect(err.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
     expect(carries(err, zlibMessage)).toBe(false);
 
     // Control: the search finds zlib's text when an error does carry it, in a field or the message.
@@ -335,7 +335,7 @@ describe("the decompression cap binds the path parseDicom dispatches the Deflate
       expect(result === undefined, "parseDicom returned a Dataset past the cap").toBe(true);
       expect(thrown).toBeInstanceOf(DicomParseError);
       const err = thrown as DicomParseError;
-      expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+      expect(err.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
       // The cap's own registry message at the DEFAULT cap: not an inflate failure, not a smaller
       // test-only cap, so this is the reader parseDicom dispatched to.
       expect(err.message).toContain(
@@ -383,8 +383,8 @@ describe("deidentify refuses every JPIP object with one typed code", () => {
     for (const options of OPTION_SETS) {
       const { result, thrown } = attempt(() => deidentify(ds, options));
       expect(result).toBeUndefined();
-      expect(thrown).toBeInstanceOf(DeidentifyError);
-      const err = thrown as DeidentifyError;
+      expect(thrown).toBeInstanceOf(DicomDeidentifyError);
+      const err = thrown as DicomDeidentifyError;
       expect(Object.values(DEIDENTIFY_ERROR_CODES)).toContain(err.code);
       expect(err.code).not.toBe(DEIDENTIFY_ERROR_CODES.DICOM_DEIDENT_INVALID_OPTIONS);
       // One code for every UID, shape and option set: each row pins the same member.
@@ -400,8 +400,8 @@ describe("deidentify refuses every JPIP object with one typed code", () => {
         retain: [...DEIDENTIFY_OPTIONS],
       }),
     );
-    expect(thrown).toBeInstanceOf(DeidentifyError);
-    expect((thrown as DeidentifyError).code).toBe(
+    expect(thrown).toBeInstanceOf(DicomDeidentifyError);
+    expect((thrown as DicomDeidentifyError).code).toBe(
       DEIDENTIFY_ERROR_CODES.DICOM_DEIDENT_INVALID_OPTIONS,
     );
   });
@@ -423,8 +423,8 @@ describe("the refusal carries no value from the object it refused", () => {
     const { thrown } = attempt(() =>
       deidentify(parseDicom(jpipObject({ transferSyntax: uid, url }))),
     );
-    expect(thrown).toBeInstanceOf(DeidentifyError);
-    const err = thrown as DeidentifyError;
+    expect(thrown).toBeInstanceOf(DicomDeidentifyError);
+    const err = thrown as DicomDeidentifyError;
     for (const needle of needles) {
       expect(carries(err, needle), needle).toBe(false);
     }
@@ -433,8 +433,12 @@ describe("the refusal carries no value from the object it refused", () => {
   it("control: the same search finds each value when an error does carry it", () => {
     const code = DEIDENTIFY_ERROR_CODES.DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX;
     for (const needle of needles) {
-      expect(carries(new DeidentifyError(`refused ${needle}`, code), needle), needle).toBe(true);
-      const withField = Object.assign(new DeidentifyError("refused", code), { detail: needle });
+      expect(carries(new DicomDeidentifyError(`refused ${needle}`, code), needle), needle).toBe(
+        true,
+      );
+      const withField = Object.assign(new DicomDeidentifyError("refused", code), {
+        detail: needle,
+      });
       expect(carries(withField, needle), needle).toBe(true);
     }
   });

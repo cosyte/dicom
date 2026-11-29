@@ -41,7 +41,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DicomParseError,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   deidentify,
   parseDicom,
   serializeDicom,
@@ -317,7 +317,7 @@ describe("a failed descent loses nothing", () => {
 
   it("says so with a warning rather than degrading in silence", () => {
     const ds = parseDicom(malformedSqFixture());
-    expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_SQ_NOT_DESCENDED);
+    expect(ds.warnings.map((w) => w.code)).toContain(DICOM_WARNING_CODES.DICOM_SQ_NOT_DESCENDED);
   });
 
   it("re-emits the undescended span byte-for-byte", () => {
@@ -415,7 +415,7 @@ describe("the descent cannot read past the declared length", () => {
   it("refuses the descent and says so, rather than reading past the sequence", () => {
     const ds = parseDicom(underDeclaredSqFixture());
     expect(ds.get(CARRIER)?.items).toBeUndefined();
-    expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_SQ_NOT_DESCENDED);
+    expect(ds.warnings.map((w) => w.code)).toContain(DICOM_WARNING_CODES.DICOM_SQ_NOT_DESCENDED);
   });
 
   it("does not emit the swallowed element twice", () => {

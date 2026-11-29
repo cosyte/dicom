@@ -348,14 +348,14 @@ class Recorder {
 }
 
 /** The options the read is recorded under, each by a stable name. */
-function readOptions(api: OutputApi): readonly (readonly [string, Dicom.ParseOptions])[] {
-  const out: (readonly [string, Dicom.ParseOptions])[] = [
+function readOptions(api: OutputApi): readonly (readonly [string, Dicom.DicomParseOptions])[] {
+  const out: (readonly [string, Dicom.DicomParseOptions])[] = [
     ["lenient", {}],
     ["strict", { strict: true }],
     ["copyValues", { copyValues: true }],
   ];
   for (const name of Object.keys(api.profiles).sort()) {
-    const profile = (api.profiles as Record<string, Dicom.Profile>)[name];
+    const profile = (api.profiles as Record<string, Dicom.DicomProfile>)[name];
     if (profile !== undefined) out.push([`profile:${name}`, { profile }]);
   }
   return out;

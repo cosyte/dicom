@@ -14,8 +14,8 @@ import { Buffer } from "node:buffer";
 
 import { describe, expect, it } from "vitest";
 
-import { readPixelDataFragments, WARNING_CODES } from "../../src/index.js";
-import { DicomParseError, FATAL_CODES } from "../../src/parser/errors.js";
+import { readPixelDataFragments, DICOM_WARNING_CODES } from "../../src/index.js";
+import { DicomParseError, DICOM_FATAL_CODES } from "../../src/parser/errors.js";
 import { parseDicom } from "../../src/parser/index.js";
 import { WARNING_MESSAGES } from "../../src/parser/warnings.js";
 import {
@@ -230,7 +230,7 @@ describe("an Item declaring a length past the bytes is a typed fatal that carrie
     expect(bytes.includes(NAME_FRAGMENT)).toBe(true);
 
     const err = fatalFrom(bytes);
-    expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+    expect(err.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
     const text = errorText(err);
     for (const r of renderings()) {
       expect(text, r).not.toContain(r);
@@ -251,7 +251,7 @@ describe("an Item declaring a length past the bytes is a typed fatal that carrie
         fragmentDeclaredLengthDelta: { index: 0, delta: NAME_LENGTH - NAME_FRAGMENT.length },
       });
       const err = fatalFrom(bytes);
-      expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+      expect(err.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
       const text = errorText(err);
       for (const r of renderings()) {
         expect(text, r).not.toContain(r);
@@ -278,7 +278,7 @@ describe("a foreign tag in the Item stream, or an input cut inside an Item heade
         trailingBytes: tail,
       });
       const err = fatalFrom(bytes);
-      expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+      expect(err.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
     });
   }
 });
@@ -293,7 +293,7 @@ describe("a stream that ends before its Sequence Delimitation Item is a declared
     const ds = parseDicom(bytes);
     expect(ds.warnings).toHaveLength(1);
     const [w] = ds.warnings;
-    expect(w?.code).toBe(WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED);
+    expect(w?.code).toBe(DICOM_WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED);
     // The message is the registry string with nothing substituted into it, so it
     // carries no fragment byte, no length and no count.
     expect(w?.message).toBe(WARNING_MESSAGES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED);
@@ -311,7 +311,7 @@ describe("a stream that ends before its Sequence Delimitation Item is a declared
       expect.fail("expected the strict escalation");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe(WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED);
+      expect(err.code).toBe(DICOM_WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED);
     }
   });
 

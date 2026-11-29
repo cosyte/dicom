@@ -13,7 +13,7 @@ import { Buffer } from "node:buffer";
 
 import { describe, expect, it } from "vitest";
 
-import { DicomParseError, parseDicom, profiles, WARNING_CODES } from "../../src/index.js";
+import { DicomParseError, parseDicom, profiles, DICOM_WARNING_CODES } from "../../src/index.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
 
@@ -82,7 +82,8 @@ function build(transferSyntax: string, c: Case): Buffer {
 }
 
 function mismatches(buf: Buffer): number {
-  return parseDicom(buf).warnings.filter((w) => w.code === WARNING_CODES.DICOM_VR_MISMATCH).length;
+  return parseDicom(buf).warnings.filter((w) => w.code === DICOM_WARNING_CODES.DICOM_VR_MISMATCH)
+    .length;
 }
 
 describe.each(SYNTAXES)("multi-VR dictionary rows under %s", (_label, ts) => {
@@ -105,7 +106,7 @@ describe.each(SYNTAXES)("multi-VR dictionary rows under %s", (_label, ts) => {
       expect.unreachable("strict should have escalated DICOM_VR_MISMATCH");
     } catch (err) {
       expect(err).toBeInstanceOf(DicomParseError);
-      expect((err as DicomParseError).code).toBe(WARNING_CODES.DICOM_VR_MISMATCH);
+      expect((err as DicomParseError).code).toBe(DICOM_WARNING_CODES.DICOM_VR_MISMATCH);
     }
   });
 });

@@ -28,7 +28,7 @@ import { deidentify } from "../../src/deident/deidentify.js";
 import { findEmbeddedAttributes } from "../../src/deident/embedded.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import { parseDicom } from "../../src/parser/index.js";
-import { WARNING_CODES } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES } from "../../src/parser/warnings.js";
 import { serializeDicom } from "../../src/serialize/serialize.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
 import { bufferOf } from "../../src/dataset/bytes.js";
@@ -149,7 +149,7 @@ describe("deidentify: an over-declared Value Length that swallowed the next elem
   it("warns with a message that names the carrier and no value", () => {
     const { report } = deidentify(parseDicom(rootSwallow(TS_EXPLICIT_LE)));
     const warning = report.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DEIDENT_EMBEDDED_ATTRIBUTE_REMOVED,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_EMBEDDED_ATTRIBUTE_REMOVED,
     );
     expect(warning).toBeDefined();
     expect(warning?.message).toContain(CARRIER);

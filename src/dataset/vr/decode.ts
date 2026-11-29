@@ -38,15 +38,15 @@ import { type Buffer } from "node:buffer";
 import { type VR } from "../../dictionary/types.js";
 import { type DicomPosition } from "../../parser/types.js";
 import {
-  bomInTextVR,
+  bomInTextVr,
   charsetBytesUndecodable,
   charsetEscapeUndeclared,
   charsetExtensionNotReset,
   daLegacyFormat,
   dtNonstandardOffset,
   isNonintegerValue,
-  nonAsciiInAsciiVR,
-  trailingNullInTextVR,
+  nonAsciiInAsciiVr,
+  trailingNullInTextVr,
   uiTrailingSpace,
   type DicomParseWarning,
 } from "../../parser/warnings.js";
@@ -119,7 +119,7 @@ function paddedEnd(src: Buffer, start: number, end: number, tag: string, vr: VR)
     if (e > start && src[e - 1] === SPACE) warn(uiTrailingSpace(position(), tag));
     while (e > start && (src[e - 1] === NULL || src[e - 1] === SPACE)) e--;
   } else {
-    if (e > start && src[e - 1] === NULL) warn(trailingNullInTextVR(position(), tag, vr));
+    if (e > start && src[e - 1] === NULL) warn(trailingNullInTextVr(position(), tag, vr));
     while (e > start && (src[e - 1] === SPACE || src[e - 1] === NULL)) e--;
   }
   return e;
@@ -140,7 +140,7 @@ const INTEGER_STRING = /^[+-]?\d+$/u;
 function asciiText(src: Buffer, start: number, end: number, tag: string, vr: VR): string {
   for (let i = start; i < end; i++) {
     if ((src[i] as number) >= 0x80) {
-      warn(nonAsciiInAsciiVR(position(), tag, vr));
+      warn(nonAsciiInAsciiVr(position(), tag, vr));
       break;
     }
   }
@@ -179,7 +179,7 @@ function charsetText(
 ): string {
   let s = start;
   if (end - s >= 3 && src[s] === 0xef && src[s + 1] === 0xbb && src[s + 2] === 0xbf) {
-    warn(bomInTextVR(position(), tag, vr));
+    warn(bomInTextVr(position(), tag, vr));
     s += 3;
   }
   if (!usesCodeExtensions(charset)) {

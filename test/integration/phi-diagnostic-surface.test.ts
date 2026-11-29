@@ -43,7 +43,7 @@
  *
  * ## Codes deliberately not slotted
  *
- * **Three** codes are declared in `WARNING_CODES` with no emit site anywhere in
+ * **Three** codes are declared in `DICOM_WARNING_CODES` with no emit site anywhere in
  * `src/`, so no input can carry a marker through any of them:
  * `DICOM_PIXEL_DATA_LENGTH_MISMATCH` and `DICOM_UNDEFINED_LENGTH_IN_EXPLICIT_VR`
  * (whose factories exist and are unreachable) and
@@ -90,8 +90,8 @@ import { deidentify } from "../../src/deident/index.js";
 import { type DeidentifyReport } from "../../src/deident/types.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import { parseDicom } from "../../src/parser/index.js";
-import { WARNING_CODES, WARNING_MESSAGES } from "../../src/parser/warnings.js";
-import { defineProfile } from "../../src/profiles/index.js";
+import { DICOM_WARNING_CODES, WARNING_MESSAGES } from "../../src/parser/warnings.js";
+import { defineDicomProfile } from "../../src/profiles/index.js";
 import { serializeDicom } from "../../src/serialize/serialize.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
 import { bufferOf } from "../../src/dataset/bytes.js";
@@ -317,7 +317,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "00080005", vr: "CS" as VR, value: val(m) }, FILLER],
       }),
-    expectCode: WARNING_CODES.DICOM_UNSUPPORTED_CHARSET,
+    expectCode: DICOM_WARNING_CODES.DICOM_UNSUPPORTED_CHARSET,
   },
   {
     name: "(0008,0005) SpecificCharacterSet [CS], SECOND value after the backslash delimiter",
@@ -326,7 +326,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "00080005", vr: "CS" as VR, value: val(`ISO_IR 100\\${m}`) }, FILLER],
       }),
-    expectCode: WARNING_CODES.DICOM_UNSUPPORTED_CHARSET,
+    expectCode: DICOM_WARNING_CODES.DICOM_UNSUPPORTED_CHARSET,
   },
   {
     name: "(0008,0005) SpecificCharacterSet [CS], FIRST value before the backslash delimiter",
@@ -335,7 +335,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "00080005", vr: "CS" as VR, value: val(`${m}\\ISO_IR 100`) }, FILLER],
       }),
-    expectCode: WARNING_CODES.DICOM_UNSUPPORTED_CHARSET,
+    expectCode: DICOM_WARNING_CODES.DICOM_UNSUPPORTED_CHARSET,
   },
   {
     name: "(0009,0010) Private Creator [LO], no active profile",
@@ -347,7 +347,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
           { tag: "00091001", vr: "UN" as VR, value: val("X") },
         ],
       }),
-    expectCode: WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR,
+    expectCode: DICOM_WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR,
   },
   {
     name: "(0009,1001) private data element value, no creator registered",
@@ -356,7 +356,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_IMPLICIT_LE,
         elements: [{ tag: "00091001", vr: "UN" as VR, value: val(m) }],
       }),
-    expectCode: WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR,
+    expectCode: DICOM_WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR,
   },
   {
     name: "(0010,0010) PatientName value under an on-wire VR the dictionary disagrees with",
@@ -365,7 +365,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "00100010", vr: "LO" as VR, value: val(m) }],
       }),
-    expectCode: WARNING_CODES.DICOM_VR_MISMATCH,
+    expectCode: DICOM_WARNING_CODES.DICOM_VR_MISMATCH,
   },
   {
     name: "(0010,0020) PatientID [LO], odd declared length",
@@ -374,7 +374,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "00100020", vr: "LO" as VR, value: Buffer.from(`${m}X`, "latin1") }],
       }),
-    expectCode: WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
+    expectCode: DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
   },
   {
     name: "(0008,0018) SOPInstanceUID [UI], SPACE-padded",
@@ -383,7 +383,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "00080018", vr: "UI" as VR, value: Buffer.from(`${m}  `, "latin1") }],
       }),
-    expectCode: WARNING_CODES.DICOM_UI_TRAILING_SPACE,
+    expectCode: DICOM_WARNING_CODES.DICOM_UI_TRAILING_SPACE,
   },
   {
     name: "(0008,0060) Modality [CS], non-ASCII byte in an ASCII-only VR",
@@ -392,7 +392,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "00080060", vr: "CS" as VR, value: Buffer.from(`${m}\xe9 `, "latin1") }],
       }),
-    expectCode: WARNING_CODES.DICOM_NON_ASCII_IN_ASCII_VR,
+    expectCode: DICOM_WARNING_CODES.DICOM_NON_ASCII_IN_ASCII_VR,
   },
   {
     name: "(0020,0013) InstanceNumber [IS], not a base-10 integer",
@@ -401,7 +401,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "00200013", vr: "IS" as VR, value: val(m) }],
       }),
-    expectCode: WARNING_CODES.DICOM_IS_NONINTEGER_VALUE,
+    expectCode: DICOM_WARNING_CODES.DICOM_IS_NONINTEGER_VALUE,
   },
   {
     name: "(0008,0020) StudyDate [DA], non-canonical form",
@@ -410,7 +410,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "00080020", vr: "DA" as VR, value: val(m) }],
       }),
-    expectCode: WARNING_CODES.DICOM_DA_LEGACY_FORMAT,
+    expectCode: DICOM_WARNING_CODES.DICOM_DA_LEGACY_FORMAT,
   },
   {
     name: "(0040,A120) DateTime [DT], malformed UTC offset",
@@ -419,7 +419,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "0040A120", vr: "DT" as VR, value: val(`20240101120000+${m}`) }],
       }),
-    expectCode: WARNING_CODES.DICOM_DT_NONSTANDARD_OFFSET,
+    expectCode: DICOM_WARNING_CODES.DICOM_DT_NONSTANDARD_OFFSET,
   },
   {
     name: "(0008,1030) StudyDescription [LO], behind a UTF-8 BOM",
@@ -434,7 +434,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
           },
         ],
       }),
-    expectCode: WARNING_CODES.DICOM_BOM_IN_TEXT_VR,
+    expectCode: DICOM_WARNING_CODES.DICOM_BOM_IN_TEXT_VR,
   },
   // : one slot per ISO 2022 code-extension code. The marker IS the patient's
   // family name, decoded into `Element.value` ahead of the bytes that raise the
@@ -442,17 +442,17 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
   {
     name: "(0010,0010) PatientName [PN], ISO 2022 escape for a set (0008,0005) does not declare",
     plant: (m) => iso2022NameFixture("\\ISO 2022 IR 149", m, ISO_2022_UNDECLARED_TAIL),
-    expectCode: WARNING_CODES.DICOM_CHARSET_ESCAPE_UNDECLARED,
+    expectCode: DICOM_WARNING_CODES.DICOM_CHARSET_ESCAPE_UNDECLARED,
   },
   {
     name: "(0010,0010) PatientName [PN], ISO 2022 escape sequence in neither PS3.3 table",
     plant: (m) => iso2022NameFixture("\\ISO 2022 IR 87", m, ISO_2022_UNDECODABLE_TAIL),
-    expectCode: WARNING_CODES.DICOM_CHARSET_BYTES_UNDECODABLE,
+    expectCode: DICOM_WARNING_CODES.DICOM_CHARSET_BYTES_UNDECODABLE,
   },
   {
     name: "(0010,0010) PatientName [PN], ISO 2022 G0 not switched back at the end of the value",
     plant: (m) => iso2022NameFixture("\\ISO 2022 IR 87", m, ISO_2022_NOT_RESET_TAIL),
-    expectCode: WARNING_CODES.DICOM_CHARSET_EXTENSION_NOT_RESET,
+    expectCode: DICOM_WARNING_CODES.DICOM_CHARSET_EXTENSION_NOT_RESET,
   },
   {
     name: "(0010,0020) PatientID [LO], NUL-padded where SPACE is expected",
@@ -461,7 +461,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "00100020", vr: "LO" as VR, value: Buffer.from(`${m}\0\0`, "latin1") }],
       }),
-    expectCode: WARNING_CODES.DICOM_TRAILING_NULL_IN_TEXT_VR,
+    expectCode: DICOM_WARNING_CODES.DICOM_TRAILING_NULL_IN_TEXT_VR,
   },
   {
     name: "(0040,A730) ContentSequence item value, undefined length under Explicit VR",
@@ -496,7 +496,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
           },
         ],
       }),
-    expectCode: WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE,
+    expectCode: DICOM_WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE,
   },
   {
     // The marker IS the undescended value. Under Implicit VR LE `(0008,1115)`
@@ -510,7 +510,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_IMPLICIT_LE,
         elements: [{ tag: "00081115", vr: "SQ" as VR, value: val(m) }],
       }),
-    expectCode: WARNING_CODES.DICOM_SQ_NOT_DESCENDED,
+    expectCode: DICOM_WARNING_CODES.DICOM_SQ_NOT_DESCENDED,
   },
   {
     // The marker IS the element the clamp keeps out of the item. An item inside
@@ -539,7 +539,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         ],
       });
     },
-    expectCode: WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+    expectCode: DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
   },
   {
     // The marker IS the element that lands on top of another one. The item
@@ -573,7 +573,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         ],
       });
     },
-    expectCode: WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+    expectCode: DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
   },
   {
     name: "(0010,0020) PatientID [LO] beside a retired (0008,0000) group length",
@@ -585,12 +585,12 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
           { tag: "00100020", vr: "LO" as VR, value: val(m) },
         ],
       }),
-    expectCode: WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET,
+    expectCode: DICOM_WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET,
   },
   {
     name: "(0018,1020) SoftwareVersions [OB] with non-zero reserved header bytes",
     plant: nonzeroReservedFixture,
-    expectCode: WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES,
+    expectCode: DICOM_WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES,
   },
   {
     name: "(0010,0020) PatientID [LO] in a file with no preamble",
@@ -600,7 +600,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         skipPreamble: true,
         elements: [{ tag: "00100020", vr: "LO" as VR, value: val(m) }],
       }),
-    expectCode: WARNING_CODES.DICOM_MISSING_PREAMBLE,
+    expectCode: DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE,
   },
   {
     name: "(0002,0013) ImplementationVersionName [SH], File Meta group length omitted",
@@ -611,7 +611,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         implementationVersionName: m,
         elements: [FILLER],
       }),
-    expectCode: WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
+    expectCode: DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
   },
   {
     name: "(0002,0013) ImplementationVersionName [SH], File Meta group length wrong",
@@ -622,12 +622,12 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         implementationVersionName: m,
         elements: [FILLER],
       }),
-    expectCode: WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH,
+    expectCode: DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH,
   },
   {
     name: "(0009,1000) UN undefined length, value inside the CP-246 inner item",
     plant: cp246Fixture,
-    expectCode: WARNING_CODES.DICOM_UN_PARSED_AS_SQ,
+    expectCode: DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ,
   },
   // The other three transfer syntaxes, and encapsulated pixel data. Explicit VR
   // Big Endian byte-swaps, Deflated inflates through zlib and re-emits every
@@ -641,7 +641,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: "1.2.840.10008.1.2.2",
         elements: [{ tag: "00100020", vr: "LO" as VR, value: Buffer.from(`${m}X`, "latin1") }],
       }),
-    expectCode: WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
+    expectCode: DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
   },
   {
     name: "(0010,0020) PatientID [LO] under Deflated Explicit VR LE, odd length",
@@ -650,7 +650,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: "1.2.840.10008.1.2.1.99",
         elements: [{ tag: "00100020", vr: "LO" as VR, value: Buffer.from(`${m}X`, "latin1") }],
       }),
-    expectCode: WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
+    expectCode: DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
   },
   {
     // `expectCode` is `null` here on purpose, and the reason is worth more than
@@ -697,7 +697,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
           },
         ],
       }),
-    expectCode: WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED,
+    expectCode: DICOM_WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED,
   },
   {
     // Cut mid-value of the element carrying the marker, so the failure and the
@@ -773,7 +773,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
 ];
 
 /** A profile that recognizes one creator, so an unrecognized one degrades and warns. */
-const PROBE_PROFILE = defineProfile({
+const PROBE_PROFILE = defineDicomProfile({
   name: "probe",
   privateTags: {
     "PROBE KNOWN 01": { "0009XX01": { vr: "LO", keyword: "ProbeThing", name: "Probe Thing" } },
@@ -791,7 +791,7 @@ const PROFILE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
           { tag: "00091001", vr: "UN" as VR, value: val("X") },
         ],
       }),
-    expectCode: WARNING_CODES.DICOM_PRIVATE_CREATOR_UNKNOWN,
+    expectCode: DICOM_WARNING_CODES.DICOM_PRIVATE_CREATOR_UNKNOWN,
   },
 ];
 
@@ -899,17 +899,17 @@ const DEID_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "00080005", vr: "CS" as VR, value: val(m) }, FILLER],
       }),
-    expectCode: WARNING_CODES.DICOM_UNSUPPORTED_CHARSET,
+    expectCode: DICOM_WARNING_CODES.DICOM_UNSUPPORTED_CHARSET,
   },
   {
     name: "deidentify: (0028,0301) BurnedInAnnotation [CS]",
     plant: burnedInFixture,
-    expectCode: WARNING_CODES.DICOM_BURNED_IN_ANNOTATION_NOT_REMOVED,
+    expectCode: DICOM_WARNING_CODES.DICOM_BURNED_IN_ANNOTATION_NOT_REMOVED,
   },
   {
     name: "deidentify: (0010,0020) PatientID [LO] swallowed into a kept (0008,0008) [CS] value",
     plant: swallowedAttributeFixture,
-    expectCode: WARNING_CODES.DICOM_DEIDENT_EMBEDDED_ATTRIBUTE_REMOVED,
+    expectCode: DICOM_WARNING_CODES.DICOM_DEIDENT_EMBEDDED_ATTRIBUTE_REMOVED,
   },
   {
     // The marker is in the one attribute this package KEEPS the sender's bytes
@@ -923,7 +923,7 @@ const DEID_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "00120063", vr: "LO" as VR, value: val(m) }, FILLER],
       }),
-    expectCode: WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
+    expectCode: DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
   },
   {
     // The other half of the same attribute: under a VR that is not `LO` the
@@ -938,7 +938,7 @@ const DEID_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "00120063", vr: "SH" as VR, value: val(m) }, FILLER],
       }),
-    expectCode: WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO,
+    expectCode: DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO,
   },
   {
     // The (0012,0064) sibling of the (0012,0063) slot
@@ -965,7 +965,7 @@ const DEID_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
           FILLER,
         ],
       }),
-    expectCode: WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED,
+    expectCode: DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED,
   },
   {
     // A (0012,0064) under a VR other than SQ is not Items
@@ -977,7 +977,7 @@ const DEID_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: "00120064", vr: "LO" as VR, value: val(m) }, FILLER],
       }),
-    expectCode: WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_REPLACED,
+    expectCode: DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_REPLACED,
   },
   {
     // The unregistered element removal T5. `(4854,4F53)` has no PS3.6 2026d row and no Table E.1-1
@@ -989,7 +989,7 @@ const DEID_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         transferSyntax: TS_EXPLICIT_LE,
         elements: [FILLER, { tag: "48544F53", vr: "LO" as VR, value: val(m) }],
       }),
-    expectCode: WARNING_CODES.DICOM_DEIDENT_UNREGISTERED_ELEMENT_REMOVED,
+    expectCode: DICOM_WARNING_CODES.DICOM_DEIDENT_UNREGISTERED_ELEMENT_REMOVED,
   },
   // The three slots below name no code, and unlike the File Meta four they
   // cannot: the attributes they plant into are deleted by Annex E, so there is
@@ -1123,7 +1123,7 @@ describe("PHI: the probes reach what they claim to", () => {
 
     expect(bufferOf(cs.get("00080005")?.rawBytes)?.toString("latin1")).toContain(m);
     expect(cs.get("00080060")?.specificCharacterSet).toStrictEqual(["ISO_IR 100", "<withheld>"]);
-    expect(cs.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_UNSUPPORTED_CHARSET);
+    expect(cs.warnings.map((w) => w.code)).toContain(DICOM_WARNING_CODES.DICOM_UNSUPPORTED_CHARSET);
 
     // The private-creator bound, both directions: withheld with no profile,
     // verbatim when the active profile's overlay names the creator.
@@ -1178,9 +1178,9 @@ describe("PHI: the probes reach what they claim to", () => {
   });
 
   const ISO_2022_CODES: readonly string[] = [
-    WARNING_CODES.DICOM_CHARSET_ESCAPE_UNDECLARED,
-    WARNING_CODES.DICOM_CHARSET_BYTES_UNDECODABLE,
-    WARNING_CODES.DICOM_CHARSET_EXTENSION_NOT_RESET,
+    DICOM_WARNING_CODES.DICOM_CHARSET_ESCAPE_UNDECLARED,
+    DICOM_WARNING_CODES.DICOM_CHARSET_BYTES_UNDECODABLE,
+    DICOM_WARNING_CODES.DICOM_CHARSET_EXTENSION_NOT_RESET,
   ];
   const ISO_2022_SLOTS = PARSE_SLOTS.filter(
     (slot) => slot.expectCode !== null && ISO_2022_CODES.includes(slot.expectCode),
@@ -1464,7 +1464,7 @@ describe("PHI: report contextPath and the fabricated Sequence header", () => {
     ]);
     // One diagnostic, the once-per-run disclosure, and nothing for its contents.
     expect(report.warnings.map((w) => w.code)).toEqual([
-      WARNING_CODES.DICOM_DEIDENT_UNREGISTERED_ELEMENT_REMOVED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_UNREGISTERED_ELEMENT_REMOVED,
     ]);
     expect(report.undefinedVrElements).toEqual([]);
     expect(report.embeddedAttributes).toEqual([]);

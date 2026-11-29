@@ -13,7 +13,7 @@ import { Buffer } from "node:buffer";
 
 import { describe, expect, it } from "vitest";
 
-import { WARNING_CODES, defineProfile, parseDicom } from "../../src/index.js";
+import { DICOM_WARNING_CODES, defineDicomProfile, parseDicom } from "../../src/index.js";
 import { WITHHELD } from "../../src/parser/tokens.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
 import { bufferOf } from "../../src/dataset/bytes.js";
@@ -115,7 +115,7 @@ describe("Explicit VR LE: a UN with undefined length", () => {
       TS_EXPLICIT_LE,
       Buffer.concat([explicitCreator(), explicitUnHeader(0x0009, 0x1000), implicitItemStream()]),
     );
-    const profile = defineProfile({
+    const profile = defineDicomProfile({
       name: "acme",
       privateTags: { ACME: { "0009XX00": { vr: "SQ", keyword: "AcmeSeq", name: "Acme Seq" } } },
     });
@@ -141,7 +141,7 @@ describe("Implicit VR LE: a private element with undefined length, resolved to U
     const ds = parseDicom(input, { copyValues: true });
     const el = ds.get("00091000");
     expect(el?.vr).toBe("SQ");
-    expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_UN_PARSED_AS_SQ);
+    expect(ds.warnings.map((w) => w.code)).toContain(DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ);
     expect(survivesOverwrite(input, () => bufferOf(el?.rawBytes))).toBe(true);
   });
 });

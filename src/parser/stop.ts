@@ -1,5 +1,5 @@
 /**
- * The stop of `ParseOptions.stopBeforeTag`: where a top-level element loop ends early.
+ * The stop of `DicomParseOptions.stopBeforeTag`: where a top-level element loop ends early.
  *
  * Each Data Set reader (Explicit VR Little and Big Endian, Implicit VR Little Endian, and through
  * the first the Deflated and encapsulated syntaxes) asks {@link stopsHere} before it reads an
@@ -18,11 +18,11 @@ import { type ParseContext } from "./types.js";
 import { parseStoppedBeforeTag, type DicomParseWarning } from "./warnings.js";
 import { tagOf } from "./wire-tokens.js";
 
-/** A tag as `ParseOptions.stopBeforeTag` takes it: eight hexadecimal digits, either case. */
+/** A tag as `DicomParseOptions.stopBeforeTag` takes it: eight hexadecimal digits, either case. */
 const TAG_SHAPE = /^[0-9A-Fa-f]{8}$/u;
 
 /**
- * `ParseOptions.stopBeforeTag` as the number the loops compare against. A value that is not eight
+ * `DicomParseOptions.stopBeforeTag` as the number the loops compare against. A value that is not eight
  * hexadecimal digits is refused with a `DicomParseError` coded `DICOM_INVALID_OPTION` whose message
  * does not echo it.
  *

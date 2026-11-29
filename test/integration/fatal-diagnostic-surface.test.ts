@@ -42,10 +42,10 @@ import { describe, expect, it } from "vitest";
 
 import { deidentify } from "../../src/deident/index.js";
 import { type DeidentifyReport } from "../../src/deident/types.js";
-import { defineProfile } from "../../src/profiles/index.js";
+import { defineDicomProfile } from "../../src/profiles/index.js";
 import { type VR } from "../../src/dictionary/types.js";
 import { KNOWN_VRS } from "../../src/parser/endian.js";
-import { DicomParseError, FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
+import { DicomParseError, DICOM_FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
 import { FATAL_MESSAGES, elementLengthExceedsBuffer } from "../../src/parser/fatals.js";
 import { parseDicom } from "../../src/parser/index.js";
 import { renderTag } from "../../src/parser/tokens.js";
@@ -547,7 +547,7 @@ interface UnauditableFixture {
  * One fixture per code, keyed by the code it must raise.
  *
  * Producer 1 is an element whose on-wire VR is outside the 34; producer 2 is a
- * private element a caller `Profile` declares `SQ` while the wire says `OB`, so
+ * private element a caller `DicomProfile` declares `SQ` while the wire says `OB`, so
  * it needs the profile and the retain option. Both fabricated headers carry the
  * same {@link LEN_BYTES}, so one payload shape covers both.
  */
@@ -561,7 +561,7 @@ function unauditableFixtures(): Readonly<Record<string, UnauditableFixture>> {
     ]),
     Buffer.alloc(FABRICATED_LENGTH, 0x41),
   );
-  const profile = defineProfile({
+  const profile = defineDicomProfile({
     name: "acme-fabricated",
     description: "Synthetic vendor block declared SQ.",
     privateTags: { ACME: { "0009XX01": { vr: "SQ", keyword: "AcmeSeq", name: "Acme Seq" } } },
@@ -642,7 +642,7 @@ function errorFrom(raw: Buffer, strict = false): DicomParseError {
  * pins that as open rather than letting this file imply it is closed.
  */
 function isTierThree(err: DicomParseError): boolean {
-  return (Object.values(FATAL_CODES) as readonly string[]).includes(err.code);
+  return (Object.values(DICOM_FATAL_CODES) as readonly string[]).includes(err.code);
 }
 
 /** Parse and return the Tier-3 fatal, failing loudly if the fixture reached none. */
@@ -1059,7 +1059,7 @@ describe("PHI: Tier-3 fatal messages carry no document bytes", () => {
     // THE CLOSURE. Three positions inside the Item, three different shifts.
     for (const lead of [0, 24, 40]) {
       const err = fatalFrom(overDeclareInsideAnItem(lead).raw);
-      expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+      expect(err.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
       expect(err.byteOffset, `lead ${String(lead)}`).toBe(lead);
       expect(recovered(err.message, err.byteOffset), `lead ${String(lead)}`).toStrictEqual([]);
       expect(leaksIn(err.message, overDeclareInsideAnItem(lead).payload)).toStrictEqual([]);
@@ -1287,7 +1287,7 @@ describe("PHI: Tier-3 fatal messages carry no document bytes", () => {
 
     for (const cut of [2, 4, 6, 8, 10]) {
       const err = fatalFrom(whole.subarray(0, whole.length - cut));
-      expect(err.code, `cut ${String(cut)}`).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+      expect(err.code, `cut ${String(cut)}`).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
       expect(err.message, `cut ${String(cut)}`).toContain(
         FATAL_MESSAGES.ELEMENT_LENGTH_EXCEEDS_BUFFER.message,
       );
@@ -1545,7 +1545,7 @@ describe("PHI: a byteOffset names the frame it is counted in", () => {
     expect(unsupported.includes(Buffer.from(NAME, "latin1"))).toBe(true);
 
     const err = fatalFrom(unsupported);
-    expect(err.code).toBe(FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX);
+    expect(err.code).toBe(DICOM_FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX);
     expect(err.offsetFrame).toBe(OFFSET_FRAMES.INPUT);
     expect(err.snippet).toBe("");
     expect(err.message).toContain("SMPTE ST 2110-20 Uncompressed Progressive Active Video");

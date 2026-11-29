@@ -33,13 +33,13 @@ import { annexE } from "../../src/dictionary/annex-e.js";
 import { isRegisteredTag } from "../../src/dictionary/registered.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import { parseDicom } from "../../src/parser/index.js";
-import { type Profile } from "../../src/parser/types.js";
+import { type DicomProfile } from "../../src/parser/types.js";
 import {
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   WARNING_MESSAGES,
   type DicomParseWarning,
 } from "../../src/parser/warnings.js";
-import { defineProfile } from "../../src/profiles/index.js";
+import { defineDicomProfile } from "../../src/profiles/index.js";
 import { serializeDicom } from "../../src/serialize/serialize.js";
 import {
   buildDicom,
@@ -51,7 +51,7 @@ import { bufferOf } from "../../src/dataset/bytes.js";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 
-const CODE = WARNING_CODES.DICOM_DEIDENT_UNREGISTERED_ELEMENT_REMOVED;
+const CODE = DICOM_WARNING_CODES.DICOM_DEIDENT_UNREGISTERED_ELEMENT_REMOVED;
 
 /** Patient's Name, synthetic and on the scanner's allow-list. Its surname is `SMITHSON`. */
 const PATIENT_NAME = "SMITHSON^BRAIN";
@@ -177,7 +177,7 @@ function renderingsIn(haystack: string, tag: Tag): string[] {
 }
 
 /** A profile vouching for {@link PRIVATE_SQ} as a Sequence under {@link CREATOR_NAME}. */
-const PROFILE: Profile = defineProfile({
+const PROFILE: DicomProfile = defineDicomProfile({
   name: "acme-unregistered",
   privateTags: {
     [CREATOR_NAME]: {
@@ -633,7 +633,7 @@ describe("an unregistered Sequence", () => {
     ]);
     expect(report.unregisteredElementRemovalCount).toBe(1);
     expect(report.unauditableSequences).toEqual([]);
-    expect(codes(report)).not.toContain(WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE);
+    expect(codes(report)).not.toContain(DICOM_WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE);
     for (const part of NAME_PARTS)
       expect(carries(bufferOf(serializeDicom(dataset)), part), part).toBe(false);
   });
@@ -658,7 +658,7 @@ describe("an unregistered Sequence", () => {
     expect(report.unregisteredElementRemovals).toEqual([{ byteOffset: 1234 }]);
     expect(report.unregisteredElementRemovalCount).toBe(1);
     expect(report.unauditableSequences).toEqual([]);
-    expect(codes(report)).not.toContain(WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE);
+    expect(codes(report)).not.toContain(DICOM_WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE);
   });
 });
 

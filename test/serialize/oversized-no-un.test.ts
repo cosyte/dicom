@@ -31,8 +31,8 @@ import {
   Dataset,
   DicomSerializeError,
   SERIALIZE_ERROR_CODES,
-  WARNING_CODES,
-  defineProfile,
+  DICOM_WARNING_CODES,
+  defineDicomProfile,
   deidentify,
   parseDicom,
   serializeDicom,
@@ -144,7 +144,9 @@ describe("DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR: a value past 65,534 bytes where
     it(`${name}: a Private Creator read at the odd length FFFFH is refused, not written as UN`, () => {
       const ds = parseDicom(longCreator(ts, 65_535));
       expect(ds.get(PRIVATE_CREATOR)?.rawBytes.length).toBe(65_535);
-      expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED);
+      expect(ds.warnings.map((w) => w.code)).toContain(
+        DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
+      );
       const err = refusal(() => serializeDicom(ds));
       expect(err.message).toContain("Private Creator");
     });
@@ -219,7 +221,7 @@ describe("DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR: a value past 65,534 bytes where
 
   describe("after deidentify, with a Profile that names the creator and RetainSafePrivate", () => {
     const creator = markerValue(65_535).toString("ascii");
-    const profile = defineProfile({
+    const profile = defineDicomProfile({
       name: "synthetic-long-creator",
       privateTags: { [creator]: { "0009XX01": { vr: "LO", keyword: "SynthX", name: "Synth X" } } },
     });

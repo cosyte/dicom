@@ -54,7 +54,7 @@ import { Buffer } from "node:buffer";
 
 import { describe, expect, it } from "vitest";
 
-import { DicomParseError, WARNING_CODES, parseDicom } from "../../src/index.js";
+import { DicomParseError, DICOM_WARNING_CODES, parseDicom } from "../../src/index.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import { strict as strictProfile } from "../../src/profiles/index.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
@@ -83,7 +83,7 @@ function shortFormWireSize(value: Buffer): number {
 }
 
 const collisions = (ds: { readonly warnings: readonly { readonly code: string }[] }): number =>
-  ds.warnings.filter((w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET).length;
+  ds.warnings.filter((w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET).length;
 
 describe("a Data Set that holds one tag twice", () => {
   it.each([
@@ -103,7 +103,7 @@ describe("a Data Set that holds one tag twice", () => {
     // The disclosure: exactly one, at the offset of the header that replaced.
     expect(collisions(ds)).toBe(1);
     const warning = ds.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
     );
 
     // The reading is unchanged and is asserted, not assumed: last wins, and the
@@ -188,7 +188,7 @@ describe("a Data Set that holds one tag twice", () => {
       val(SECOND).toString("latin1"),
     );
     const warning = ds.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
     );
     expect(warning?.position.byteOffset).toBe(item?.get(PATIENT_ID)?.byteOffset);
     // The item frame is not the file frame: the same element is far into the
@@ -262,7 +262,7 @@ describe("the collision an under-declared length produces, which is the ordinary
         val(SECOND).toString("latin1"),
       );
       const warning = lying.warnings.find(
-        (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
       );
       expect(warning?.position.byteOffset).toBe(lying.get(PATIENT_ID)?.byteOffset);
 
@@ -340,7 +340,7 @@ describe("the diagnostic itself", () => {
     // holds the slot that proves a planted marker cannot reach it, with the
     // runner that can fail. This is the local, name-bearing check.
     const warning = parseDicom(duplicate).warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
     );
     expect(warning?.message).not.toContain("SMITHSON");
     expect(warning?.message).not.toContain(PATIENT_ID);
@@ -378,7 +378,7 @@ describe("the diagnostic itself", () => {
 
     const probe = parseDicom(build(2));
     const probeWarning = probe.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
     );
     const rootOffset = probe.get("00080008")?.byteOffset ?? -1;
     // The frames disagree, which is the premise: the same collision is "near the
@@ -389,7 +389,7 @@ describe("the diagnostic itself", () => {
     expect(pad % 2).toBe(0);
     const collided = parseDicom(build(pad));
     const warning = collided.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
     );
 
     // The offset now names TWO different elements in two different frames, and
@@ -417,7 +417,7 @@ describe("the diagnostic itself", () => {
     // The one shape where the code fires and NOTHING was lost, and it is a
     // false alarm rather than a silence. Under Implicit VR LE a defined-length
     // `SQ` whose value holds a duplicate and then a non-Item tag makes
-    // `tryParseDefinedLengthSQ` roll the parse back: the map that took the
+    // `tryParseDefinedLengthSq` roll the parse back: the map that took the
     // collision is discarded, and both values survive in `Element.rawBytes`.
     // `makeEmitter` streams to `onWarning` BEFORE the pop that undoes it (the
     // pre-existing ordering), so the two channels disagree. Pinned rather
@@ -445,11 +445,11 @@ describe("the diagnostic itself", () => {
     const streamed: string[] = [];
     const ds = parseDicom(buf, { onWarning: (w) => streamed.push(w.code) });
 
-    expect(streamed).toContain(WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET);
+    expect(streamed).toContain(DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET);
     expect(ds.warnings.map((w) => w.code)).not.toContain(
-      WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+      DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
     );
-    expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_SQ_NOT_DESCENDED);
+    expect(ds.warnings.map((w) => w.code)).toContain(DICOM_WARNING_CODES.DICOM_SQ_NOT_DESCENDED);
 
     // 🩺 AND THE STRICT CHANNEL SUBSTITUTES THE CODE ON THIS FILE, which is the
     // one place the new code is the LESS accurate diagnosis. Measured on both
@@ -462,7 +462,7 @@ describe("the diagnostic itself", () => {
       expect.unreachable("strict mode must refuse this file on both trees");
     } catch (err) {
       expect((err as { readonly code: string }).code).toBe(
-        WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+        DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
       );
     }
 
@@ -481,7 +481,7 @@ describe("the diagnostic itself", () => {
       expect.unreachable("strict mode must escalate");
     } catch (err) {
       expect((err as { readonly code: string }).code).toBe(
-        WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+        DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
       );
     }
   });
@@ -505,7 +505,7 @@ describe("the diagnostic itself", () => {
     // Adding a code to a shipped preset moves every `profiles.strict`
     // consumer's parse and is a measured behavior change of its own, not a
     // side effect of adding a code.
-    expect(strictProfile.escalations.has(WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET)).toBe(
+    expect(strictProfile.escalations.has(DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET)).toBe(
       false,
     );
     expect(collisions(parseDicom(duplicate, { profile: strictProfile }))).toBe(1);

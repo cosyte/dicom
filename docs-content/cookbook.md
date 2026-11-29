@@ -19,10 +19,10 @@ You want to log or triage every tolerated deviation without your pipeline throwi
 quirk.
 
 1. Parse leniently, the default, and read `ds.warnings`. Every recoverable deviation is there with a
-   stable `code` and a byte offset; only a member of `FATAL_CODES` throws.
+   stable `code` and a byte offset; only a member of `DICOM_FATAL_CODES` throws.
 
    ```ts runnable
-   import { parseDicom, WARNING_CODES } from "@cosyte/dicom";
+   import { parseDicom, DICOM_WARNING_CODES } from "@cosyte/dicom";
 
    // A synthetic object with the preamble omitted: a tolerated quirk.
    const ds = parseDicom(
@@ -35,10 +35,10 @@ quirk.
    // The object parsed; the deviation is recorded, not hidden.
    ds.series.modality; // => "CT"
    ds.warnings.map((w) => w.code); // => ["DICOM_MISSING_PREAMBLE"]
-   ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_MISSING_PREAMBLE); // => true
+   ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE); // => true
    ```
 
-2. Compare on `WARNING_CODES` members rather than strings, and give a `switch` over the codes a
+2. Compare on `DICOM_WARNING_CODES` members rather than strings, and give a `switch` over the codes a
    `default` branch: the registry gains codes between releases.
 
 3. Log `w.code` and `w.position`, which carry nothing from the document. A message carries only
@@ -51,7 +51,7 @@ quirk.
    [Error handling](./error-handling.md#when-a-warning-becomes-a-throw) has the details.
 
    ```ts runnable
-   import { parseDicom, DicomParseError, FATAL_CODES } from "@cosyte/dicom";
+   import { parseDicom, DicomParseError, DICOM_FATAL_CODES } from "@cosyte/dicom";
 
    const buf = Buffer.from(
      "AgAAAFVMBAAcAAAAAgAQAFVJFAAxLjIuODQwLjEwMDA4LjEuMi4xAAgAYABDUwIAQ1QQACAATE8GAE1STi00Mg==",
@@ -65,7 +65,7 @@ quirk.
      if (err instanceof DicomParseError) code = err.code;
    }
    code; // => "DICOM_MISSING_PREAMBLE"
-   (code ?? "") in FATAL_CODES; // => false
+   (code ?? "") in DICOM_FATAL_CODES; // => false
    ```
 
 ## Read a veterinary patient

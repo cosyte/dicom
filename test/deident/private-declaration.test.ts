@@ -22,8 +22,8 @@ import { describe, expect, it } from "vitest";
 
 import { type DeidentifyOptions } from "../../src/deident/types.js";
 import {
-  WARNING_CODES,
-  defineProfile,
+  DICOM_WARNING_CODES,
+  defineDicomProfile,
   deidentify,
   parseDicom,
   serializeDicom,
@@ -70,7 +70,7 @@ const UNSAFE_TAG = "00091301";
 const PATIENT_NAME_TAG = "00100010";
 const PRIVATE_GROUP = 0x0009;
 
-const DECLARATION_NOT_RESOLVED = WARNING_CODES.DICOM_DEIDENT_PRIVATE_DECLARATION_NOT_RESOLVED;
+const DECLARATION_NOT_RESOLVED = DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_DECLARATION_NOT_RESOLVED;
 
 const RETAIN: DeidentifyOptions = { retain: ["RetainSafePrivate"] };
 
@@ -78,7 +78,7 @@ const RETAIN: DeidentifyOptions = { retain: ["RetainSafePrivate"] };
  * A profile vouching for the block the declaration calls `UNSAFE`, so can
  * show the two routes are independent.
  */
-const VOUCHING_PROFILE = defineProfile({
+const VOUCHING_PROFILE = defineDicomProfile({
   name: "acme-unsafe-vouch",
   privateTags: {
     [UNSAFE_CREATOR]: {

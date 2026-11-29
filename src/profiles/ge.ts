@@ -18,8 +18,8 @@
  * @module
  */
 
-import { defineProfile } from "./define.js";
-import { type Profile } from "../parser/types.js";
+import { defineDicomProfile } from "./define.js";
+import { type DicomProfile } from "../parser/types.js";
 
 /**
  * The GE source profile. Annotation-only: it adds private-VR resolution for
@@ -33,7 +33,7 @@ import { type Profile } from "../parser/types.js";
  *
  * @internal
  */
-export const ge: Profile = defineProfile({
+export const ge: DicomProfile = defineDicomProfile({
   name: "ge",
   description: "GE Medical Systems (GEMS_*) MR private blocks.",
   privateTags: {

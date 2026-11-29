@@ -20,7 +20,7 @@ import { type Tag } from "../../src/dictionary/types.js";
 import { DicomParseError } from "../../src/parser/errors.js";
 import { parseDicom } from "../../src/parser/index.js";
 import { profiles } from "../../src/profiles/index.js";
-import { WARNING_CODES } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES } from "../../src/parser/warnings.js";
 import { bufferOf } from "../../src/dataset/bytes.js";
 
 interface DatasetWithElements {
@@ -71,9 +71,9 @@ describe("parseExplicitLE - odd-length value", () => {
       elements: [{ tag: "00080050", vr: "SH", value: Buffer.from("12345", "ascii") }],
     });
     const ds = parseDicom(buf);
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED)).toBe(
-      true,
-    );
+    expect(
+      ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED),
+    ).toBe(true);
     const el = elementsOf(ds).get("00080050");
     expect(el?.length).toBe(5);
   });
@@ -87,7 +87,7 @@ describe("parseExplicitLE - VR mismatch", () => {
       elements: [{ tag: "00100010", vr: "LO", value: Buffer.from("X ", "ascii") }],
     });
     const ds = parseDicom(buf);
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_VR_MISMATCH)).toBe(true);
+    expect(ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_VR_MISMATCH)).toBe(true);
     const el = elementsOf(ds).get("00100010");
     expect(el?.vr).toBe("LO"); // Trust on-wire VR per Postel's Law.
   });
@@ -131,9 +131,9 @@ describe("parseExplicitLE - DICOM_NONZERO_RESERVED_BYTES", () => {
 
     const buf = Buffer.concat([preamble, dicm, fmGroupLenElement, fmTsElement, badOb]);
     const ds = parseDicom(buf);
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES)).toBe(
-      true,
-    );
+    expect(
+      ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES),
+    ).toBe(true);
     // Element still parsed despite the reserved-byte issue.
     const el = elementsOf(ds).get("7FE00010");
     expect(el?.length).toBe(4);
@@ -167,7 +167,7 @@ describe("parseExplicitLE - explicit-length SQ", () => {
     expect(el?.vr).toBe("SQ");
     // No DICOM_UNDEFINED_LENGTH_IN_EXPLICIT_VR for explicit-length SQ.
     expect(
-      ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_UNDEFINED_LENGTH_IN_EXPLICIT_VR),
+      ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_UNDEFINED_LENGTH_IN_EXPLICIT_VR),
     ).toBe(false);
   });
 });
@@ -283,7 +283,7 @@ describe("parseExplicitLE - undefined-length SQ", () => {
       Buffer.from([0x00, 0x00, 0xff, 0xff, 0xff, 0xff]),
     ]);
     const ds = parseDicom(Buffer.concat([fmOnly, header, implicitItem]));
-    expect(ds.warnings.map((w) => w.code)).toEqual([WARNING_CODES.DICOM_UN_PARSED_AS_SQ]);
+    expect(ds.warnings.map((w) => w.code)).toEqual([DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ]);
   });
 });
 
@@ -341,7 +341,9 @@ describe("parseExplicitLE - CP-246", () => {
 
     const buf = Buffer.concat([preamble, dicm, fmGroupLen, fmTs, unElement]);
     const ds = parseDicom(buf);
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(true);
+    expect(ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(
+      true,
+    );
     const el = elementsOf(ds).get("0040A730");
     expect(el).toBeDefined();
     expect(el?.vr).toBe("SQ"); // Promoted.
@@ -377,7 +379,9 @@ describe("parseExplicitLE - CP-246", () => {
     ]);
     const buf = Buffer.concat([preamble, dicm, fmGroupLen, fmTs, unElement]);
     const ds = parseDicom(buf);
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(false);
+    expect(ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(
+      false,
+    );
     const el = elementsOf(ds).get("0040A730");
     // Element exists with vr=UN (fallback path keeps UN).
     expect(el?.vr).toBe("UN");
@@ -460,9 +464,9 @@ describe("parseExplicitLE - group-length element in dataset", () => {
       elements: [{ tag: "00090000", vr: "UL", value }],
     });
     const ds = parseDicom(buf);
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET)).toBe(
-      true,
-    );
+    expect(
+      ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET),
+    ).toBe(true);
     expect(elementsOf(ds).has("00090000")).toBe(true);
   });
 });

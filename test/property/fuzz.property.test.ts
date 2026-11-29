@@ -28,7 +28,7 @@ import { performance } from "node:perf_hooks";
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 
-import { DicomParseError, FATAL_CODES, parseDicom } from "../../src/index.js";
+import { DicomParseError, DICOM_FATAL_CODES, parseDicom } from "../../src/index.js";
 
 import {
   arbitraryBytes,
@@ -50,7 +50,7 @@ const NUM_RUNS = 2000;
 const PER_CASE_BUDGET_MS = 250;
 
 /** The four sanctioned Tier-3 fatal codes - the ONLY codes allowed to throw. */
-const FATAL_CODE_SET: ReadonlySet<string> = new Set(Object.values(FATAL_CODES));
+const FATAL_CODE_SET: ReadonlySet<string> = new Set(Object.values(DICOM_FATAL_CODES));
 
 /**
  * Parse `bytes` and assert the robustness contract for a single case:

@@ -15,7 +15,7 @@ import { Buffer } from "node:buffer";
 
 import { describe, expect, it } from "vitest";
 
-import { deidentify, readPixelDataFragments, WARNING_CODES } from "../../src/index.js";
+import { deidentify, readPixelDataFragments, DICOM_WARNING_CODES } from "../../src/index.js";
 import { type Dataset } from "../../src/dataset/dataset.js";
 import { type DeidentifyReport } from "../../src/deident/types.js";
 import { parseDicom } from "../../src/parser/index.js";
@@ -72,7 +72,7 @@ function withoutOffsets(value: unknown): unknown {
 
 function reportedBurnedIn(report: DeidentifyReport): boolean {
   return report.warnings.some(
-    (w) => w.code === WARNING_CODES.DICOM_BURNED_IN_ANNOTATION_NOT_REMOVED,
+    (w) => w.code === DICOM_WARNING_CODES.DICOM_BURNED_IN_ANNOTATION_NOT_REMOVED,
   );
 }
 

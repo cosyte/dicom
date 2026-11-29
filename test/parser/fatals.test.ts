@@ -16,7 +16,7 @@ import * as zlib from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
-import { FATAL_CODES, OFFSET_FRAMES, type ParseFrame } from "../../src/parser/errors.js";
+import { DICOM_FATAL_CODES, OFFSET_FRAMES, type ParseFrame } from "../../src/parser/errors.js";
 import {
   ENCAPSULATED_TRANSFER_SYNTAX_EDITION,
   ENCAPSULATED_TRANSFER_SYNTAX_UIDS,
@@ -57,9 +57,9 @@ describe("the Tier-3 fatal registry", () => {
     // rather than asserting a one-to-one relation that was never intended.
     const codes = new Set(Object.values(FATAL_MESSAGES).map((entry) => entry.code));
     for (const code of codes) {
-      expect(Object.values(FATAL_CODES)).toContain(code);
+      expect(Object.values(DICOM_FATAL_CODES)).toContain(code);
     }
-    expect(codes.size).toBe(Object.keys(FATAL_CODES).length);
+    expect(codes.size).toBe(Object.keys(DICOM_FATAL_CODES).length);
   });
 
   it("has no entry carrying a tag slot", () => {

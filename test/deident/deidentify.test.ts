@@ -15,10 +15,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   Dataset,
-  DeidentifyError,
+  DicomDeidentifyError,
   Element,
-  WARNING_CODES,
-  defineProfile,
+  DICOM_WARNING_CODES,
+  defineDicomProfile,
   deidentify,
   makeUidRemapper,
   parseDicom,
@@ -169,7 +169,7 @@ describe("makeUidRemapper", () => {
   });
 
   it("rejects a malformed root", () => {
-    expect(() => makeUidRemapper("2.25.")).toThrow(DeidentifyError);
+    expect(() => makeUidRemapper("2.25.")).toThrow(DicomDeidentifyError);
     expect(() => makeUidRemapper("not a uid")).toThrow(/dotted-decimal/);
   });
 
@@ -292,15 +292,15 @@ describe("deidentify - Retain / Clean options", () => {
   it("rejects an unknown retain option, with the same typed error as before", () => {
     // @ts-expect-error - not a valid option
     expect(() => deidentify(buildPhiDataset(), { retain: ["RetainEverything"] })).toThrow(
-      DeidentifyError,
+      DicomDeidentifyError,
     );
     try {
       // @ts-expect-error - not a valid option
       deidentify(buildPhiDataset(), { retain: ["RetainEverything"] });
       expect.unreachable("an unknown option must be rejected");
     } catch (e) {
-      expect(e).toBeInstanceOf(DeidentifyError);
-      expect((e as DeidentifyError).code).toBe("DICOM_DEIDENT_INVALID_OPTIONS");
+      expect(e).toBeInstanceOf(DicomDeidentifyError);
+      expect((e as DicomDeidentifyError).code).toBe("DICOM_DEIDENT_INVALID_OPTIONS");
     }
   });
 
@@ -330,14 +330,14 @@ describe("PS3.15 E.3.6: the two Retain Longitudinal Temporal Options are mutuall
     // picking one silently and stamping the object with a declaration the caller
     // did not choose.
     expect(() => deidentify(buildPhiDataset(), { retain: [FULL_DATES, MODIFIED_DATES] })).toThrow(
-      DeidentifyError,
+      DicomDeidentifyError,
     );
     try {
       deidentify(buildPhiDataset(), { retain: [FULL_DATES, MODIFIED_DATES] });
       expect.unreachable("both temporal options in one call must be rejected");
     } catch (e) {
-      expect(e).toBeInstanceOf(DeidentifyError);
-      expect((e as DeidentifyError).code).toBe("DICOM_DEIDENT_INVALID_OPTIONS");
+      expect(e).toBeInstanceOf(DicomDeidentifyError);
+      expect((e as DicomDeidentifyError).code).toBe("DICOM_DEIDENT_INVALID_OPTIONS");
     }
   });
 
@@ -352,7 +352,7 @@ describe("PS3.15 E.3.6: the two Retain Longitudinal Temporal Options are mutuall
       expect(
         () => deidentify(buildPhiDataset(), { retain: [...retain] }),
         retain.join("+"),
-      ).toThrow(DeidentifyError);
+      ).toThrow(DicomDeidentifyError);
     }
   });
 
@@ -375,8 +375,8 @@ describe("PS3.15 E.3.6: the two Retain Longitudinal Temporal Options are mutuall
         deidentify(buildPhiDataset(), { retain: [...retain] });
         expect.unreachable("the call must be rejected");
       } catch (e) {
-        expect(e).toBeInstanceOf(DeidentifyError);
-        messages.push((e as DeidentifyError).message);
+        expect(e).toBeInstanceOf(DicomDeidentifyError);
+        messages.push((e as DicomDeidentifyError).message);
       }
     }
     expect(messages).toHaveLength(2);
@@ -421,7 +421,7 @@ describe("deidentify - private attributes", () => {
     // that nothing walked, so it is removed and recorded - decoding a value
     // under the VR the profile resolved is not an enumeration of what the value
     // encodes.
-    const profile = defineProfile({
+    const profile = defineDicomProfile({
       name: "acme",
       privateTags: {
         "ACME PRIVATE 01": { "0009XX01": { vr: "LO", keyword: "AcmeThing", name: "Acme Thing" } },
@@ -449,7 +449,7 @@ describe("deidentify - private attributes", () => {
   // real: a first version of the creator re-derivation read the ROOT's
   // reservation for every depth.
   describe("RetainSafePrivate scopes block reservations per Data Set (PS3.5 §7.8.1)", () => {
-    const profile = defineProfile({
+    const profile = defineDicomProfile({
       name: "acme",
       privateTags: {
         "ACME PRIVATE 01": { "0009XX01": { vr: "LO", keyword: "AcmeThing", name: "Acme Thing" } },
@@ -737,7 +737,9 @@ describe("deidentify - burned-in annotation safety", () => {
   it("warns when pixel data is present and burned-in status is unknown", () => {
     const { report } = deidentify(buildPhiDataset(pixel));
     expect(
-      report.warnings.some((w) => w.code === WARNING_CODES.DICOM_BURNED_IN_ANNOTATION_NOT_REMOVED),
+      report.warnings.some(
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_BURNED_IN_ANNOTATION_NOT_REMOVED,
+      ),
     ).toBe(true);
   });
 

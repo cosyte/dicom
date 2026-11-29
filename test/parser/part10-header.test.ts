@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { DicomParseError, OFFSET_FRAMES } from "../../src/parser/errors.js";
 import { parsePart10Header } from "../../src/parser/part10-header.js";
 import { type ParseContext } from "../../src/parser/types.js";
-import { WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
 
 function makeCtx(
   buffer: Buffer,
@@ -68,7 +68,7 @@ describe("parsePart10Header - stripPreamble='tolerate' (default)", () => {
     expect(emitted).toHaveLength(1);
     const w = emitted[0];
     if (w === undefined) throw new Error("expected one warning");
-    expect(w.code).toBe(WARNING_CODES.DICOM_MISSING_PREAMBLE);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE);
     expect(w.position.byteOffset).toBe(0);
     expect(w.position.fileMeta).toBeUndefined();
   });

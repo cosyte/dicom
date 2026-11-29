@@ -19,8 +19,8 @@
  * @module
  */
 
-import { defineProfile } from "./define.js";
-import { type Profile } from "../parser/types.js";
+import { defineDicomProfile } from "./define.js";
+import { type DicomProfile } from "../parser/types.js";
 
 /**
  * The Philips source profile. Annotation-only: it adds private-VR resolution
@@ -34,7 +34,7 @@ import { type Profile } from "../parser/types.js";
  *
  * @internal
  */
-export const philips: Profile = defineProfile({
+export const philips: DicomProfile = defineDicomProfile({
   name: "philips",
   description: "Philips MR private blocks (Imaging DD 001 / MR Imaging DD 001).",
   privateTags: {

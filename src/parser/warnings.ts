@@ -3,14 +3,14 @@
  * pipeline.
  *
  * Two rules govern it:
- *   - `WARNING_CODES` is a frozen `as const` registry carrying every code
+ *   - `DICOM_WARNING_CODES` is a frozen `as const` registry carrying every code
  *     this package defines, including the ones no stage emits yet, so the
  *     schema is stable for consumers.
  *   - Exactly one named factory per actively-emitted code; each factory
  *     carries its own JSDoc + `@example` and returns a typed
  *     `DicomParseWarning`.
  *
- * Consumers compare `warning.code === WARNING_CODES.<CODE>` to narrow and
+ * Consumers compare `warning.code === DICOM_WARNING_CODES.<CODE>` to narrow and
  * react; the parser uses the factories here so message templates, payload
  * shape, and positional context stay consistent across stages.
  *
@@ -25,21 +25,21 @@ import { type DicomPosition } from "./types.js";
  * Stable string codes for every Tier-2 warning the parser may emit.
  *
  * The registry is frozen via `as const` so TypeScript infers the exact
- * string-literal union for `WarningCode`, at no run-time cost. The set is
+ * string-literal union for `DicomWarningCode`, at no run-time cost. The set is
  * open: a release can add a code, and a code once published keeps its name.
  * Reserved codes that no stage emits yet carry inline comments naming the
  * stage that will.
  *
  * @example
  * ```ts
- * import { parseDicom, WARNING_CODES } from "@cosyte/dicom";
+ * import { parseDicom, DICOM_WARNING_CODES } from "@cosyte/dicom";
  * const ds = parseDicom(buf);
- * if (ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_MISSING_PREAMBLE)) {
+ * if (ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE)) {
  *   // handle bare File Meta input
  * }
  * ```
  */
-export const WARNING_CODES = {
+export const DICOM_WARNING_CODES = {
   // === The parser actively emits these (alphabetical within prefix) ===
   DICOM_DIRECTORY_OFFSET_DEFLATED: "DICOM_DIRECTORY_OFFSET_DEFLATED",
   DICOM_DIRECTORY_OFFSET_MALFORMED: "DICOM_DIRECTORY_OFFSET_MALFORMED",
@@ -106,7 +106,7 @@ export const WARNING_CODES = {
 /**
  * Discriminant type for `DicomParseWarning.code`, and for
  * `DicomParseError.code` when a warning is escalated. Narrowing by this
- * code guarantees a typo-free comparison against the `WARNING_CODES`
+ * code guarantees a typo-free comparison against the `DICOM_WARNING_CODES`
  * registry.
  *
  * **Treat the union as open.** The registry gains codes between releases,
@@ -117,9 +117,9 @@ export const WARNING_CODES = {
  *
  * @example
  * ```ts
- * import type { DicomParseWarning, WarningCode } from "@cosyte/dicom";
+ * import type { DicomParseWarning, DicomWarningCode } from "@cosyte/dicom";
  * function describe(w: DicomParseWarning): string {
- *   const code: WarningCode = w.code;
+ *   const code: DicomWarningCode = w.code;
  *   switch (code) {
  *     case "DICOM_MISSING_PREAMBLE":
  *       return "preamble missing";
@@ -129,7 +129,7 @@ export const WARNING_CODES = {
  * }
  * ```
  */
-export type WarningCode = (typeof WARNING_CODES)[keyof typeof WARNING_CODES];
+export type DicomWarningCode = (typeof DICOM_WARNING_CODES)[keyof typeof DICOM_WARNING_CODES];
 
 /**
  * Data shape for every Tier-2 warning emitted by the parser. Warnings are
@@ -151,11 +151,11 @@ export type WarningCode = (typeof WARNING_CODES)[keyof typeof WARNING_CODES];
  * ```
  */
 export interface DicomParseWarning {
-  readonly code: WarningCode;
+  readonly code: DicomWarningCode;
   readonly message: string;
   readonly position: DicomPosition;
   /**
-   * `true` when the active profile lists `code` as expected (`defineProfile`'s `expect`). The
+   * `true` when the active profile lists `code` as expected (`defineDicomProfile`'s `expect`). The
    * warning is still recorded and still passed to `onWarning`; a profile never removes one.
    * Absent on a warning no profile expected.
    */
@@ -165,7 +165,7 @@ export interface DicomParseWarning {
 }
 
 /**
- * The frozen message registry: one entry per {@link WarningCode}, and the only
+ * The frozen message registry: one entry per {@link DicomWarningCode}, and the only
  * place a warning's prose exists.
  *
  * **This is the whole PHI control, and it is structural rather than a
@@ -212,7 +212,7 @@ export interface DicomParseWarning {
  * PASS REFUSED THE DRAFT THAT STATED IT AS AN ABSOLUTE.** They are named rather
  * than counted, because a count in prose is the thing this package deletes.
  * `README.md`, `docs-content/limitations.md`, `docs-content/troubleshooting.md`,
- * `docs-content/spec-notes-tolerance.md` and `ParseOptions.strict`'s JSDoc point
+ * `docs-content/spec-notes-tolerance.md` and `DicomParseOptions.strict`'s JSDoc point
  * here and restate nothing, because a copy is a claim that goes stale on its
  * own. **That is a statement about the consumer surfaces and not about the
  * repo:** this repository's own notes and a pending changeset each argue the
@@ -242,12 +242,12 @@ export interface DicomParseWarning {
  * `DICOM_CHARSET_AMBIGUOUS_SEPARATOR`, `DICOM_PIXEL_DATA_LENGTH_MISMATCH` and
  * `DICOM_UNDEFINED_LENGTH_IN_EXPLICIT_VR`.
  * They still carry a registry entry so the record stays total over
- * `WarningCode`, which is what makes "every message comes from here" checkable
+ * `DicomWarningCode`, which is what makes "every message comes from here" checkable
  * by the type system rather than by reading.
  *
  * @internal
  */
-export const WARNING_MESSAGES: Readonly<Record<WarningCode, string>> = Object.freeze({
+export const WARNING_MESSAGES: Readonly<Record<DicomWarningCode, string>> = Object.freeze({
   DICOM_MISSING_PREAMBLE: "No DICM magic at offset 128; falling back to offset-0 dataset.",
   DICOM_FILE_META_GROUP_LENGTH_MISSING:
     "(0002,0000) FileMetaInformationGroupLength missing; scanning forward to first non-(0002,xxxx) element.",
@@ -385,7 +385,7 @@ export const WARNING_MESSAGES: Readonly<Record<WarningCode, string>> = Object.fr
   // caller asked to stop before is not echoed: the caller has it already. See
   // `parseStoppedBeforeTag`.
   DICOM_PARSE_STOPPED_BEFORE_TAG:
-    "The parse stopped before the top-level element ({tag}), as ParseOptions.stopBeforeTag asked: that element and every element after it in the top-level Data Set were not read. The byte offset locates the element.",
+    "The parse stopped before the top-level element ({tag}), as DicomParseOptions.stopBeforeTag asked: that element and every element after it in the top-level Data Set were not read. The byte offset locates the element.",
   DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED:
     "Encapsulated Pixel Data (7FE0,0010) reaches the end of the bytes being read without the Sequence Delimitation Item (FFFE,E0DD) PS3.5 2026c A.4 requires after its last fragment, so the fragments read from it may not be all the sender wrote. No fragment byte, length or count is reproduced here; the byte offset locates the Pixel Data element.",
   DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR:
@@ -536,7 +536,7 @@ export const WARNING_MESSAGES: Readonly<Record<WarningCode, string>> = Object.fr
   // already, and `Element.specificCharacterSet` names it. See `charsetAssumed`.
   // Stryker disable StringLiteral: static, this registry is built once at import and the mutation run does not reload it; test/dataset/vr/charset-fallback.test.ts holds the message
   DICOM_CHARSET_ASSUMED:
-    "Element ({tag}) is the first text value read under the character set ParseOptions.fallbackCharacterSet names, because (0008,0005) Specific Character Set is absent or empty for it (or, with fallbackCharacterSetForUnknown, names a term this build does not decode), where PS3.5 would read the default repertoire ISO-IR 6. Every text value read the same way after it reads under that set too; raw bytes preserved. The byte offset locates the element.",
+    "Element ({tag}) is the first text value read under the character set DicomParseOptions.fallbackCharacterSet names, because (0008,0005) Specific Character Set is absent or empty for it (or, with fallbackCharacterSetForUnknown, names a term this build does not decode), where PS3.5 would read the default repertoire ISO-IR 6. Every text value read the same way after it reads under that set too; raw bytes preserved. The byte offset locates the element.",
   // Stryker restore StringLiteral
   DICOM_CHARSET_AMBIGUOUS_SEPARATOR:
     "(0008,0005) Specific Character Set value {n} is ambiguous under the active code extensions; decoding text as UTF-8 best-effort.",
@@ -589,7 +589,7 @@ interface WarningTokens {
  * @internal
  */
 function build(
-  code: WarningCode,
+  code: DicomWarningCode,
   position: DicomPosition,
   tokens: WarningTokens = {},
 ): DicomParseWarning {
@@ -614,7 +614,7 @@ function build(
  * @internal
  */
 export function missingPreamble(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_MISSING_PREAMBLE, position);
+  return build(DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE, position);
 }
 
 /**
@@ -631,7 +631,7 @@ export function missingPreamble(position: DicomPosition): DicomParseWarning {
  * @internal
  */
 export function fileMetaGroupLengthMissing(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING, position);
+  return build(DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING, position);
 }
 
 /**
@@ -669,7 +669,7 @@ export function fileMetaGroupLengthMismatch(
   declared: number,
   actual: number,
 ): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH, position, {
+  return build(DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH, position, {
     n: declared,
     n2: actual,
   });
@@ -686,13 +686,13 @@ export function fileMetaGroupLengthMismatch(
  *
  * @example
  * ```ts
- * const w = undefinedLengthInExplicitVR({ byteOffset: 512 }, "0040A730");
+ * const w = undefinedLengthInExplicitVr({ byteOffset: 512 }, "0040A730");
  * ```
  *
  * @internal
  */
-export function undefinedLengthInExplicitVR(position: DicomPosition, tag: Tag): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_UNDEFINED_LENGTH_IN_EXPLICIT_VR, position, { tag });
+export function undefinedLengthInExplicitVr(position: DicomPosition, tag: Tag): DicomParseWarning {
+  return build(DICOM_WARNING_CODES.DICOM_UNDEFINED_LENGTH_IN_EXPLICIT_VR, position, { tag });
 }
 
 /**
@@ -738,7 +738,7 @@ export function undefinedLengthInExplicitVR(position: DicomPosition, tag: Tag): 
  * @internal
  */
 export function oddLengthValuePadded(position: DicomPosition, tag: Tag): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED, position, { tag });
+  return build(DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED, position, { tag });
 }
 
 /**
@@ -761,7 +761,7 @@ export function vrMismatch(
   dictVR: VR,
   fileVR: VR,
 ): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_VR_MISMATCH, position, { tag, vr: dictVR, vr2: fileVR });
+  return build(DICOM_WARNING_CODES.DICOM_VR_MISMATCH, position, { tag, vr: dictVR, vr2: fileVR });
 }
 
 /**
@@ -775,7 +775,7 @@ export function vrMismatch(
  * an `ST` carrier holding `"MR BRAIN SMITHSON "` whose Value Length
  * under-declares by 12 desynchronizes the Implicit VR LE reader onto a
  * fabricated header at `(4E49,5320)` - `"IN S"` in wire order, four letters from
- * inside the name - and `resolveImplicitVR` calls that odd group a private
+ * inside the name - and `resolveImplicitVr` calls that odd group a private
  * element, so this message rendered it, because `renderTag` was a shape check
  * then and a shape check cannot refuse a fabricated tag; identical remedy and
  * identical reasoning to {@link nonzeroReservedBytes},
@@ -789,7 +789,7 @@ export function vrMismatch(
  * was real. The bound holds anyway, from the tag's own class rather than from
  * the trigger - **this code fires only on an ODD group, and an odd group is
  * precisely the class of tag no closed table this library holds can vouch for.**
- * PS3.6's registry is even-group; a `Profile`'s private dictionary is keyed by a
+ * PS3.6's registry is even-group; a `DicomProfile`'s private dictionary is keyed by a
  * creator string this code fires because it does not have. `renderVr` may render
  * a VR because membership in the 34 is checkable; there is no such check
  * available for a private tag, ever.
@@ -815,7 +815,7 @@ export function vrMismatch(
  * @internal
  */
 export function privateTagNoCreator(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR, position);
+  return build(DICOM_WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR, position);
 }
 
 /**
@@ -848,7 +848,7 @@ export function privateTagNoCreator(position: DicomPosition): DicomParseWarning 
  * @internal
  */
 export function groupLengthInDataset(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET, position);
+  return build(DICOM_WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET, position);
 }
 
 /**
@@ -909,7 +909,7 @@ export function groupLengthInDataset(position: DicomPosition): DicomParseWarning
  * @internal
  */
 export function nonzeroReservedBytes(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES, position);
+  return build(DICOM_WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES, position);
 }
 
 /**
@@ -931,13 +931,13 @@ export function nonzeroReservedBytes(position: DicomPosition): DicomParseWarning
  *
  * @example
  * ```ts
- * const w = unParsedAsSQ({ byteOffset: 600 }, "0040A730");
+ * const w = unParsedAsSq({ byteOffset: 600 }, "0040A730");
  * ```
  *
  * @internal
  */
-export function unParsedAsSQ(position: DicomPosition, tag: Tag): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_UN_PARSED_AS_SQ, position, { tag });
+export function unParsedAsSq(position: DicomPosition, tag: Tag): DicomParseWarning {
+  return build(DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ, position, { tag });
 }
 
 /**
@@ -985,7 +985,7 @@ export function unParsedAsSQ(position: DicomPosition, tag: Tag): DicomParseWarni
  * @internal
  */
 export function sqNotDescended(position: DicomPosition, tag: Tag): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_SQ_NOT_DESCENDED, position, { tag });
+  return build(DICOM_WARNING_CODES.DICOM_SQ_NOT_DESCENDED, position, { tag });
 }
 
 /**
@@ -1004,8 +1004,8 @@ export function sqNotDescended(position: DicomPosition, tag: Tag): DicomParseWar
  * **It does not fire wherever the two merely differ.** `endLimit <
  * buffer.length` is required, so it fires only where the disagreement is
  * consequential - an item reaching into a larger Data Set's bytes. A sequence
- * handed a slice cut at its declared end (`tryParseDefinedLengthSQ`,
- * `tryParseUnAsSQ`), an undefined-length sequence, and a sequence that is the
+ * handed a slice cut at its declared end (`tryParseDefinedLengthSq`,
+ * `tryParseUnAsSq`), an undefined-length sequence, and a sequence that is the
  * last thing in its buffer all have nothing to reach into.
  *
  * **Provenance:** both citations are traced, not stated. PS3.5 2026c section
@@ -1108,7 +1108,7 @@ export function sqNotDescended(position: DicomPosition, tag: Tag): DicomParseWar
  * @internal
  */
 export function itemCrossesSequenceEnd(position: DicomPosition, tag: Tag): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END, position, { tag });
+  return build(DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END, position, { tag });
 }
 
 /**
@@ -1124,12 +1124,12 @@ export function itemCrossesSequenceEnd(position: DicomPosition, tag: Tag): Dicom
  * @internal
  */
 export function emptyItemInSequence(position: DicomPosition, tag: Tag): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE, position, { tag });
+  return build(DICOM_WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE, position, { tag });
 }
 
 /**
  * Build a `DICOM_PARSE_STOPPED_BEFORE_TAG` warning. Emitted once, by a parse
- * given `ParseOptions.stopBeforeTag`, when it reaches the first top-level Data
+ * given `DicomParseOptions.stopBeforeTag`, when it reaches the first top-level Data
  * Element whose tag is at or after the one asked for, and stops there. Nothing
  * from that element on is read, so the Dataset holds only the elements before
  * it.
@@ -1155,7 +1155,7 @@ export function emptyItemInSequence(position: DicomPosition, tag: Tag): DicomPar
  * @internal
  */
 export function parseStoppedBeforeTag(position: DicomPosition, tag: Tag): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG, position, { tag });
+  return build(DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG, position, { tag });
 }
 
 /**
@@ -1189,7 +1189,7 @@ export function parseStoppedBeforeTag(position: DicomPosition, tag: Tag): DicomP
  * @internal
  */
 export function pixelDataFragmentsNotDelimited(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED, position);
+  return build(DICOM_WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED, position);
 }
 
 /**
@@ -1276,7 +1276,7 @@ export function pixelDataFragmentsNotDelimited(position: DicomPosition): DicomPa
  * @internal
  */
 export function duplicateTagInDataSet(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET, position);
+  return build(DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET, position);
 }
 
 /**
@@ -1366,7 +1366,7 @@ export function duplicateTagInDataSet(position: DicomPosition): DicomParseWarnin
  * @internal
  */
 export function duplicateFileMetaElement(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT, position);
+  return build(DICOM_WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT, position);
 }
 
 /**
@@ -1398,7 +1398,7 @@ export function pixelDataLengthMismatch(
   position: DicomPosition,
   computed: number,
 ): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_PIXEL_DATA_LENGTH_MISMATCH, position, {
+  return build(DICOM_WARNING_CODES.DICOM_PIXEL_DATA_LENGTH_MISMATCH, position, {
     n2: computed,
   });
 }
@@ -1412,25 +1412,25 @@ export function pixelDataLengthMismatch(
  * **The tag is bound out of this signature for the reason
  * {@link privateTagNoCreator} states, and leaving it here would have made that
  * bound decorative.** Both codes are emitted from the same branch of
- * `resolveImplicitVR` on the same element, so the identical fixture that
+ * `resolveImplicitVr` on the same element, so the identical fixture that
  * measured `"IN S"` into `DICOM_PRIVATE_TAG_NO_CREATOR` measured it into this
  * message too, on the same parse. Closing one carrier of a pair is not closing
  * the leak.
  *
  * @example
  * ```ts
- * const w = implicitVRForPrivateTagWithoutVR({ byteOffset: 900 });
+ * const w = implicitVrForPrivateTagWithoutVr({ byteOffset: 900 });
  * ```
  *
  * @internal
  */
-export function implicitVRForPrivateTagWithoutVR(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR, position);
+export function implicitVrForPrivateTagWithoutVr(position: DicomPosition): DicomParseWarning {
+  return build(DICOM_WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR, position);
 }
 
 /**
  * Build a `DICOM_PRIVATE_CREATOR_UNKNOWN` warning. Emitted
- * under Implicit VR LE when a parse-time {@link Profile} is active and a
+ * under Implicit VR LE when a parse-time {@link DicomProfile} is active and a
  * private data element carries a registered Private Creator that the profile's
  * private-dictionary overlay does not recognize - the element degrades to the
  * generic `UN` fallback rather than risking a wrong decode.
@@ -1442,7 +1442,7 @@ export function implicitVRForPrivateTagWithoutVR(position: DicomPosition): Dicom
  *
  * **The tag is bound out of this signature too, and it is the one of the three
  * private-tag codes that is bound by ARGUMENT rather than by MEASUREMENT.** It
- * needs an active {@link Profile} and a reserved block to fire at all, so the
+ * needs an active {@link DicomProfile} and a reserved block to fire at all, so the
  * desynchronized-read sweep in
  * `test/integration/phi-diagnostic-surface.test.ts` does not reach it and no
  * fixture here renders a fabricated tag through it. It is bound because
@@ -1460,7 +1460,7 @@ export function implicitVRForPrivateTagWithoutVR(position: DicomPosition): Dicom
  * @internal
  */
 export function privateCreatorUnknown(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_PRIVATE_CREATOR_UNKNOWN, position);
+  return build(DICOM_WARNING_CODES.DICOM_PRIVATE_CREATOR_UNKNOWN, position);
 }
 
 /**
@@ -1479,7 +1479,7 @@ export function privateCreatorUnknown(position: DicomPosition): DicomParseWarnin
  * @internal
  */
 export function burnedInAnnotationNotRemoved(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_BURNED_IN_ANNOTATION_NOT_REMOVED, position);
+  return build(DICOM_WARNING_CODES.DICOM_BURNED_IN_ANNOTATION_NOT_REMOVED, position);
 }
 
 /**
@@ -1516,7 +1516,7 @@ export function burnedInAnnotationNotRemoved(position: DicomPosition): DicomPars
  * @internal
  */
 export function fileMetaReplaced(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED, position);
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED, position);
 }
 
 /**
@@ -1544,7 +1544,7 @@ export function fileMetaReplaced(position: DicomPosition): DicomParseWarning {
  * @internal
  */
 export function group0004Removed(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_GROUP_0004_REMOVED, position);
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_GROUP_0004_REMOVED, position);
 }
 
 /**
@@ -1579,7 +1579,7 @@ export function group0004Removed(position: DicomPosition): DicomParseWarning {
  * @internal
  */
 export function dicomdirFileSetNotDischarged(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED, position);
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED, position);
 }
 
 /**
@@ -1606,7 +1606,7 @@ export function dicomdirFileSetNotDischarged(position: DicomPosition): DicomPars
  * @internal
  */
 export function directoryOffsetUnresolved(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED, position);
+  return build(DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED, position);
 }
 
 /**
@@ -1627,7 +1627,7 @@ export function directoryOffsetUnresolved(position: DicomPosition): DicomParseWa
  * @internal
  */
 export function directoryOffsetMalformed(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DIRECTORY_OFFSET_MALFORMED, position);
+  return build(DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_MALFORMED, position);
 }
 
 /**
@@ -1650,7 +1650,7 @@ export function directoryOffsetMalformed(position: DicomPosition): DicomParseWar
  * @internal
  */
 export function directoryRecordRevisited(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DIRECTORY_RECORD_REVISITED, position);
+  return build(DICOM_WARNING_CODES.DICOM_DIRECTORY_RECORD_REVISITED, position);
 }
 
 /**
@@ -1673,7 +1673,7 @@ export function directoryRecordRevisited(position: DicomPosition): DicomParseWar
  * @internal
  */
 export function directoryOffsetDeflated(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED, position);
+  return build(DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED, position);
 }
 
 /**
@@ -1711,7 +1711,7 @@ export function directoryOffsetDeflated(position: DicomPosition): DicomParseWarn
  * @internal
  */
 export function datesNotTransformed(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED, position);
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED, position);
 }
 
 /**
@@ -1754,7 +1754,7 @@ export function datesNotTransformed(position: DicomPosition): DicomParseWarning 
  * @internal
  */
 export function deidentMethodNotAdded(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_ADDED, position);
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_ADDED, position);
 }
 
 /**
@@ -1798,7 +1798,7 @@ export function deidentMethodNotAdded(position: DicomPosition): DicomParseWarnin
  * @internal
  */
 export function deidentMethodNotLo(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO, position);
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO, position);
 }
 
 /**
@@ -1843,7 +1843,7 @@ export function deidentMethodNotLo(position: DicomPosition): DicomParseWarning {
  * @internal
  */
 export function deidentMethodPriorRetained(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED, position);
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED, position);
 }
 
 /**
@@ -1906,7 +1906,7 @@ export function deidentMethodPriorRetained(position: DicomPosition): DicomParseW
  * @internal
  */
 export function deidentMethodValueOverLength(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH, position);
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_VALUE_OVER_LENGTH, position);
 }
 
 /**
@@ -1948,7 +1948,7 @@ export function deidentMethodValueOverLength(position: DicomPosition): DicomPars
  * @internal
  */
 export function deidentMethodCodesPriorRetained(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED, position);
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED, position);
 }
 
 /**
@@ -1983,7 +1983,7 @@ export function deidentMethodCodesPriorRetained(position: DicomPosition): DicomP
  * @internal
  */
 export function deidentMethodCodesPriorReplaced(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_REPLACED, position);
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_REPLACED, position);
 }
 
 /**
@@ -2008,7 +2008,7 @@ export function embeddedAttributeRemoved(
   vr: VR,
   count: number,
 ): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_EMBEDDED_ATTRIBUTE_REMOVED, position, {
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_EMBEDDED_ATTRIBUTE_REMOVED, position, {
     tag,
     vr,
     n: count,
@@ -2018,7 +2018,7 @@ export function embeddedAttributeRemoved(
 /**
  * Build a `DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE` warning. Emitted by
  * `deidentify()` - never by the parser - when a private data element a
- * {@link Profile} vouched for under `RetainSafePrivate` is **removed** because
+ * {@link DicomProfile} vouched for under `RetainSafePrivate` is **removed** because
  * nothing in the run enumerated what its value encodes.
  *
  * ## 🛑 THE CODE IS UNCHANGED AND ITS MEANING IS NOT: "shipped unexamined"
@@ -2072,7 +2072,7 @@ export function embeddedAttributeRemoved(
  *
  * **It therefore fires on ordinary, harmless vendor values too, and that is the
  * size of the trade rather than a defect.** A caller who passes
- * `retain: ["RetainSafePrivate"]` and a `Profile` is asking this package to keep
+ * `retain: ["RetainSafePrivate"]` and a `DicomProfile` is asking this package to keep
  * values it has no table for, and it keeps only the three it can account for: a
  * value it walked as Data Elements, a Private Creator its dictionary matched,
  * and a zero-length value. Everything else is over-redacted deliberately. It
@@ -2097,7 +2097,7 @@ export function embeddedAttributeRemoved(
  * @internal
  */
 export function privateCarrierNotAuditable(position: DicomPosition, tag: Tag): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE, position, { tag });
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE, position, { tag });
 }
 
 /**
@@ -2142,7 +2142,7 @@ export function privateCarrierNotAuditable(position: DicomPosition, tag: Tag): D
  * @internal
  */
 export function privateDeclarationNotResolved(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_PRIVATE_DECLARATION_NOT_RESOLVED, position);
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_DECLARATION_NOT_RESOLVED, position);
 }
 
 /**
@@ -2156,7 +2156,7 @@ export function privateDeclarationNotResolved(position: DicomPosition): DicomPar
  * 1. An `SQ` element with no `items`. The parser announces that one first: a
  *    defined-length Implicit VR LE value whose dictionary-resolved `SQ` was not
  *    a valid item stream (`DICOM_SQ_NOT_DESCENDED`).
- * 2. A private element retained under `RetainSafePrivate` whose `Profile` entry
+ * 2. A private element retained under `RetainSafePrivate` whose `DicomProfile` entry
  *    declares it `SQ` while the parse tree says otherwise - `UN` under Implicit
  *    VR LE when the profile did not reach `parseDicom`, or whatever VR the
  *    sender wrote under Explicit VR, where the wire wins.
@@ -2208,7 +2208,7 @@ export function privateDeclarationNotResolved(position: DicomPosition): DicomPar
  * @internal
  */
 export function sequenceNotAuditable(position: DicomPosition, tag: Tag): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE, position, { tag });
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE, position, { tag });
 }
 
 /**
@@ -2270,7 +2270,7 @@ export function sequenceNotAuditable(position: DicomPosition, tag: Tag): DicomPa
  * @internal
  */
 export function undefinedVrNotAuditable(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_UNDEFINED_VR_NOT_AUDITABLE, position, {
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_UNDEFINED_VR_NOT_AUDITABLE, position, {
     n2: position.byteOffset,
   });
 }
@@ -2316,7 +2316,7 @@ export function undefinedVrNotAuditable(position: DicomPosition): DicomParseWarn
  * @internal
  */
 export function unregisteredElementRemoved(position: DicomPosition): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DEIDENT_UNREGISTERED_ELEMENT_REMOVED, position);
+  return build(DICOM_WARNING_CODES.DICOM_DEIDENT_UNREGISTERED_ELEMENT_REMOVED, position);
 }
 
 // ---------------------------------------------------------------------------
@@ -2330,13 +2330,13 @@ export function unregisteredElementRemoved(position: DicomPosition): DicomParseW
  *
  * @example
  * ```ts
- * const w = bomInTextVR({ byteOffset: 320 }, "00081030", "LO");
+ * const w = bomInTextVr({ byteOffset: 320 }, "00081030", "LO");
  * ```
  *
  * @internal
  */
-export function bomInTextVR(position: DicomPosition, tag: Tag, vr: VR): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_BOM_IN_TEXT_VR, position, { tag, vr });
+export function bomInTextVr(position: DicomPosition, tag: Tag, vr: VR): DicomParseWarning {
+  return build(DICOM_WARNING_CODES.DICOM_BOM_IN_TEXT_VR, position, { tag, vr });
 }
 
 /**
@@ -2346,13 +2346,13 @@ export function bomInTextVR(position: DicomPosition, tag: Tag, vr: VR): DicomPar
  *
  * @example
  * ```ts
- * const w = trailingNullInTextVR({ byteOffset: 320 }, "00080060", "CS");
+ * const w = trailingNullInTextVr({ byteOffset: 320 }, "00080060", "CS");
  * ```
  *
  * @internal
  */
-export function trailingNullInTextVR(position: DicomPosition, tag: Tag, vr: VR): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_TRAILING_NULL_IN_TEXT_VR, position, { tag, vr });
+export function trailingNullInTextVr(position: DicomPosition, tag: Tag, vr: VR): DicomParseWarning {
+  return build(DICOM_WARNING_CODES.DICOM_TRAILING_NULL_IN_TEXT_VR, position, { tag, vr });
 }
 
 /**
@@ -2368,7 +2368,7 @@ export function trailingNullInTextVR(position: DicomPosition, tag: Tag, vr: VR):
  * @internal
  */
 export function uiTrailingSpace(position: DicomPosition, tag: Tag): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_UI_TRAILING_SPACE, position, { tag });
+  return build(DICOM_WARNING_CODES.DICOM_UI_TRAILING_SPACE, position, { tag });
 }
 
 /**
@@ -2379,13 +2379,13 @@ export function uiTrailingSpace(position: DicomPosition, tag: Tag): DicomParseWa
  *
  * @example
  * ```ts
- * const w = nonAsciiInAsciiVR({ byteOffset: 200 }, "00080060", "CS");
+ * const w = nonAsciiInAsciiVr({ byteOffset: 200 }, "00080060", "CS");
  * ```
  *
  * @internal
  */
-export function nonAsciiInAsciiVR(position: DicomPosition, tag: Tag, vr: VR): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_NON_ASCII_IN_ASCII_VR, position, { tag, vr });
+export function nonAsciiInAsciiVr(position: DicomPosition, tag: Tag, vr: VR): DicomParseWarning {
+  return build(DICOM_WARNING_CODES.DICOM_NON_ASCII_IN_ASCII_VR, position, { tag, vr });
 }
 
 /**
@@ -2402,7 +2402,7 @@ export function nonAsciiInAsciiVR(position: DicomPosition, tag: Tag, vr: VR): Di
  * @internal
  */
 export function isNonintegerValue(position: DicomPosition, tag: Tag): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_IS_NONINTEGER_VALUE, position, { tag });
+  return build(DICOM_WARNING_CODES.DICOM_IS_NONINTEGER_VALUE, position, { tag });
 }
 
 /**
@@ -2418,7 +2418,7 @@ export function isNonintegerValue(position: DicomPosition, tag: Tag): DicomParse
  * @internal
  */
 export function daLegacyFormat(position: DicomPosition, tag: Tag): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DA_LEGACY_FORMAT, position, { tag });
+  return build(DICOM_WARNING_CODES.DICOM_DA_LEGACY_FORMAT, position, { tag });
 }
 
 /**
@@ -2434,7 +2434,7 @@ export function daLegacyFormat(position: DicomPosition, tag: Tag): DicomParseWar
  * @internal
  */
 export function dtNonstandardOffset(position: DicomPosition, tag: Tag): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_DT_NONSTANDARD_OFFSET, position, { tag });
+  return build(DICOM_WARNING_CODES.DICOM_DT_NONSTANDARD_OFFSET, position, { tag });
 }
 
 /**
@@ -2457,12 +2457,12 @@ export function dtNonstandardOffset(position: DicomPosition, tag: Tag): DicomPar
  * @internal
  */
 export function unsupportedCharset(position: DicomPosition, valueIndex: number): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_UNSUPPORTED_CHARSET, position, { n: valueIndex });
+  return build(DICOM_WARNING_CODES.DICOM_UNSUPPORTED_CHARSET, position, { n: valueIndex });
 }
 
 /**
  * Build a `DICOM_CHARSET_ASSUMED` warning. Emitted once, by a parse given
- * `ParseOptions.fallbackCharacterSet`, at the first `SH`, `LO`, `UC`, `ST`, `LT`, `UT` or `PN`
+ * `DicomParseOptions.fallbackCharacterSet`, at the first `SH`, `LO`, `UC`, `ST`, `LT`, `UT` or `PN`
  * element it reads under that set because its Data Set declares no `(0008,0005)` of its own (or,
  * with `fallbackCharacterSetForUnknown`, declares one this build does not decode).
  *
@@ -2482,7 +2482,7 @@ export function unsupportedCharset(position: DicomPosition, valueIndex: number):
  * @internal
  */
 export function charsetAssumed(position: DicomPosition, tag: Tag): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_CHARSET_ASSUMED, position, { tag });
+  return build(DICOM_WARNING_CODES.DICOM_CHARSET_ASSUMED, position, { tag });
 }
 
 /**
@@ -2509,7 +2509,7 @@ export function charsetEscapeUndeclared(
   tag: Tag,
   vr: VR,
 ): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_CHARSET_ESCAPE_UNDECLARED, position, { tag, vr });
+  return build(DICOM_WARNING_CODES.DICOM_CHARSET_ESCAPE_UNDECLARED, position, { tag, vr });
 }
 
 /**
@@ -2536,7 +2536,7 @@ export function charsetBytesUndecodable(
   tag: Tag,
   vr: VR,
 ): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_CHARSET_BYTES_UNDECODABLE, position, { tag, vr });
+  return build(DICOM_WARNING_CODES.DICOM_CHARSET_BYTES_UNDECODABLE, position, { tag, vr });
 }
 
 /**
@@ -2562,5 +2562,5 @@ export function charsetExtensionNotReset(
   tag: Tag,
   vr: VR,
 ): DicomParseWarning {
-  return build(WARNING_CODES.DICOM_CHARSET_EXTENSION_NOT_RESET, position, { tag, vr });
+  return build(DICOM_WARNING_CODES.DICOM_CHARSET_EXTENSION_NOT_RESET, position, { tag, vr });
 }

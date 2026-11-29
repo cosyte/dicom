@@ -20,16 +20,16 @@ recoverable quirk is **never** a silent change and never a throw.
   occurred (e.g. `DICOM_ODD_LENGTH_VALUE_PADDED`, `DICOM_MISSING_PREAMBLE`, `DICOM_VR_MISMATCH`,
   `DICOM_FILE_META_GROUP_LENGTH_MISMATCH`). **No count is written here.** One was, it read 25 while
   the registry held more, and the README's copy of the same numeral was corrected twice before being
-  deleted. `WARNING_CODES` is the list, and the locked inline snapshot in
+  deleted. `DICOM_WARNING_CODES` is the list, and the locked inline snapshot in
   `test/property/warning-codes.snapshot.test.ts` measures it on every run.
 - **Unrecoverable structural corruption → a throw.** A Tier-3 condition throws a typed
   `DicomParseError`, and the whole set is `DICOM_NOT_PART_10`, `DICOM_INVALID_FILE_META`,
   `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`, and `DICOM_EMPTY_INPUT`. **No count is written here either**, for the same
-  reason as above: `FATAL_CODES` is the registry and enumerating it is the honest form. Everything
+  reason as above: `DICOM_FATAL_CODES` is the registry and enumerating it is the honest form. Everything
   short of "these bytes are not a readable Part 10 object" is a warning.
 
 ```ts runnable
-import { parseDicom, WARNING_CODES } from "@cosyte/dicom";
+import { parseDicom, DICOM_WARNING_CODES } from "@cosyte/dicom";
 
 // Synthetic object with the 128-byte preamble omitted: a recoverable quirk.
 const buf = Buffer.from(
@@ -45,17 +45,17 @@ ds.patient.id; // => "MRN-42" /* synthetic */
 
 // ...and the deviation is recorded, not hidden.
 ds.warnings.map((w) => w.code); // => ["DICOM_MISSING_PREAMBLE"]
-ds.warnings[0]?.code === WARNING_CODES.DICOM_MISSING_PREAMBLE; // => true
+ds.warnings[0]?.code === DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE; // => true
 typeof ds.warnings[0]?.position?.byteOffset; // => "number"
 ```
 
 ## Fatal input throws a typed error
 
-An unreadable object throws `DicomParseError`, whose `.code` is a member of `FATAL_CODES`. Narrow
+An unreadable object throws `DicomParseError`, whose `.code` is a member of `DICOM_FATAL_CODES`. Narrow
 on it with `err instanceof DicomParseError`:
 
 ```ts runnable
-import { parseDicom, DicomParseError, FATAL_CODES } from "@cosyte/dicom";
+import { parseDicom, DicomParseError, DICOM_FATAL_CODES } from "@cosyte/dicom";
 
 let code: string | undefined;
 try {
@@ -65,7 +65,7 @@ try {
 }
 
 code; // => "DICOM_EMPTY_INPUT"
-code === FATAL_CODES.DICOM_EMPTY_INPUT; // => true
+code === DICOM_FATAL_CODES.DICOM_EMPTY_INPUT; // => true
 ```
 
 ## What a diagnostic carries, and what it does not
@@ -119,7 +119,7 @@ promise about the parser.
 `DICOM_PRIVATE_TAG_NO_CREATOR`, `DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR`, and
 `DICOM_PRIVATE_CREATOR_UNKNOWN` take no tag parameter at all: all three fire only on an **odd** group,
 and an odd group is the one class of tag no closed table this library holds can vouch for: PS3.6's
-registry is even-group and a `Profile`'s private dictionary is keyed by a creator string. The element
+registry is even-group and a `DicomProfile`'s private dictionary is keyed by a creator string. The element
 stays in the object under its tag and `position.byteOffset` locates the header.
 `report.embeddedAttributes[].hidden` is bound too, by membership rather than by signature: an entry is
 a tag the run's own resolved Annex E action fired on that has a **literal row** in PS3.15 Table
@@ -131,7 +131,7 @@ real finding, and it is still uncapped.
 
 **A Tier-3 fatal's `message` is bounded the same way, and it was not always.** Every message
 `parseDicom` throws now comes from a second frozen registry, keyed by the structural reason for the
-refusal rather than by the fatal code (`FATAL_CODES` is locked, and several of its members are raised
+refusal rather than by the fatal code (`DICOM_FATAL_CODES` is locked, and several of its members are raised
 for more than one reason). Those keys are internal: `err.code` carries the fatal code, the message
 text says which reason, and the key itself appears nowhere on the error. Until this release several
 of those messages were assembled at the throw site out of template literals and printed the element's tag, its declared length, or both. That reads as
@@ -206,7 +206,7 @@ though it were not:
 | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Element.tag`                                                                                  | Composed here: eight uppercase hex digits from the header's four bytes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `Element.vr`                                                                                   | Two bytes, taken from the wire as-is. **Checked against the closed 34-VR set only where a message renders it**, so a non-conformant sender's two bytes do reach this field (Postel's Law: the on-wire VR is trusted). Two bytes is a hard length bound, not a membership one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `Element.privateCreator`                                                                       | The active `Profile`'s private dictionary must name it, or it reads `<withheld>`. With no profile, nothing is recognized. It is populated only from a block reservation made in the element's **own** Data Set, so it is `undefined` on a private element in a Sequence Item that claimed no block.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `Element.privateCreator`                                                                       | The active `DicomProfile`'s private dictionary must name it, or it reads `<withheld>`. With no profile, nothing is recognized. It is populated only from a block reservation made in the element's **own** Data Set, so it is `undefined` on a private element in a Sequence Item that claimed no block.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `Element.specificCharacterSet`                                                                 | PS3.3's closed defined-term table must name it, or it reads `<withheld>`. The exported `parseSpecificCharacterSet` bounds its results the same way.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `FileMeta.transferSyntaxUID`                                                                   | A member of a closed set: the four native syntaxes, the PS3.5 2026c section A.4 encapsulation syntaxes, and the four JPIP Referenced syntaxes of sections A.6, A.7, A.11 and A.12. Any other value is a fatal, so no parsed dataset carries one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `FileMetaRawElement.tag` / `.vr`                                                               | As above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -233,7 +233,7 @@ high-volume codes **expected** for a known-quirky source, without ever loosening
 or removing a warning. The built-in
 `profiles.strict` and `profiles.lenient` are the two ends of that dial.
 
-`ParseOptions` is the per-call form of the same dial, and every field is optional:
+`DicomParseOptions` is the per-call form of the same dial, and every field is optional:
 
 | Field           | What it does                                                                                                                                                                      |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -241,18 +241,18 @@ or removing a warning. The built-in
 | `onWarning`     | An `OnWarningCallback`, invoked once per Tier-2 warning as it is emitted. It fires after the warning is recorded, and a throw from it is swallowed rather than failing the parse. |
 | `stripPreamble` | How to treat an object that arrives without the 128-byte preamble and `DICM`.                                                                                                     |
 | `copyValues`    | Whether element values are copied out of the input buffer or held as views into it.                                                                                               |
-| `profile`       | The `Profile` to parse under.                                                                                                                                                     |
+| `profile`       | The `DicomProfile` to parse under.                                                                                                                                                |
 
 ## The exported diagnostic types
 
-| Export              | What it is                                                                                                                                                                                                 |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WARNING_CODES`     | The frozen Tier-2 registry. **It is the list**, and the locked inline snapshot in `test/property/warning-codes.snapshot.test.ts` measures it on every run. Read it rather than a numeral written anywhere. |
-| `WarningCode`       | The discriminant type over that registry. It widens with each new code, so treat it as open: [Compatibility](./compatibility.md#exports-that-grow-between-releases).                                       |
-| `DicomParseWarning` | One recorded deviation: its `code`, its `position`, and a `message` looked up in the frozen registry.                                                                                                      |
-| `FATAL_CODES`       | The frozen Tier-3 registry. Same rule: enumerate it, never count it.                                                                                                                                       |
-| `FatalCode`         | The discriminant type over that registry. `DicomParseError.code` is a `FatalCode` or, for an [escalated warning](./error-handling.md#when-a-warning-becomes-a-throw), that warning's `WarningCode`.        |
-| `DicomParseError`   | The thrown class, for a fatal and for an escalated warning. Carries `code`, `byteOffset`, `offsetFrame` and `message`, and no byte of the input (`snippet` is deprecated and empty).                       |
-| `DicomPosition`     | Where a diagnostic happened: `byteOffset`, plus `fileMeta` / `deflated` flags and a `contextPath` for a nested Sequence Item. Read the frame note below before indexing anything with it.                  |
-| `OFFSET_FRAMES`     | The frozen set of frames a `byteOffset` may be counted in: the caller's own input, the inflated Data Set of a Deflated object, or a slice this parser cut from inside a Value Field.                       |
-| `OffsetFrame`       | The discriminant type over that set. **Only the input frame's offsets index the buffer you passed in**, and `DicomParseError.offsetFrame` is what says which frame you have.                               |
+| Export                | What it is                                                                                                                                                                                                    |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DICOM_WARNING_CODES` | The frozen Tier-2 registry. **It is the list**, and the locked inline snapshot in `test/property/warning-codes.snapshot.test.ts` measures it on every run. Read it rather than a numeral written anywhere.    |
+| `DicomWarningCode`    | The discriminant type over that registry. It widens with each new code, so treat it as open: [Compatibility](./compatibility.md#exports-that-grow-between-releases).                                          |
+| `DicomParseWarning`   | One recorded deviation: its `code`, its `position`, and a `message` looked up in the frozen registry.                                                                                                         |
+| `DICOM_FATAL_CODES`   | The frozen Tier-3 registry. Same rule: enumerate it, never count it.                                                                                                                                          |
+| `DicomFatalCode`      | The discriminant type over that registry. `DicomParseError.code` is a `DicomFatalCode` or, for an [escalated warning](./error-handling.md#when-a-warning-becomes-a-throw), that warning's `DicomWarningCode`. |
+| `DicomParseError`     | The thrown class, for a fatal and for an escalated warning. Carries `code`, `byteOffset`, `offsetFrame` and `message`, and no byte of the input (`snippet` is deprecated and empty).                          |
+| `DicomPosition`       | Where a diagnostic happened: `byteOffset`, plus `fileMeta` / `deflated` flags and a `contextPath` for a nested Sequence Item. Read the frame note below before indexing anything with it.                     |
+| `OFFSET_FRAMES`       | The frozen set of frames a `byteOffset` may be counted in: the caller's own input, the inflated Data Set of a Deflated object, or a slice this parser cut from inside a Value Field.                          |
+| `OffsetFrame`         | The discriminant type over that set. **Only the input frame's offsets index the buffer you passed in**, and `DicomParseError.offsetFrame` is what says which frame you have.                                  |

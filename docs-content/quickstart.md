@@ -98,7 +98,7 @@ ds.has("00100010"); // => true
 
 ## Unrecoverable input throws: everything else is a warning
 
-Only an unrecoverable structural condition throws a typed `DicomParseError`, and `FATAL_CODES` is the
+Only an unrecoverable structural condition throws a typed `DicomParseError`, and `DICOM_FATAL_CODES` is the
 whole set of them (`DICOM_NOT_PART_10`, `DICOM_INVALID_FILE_META`, `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`,
 `DICOM_EMPTY_INPUT`). A
 well-formed object with vendor quirks never throws; the quirks collect on `.warnings` with a stable

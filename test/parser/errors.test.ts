@@ -1,27 +1,29 @@
 import { describe, it, expect } from "vitest";
 
-import { DicomParseError, FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
+import { DicomParseError, DICOM_FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
 
-describe("FATAL_CODES", () => {
+describe("DICOM_FATAL_CODES", () => {
   it("has four structural codes and three for a caller's mistake", () => {
-    expect(Object.keys(FATAL_CODES)).toHaveLength(7);
-    expect(FATAL_CODES.DICOM_INVALID_OPTION).toBe("DICOM_INVALID_OPTION");
-    expect(FATAL_CODES.DICOM_INVALID_SOURCE).toBe("DICOM_INVALID_SOURCE");
-    expect(FATAL_CODES.DICOM_HEADER_LIMIT_REACHED).toBe("DICOM_HEADER_LIMIT_REACHED");
+    expect(Object.keys(DICOM_FATAL_CODES)).toHaveLength(7);
+    expect(DICOM_FATAL_CODES.DICOM_INVALID_OPTION).toBe("DICOM_INVALID_OPTION");
+    expect(DICOM_FATAL_CODES.DICOM_INVALID_SOURCE).toBe("DICOM_INVALID_SOURCE");
+    expect(DICOM_FATAL_CODES.DICOM_HEADER_LIMIT_REACHED).toBe("DICOM_HEADER_LIMIT_REACHED");
   });
 
   it("contains the four structural fatal codes verbatim, each with the DICOM_ prefix", () => {
-    expect(FATAL_CODES.DICOM_NOT_PART_10).toBe("DICOM_NOT_PART_10");
-    expect(FATAL_CODES.DICOM_INVALID_FILE_META).toBe("DICOM_INVALID_FILE_META");
-    expect(FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX).toBe("DICOM_UNSUPPORTED_TRANSFER_SYNTAX");
-    expect(FATAL_CODES.DICOM_EMPTY_INPUT).toBe("DICOM_EMPTY_INPUT");
+    expect(DICOM_FATAL_CODES.DICOM_NOT_PART_10).toBe("DICOM_NOT_PART_10");
+    expect(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META).toBe("DICOM_INVALID_FILE_META");
+    expect(DICOM_FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX).toBe(
+      "DICOM_UNSUPPORTED_TRANSFER_SYNTAX",
+    );
+    expect(DICOM_FATAL_CODES.DICOM_EMPTY_INPUT).toBe("DICOM_EMPTY_INPUT");
   });
 });
 
 describe("DicomParseError", () => {
   it("carries code, byteOffset, offsetFrame, contextPath after construction", () => {
     const err = new DicomParseError(
-      FATAL_CODES.DICOM_NOT_PART_10,
+      DICOM_FATAL_CODES.DICOM_NOT_PART_10,
       "no DICM magic",
       0,
       OFFSET_FRAMES.INPUT,
@@ -29,7 +31,7 @@ describe("DicomParseError", () => {
     expect(err).toBeInstanceOf(Error);
     expect(err).toBeInstanceOf(DicomParseError);
     expect(err.name).toBe("DicomParseError");
-    expect(err.code).toBe(FATAL_CODES.DICOM_NOT_PART_10);
+    expect(err.code).toBe(DICOM_FATAL_CODES.DICOM_NOT_PART_10);
     expect(err.byteOffset).toBe(0);
     expect(err.offsetFrame).toBe(OFFSET_FRAMES.INPUT);
     // Deprecated, and empty on every error: no error carries a byte of the input.
@@ -39,7 +41,7 @@ describe("DicomParseError", () => {
 
   it("formats Error.message as `[CODE] msg (offset=N frame=F)` (CONTEXT specifics §)", () => {
     const err = new DicomParseError(
-      FATAL_CODES.DICOM_NOT_PART_10,
+      DICOM_FATAL_CODES.DICOM_NOT_PART_10,
       "no DICM magic",
       0,
       OFFSET_FRAMES.INPUT,
@@ -56,7 +58,7 @@ describe("DicomParseError", () => {
     // a Sequence Item, reading somebody else's element. A field alone would not
     // have reached the most common consumption path.
     const err = new DicomParseError(
-      FATAL_CODES.DICOM_INVALID_FILE_META,
+      DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
       "an element declares too much",
       24,
       OFFSET_FRAMES.VALUE_SLICE,
@@ -72,7 +74,7 @@ describe("DicomParseError", () => {
 
   it("appends `… in path/segments` when contextPath is provided", () => {
     const err = new DicomParseError(
-      FATAL_CODES.DICOM_INVALID_FILE_META,
+      DICOM_FATAL_CODES.DICOM_INVALID_FILE_META,
       "missing TS UID",
       132,
       OFFSET_FRAMES.INPUT,
@@ -84,7 +86,7 @@ describe("DicomParseError", () => {
 
   it("does not append `… in …` when contextPath is empty array", () => {
     const err = new DicomParseError(
-      FATAL_CODES.DICOM_EMPTY_INPUT,
+      DICOM_FATAL_CODES.DICOM_EMPTY_INPUT,
       "input is empty",
       0,
       OFFSET_FRAMES.INPUT,

@@ -18,13 +18,13 @@ A caller's own mistake is a `DicomParseError` too, at offset 0 in the `"input"` 
 `err.byteOffset` locates the element, and **`err.offsetFrame` says which coordinate system that number is counted in** (`OFFSET_FRAMES`: `"input"`, `"inflated-dataset"`, `"value-slice"`). Only in `"input"` is it an index into the buffer you passed in. A defined-length Sequence Item is parsed from a slice, so an offset raised inside one counts from that Item, and the same file reports `0`, `24`, or `40` for the same defect depending on where in the Item it sits. **Where a slice begins is deliberately not published**, because the distance between two frames is a declared Value Length off the wire. The frame is in the `Error.message` suffix too, which now reads `(offset=N frame=F)`, so a string match on that suffix stops matching. `err.code` is unchanged. `DicomParseWarning.position` still carries no frame beyond its `deflated` flag, and `Element.byteOffset` carries none at all: both are pre-existing and neither is closed here. `err.snippet` is deprecated and always the empty string; it once held up to 16 bytes of the input as hex, and it is removed in the next minor release.
 
 ```ts runnable
-import { parseDicom, DicomParseError, FATAL_CODES } from "@cosyte/dicom";
+import { parseDicom, DicomParseError, DICOM_FATAL_CODES } from "@cosyte/dicom";
 
 let caught: string | undefined;
 try {
   parseDicom(Buffer.alloc(0));
 } catch (err) {
-  if (err instanceof DicomParseError && err.code === FATAL_CODES.DICOM_EMPTY_INPUT) {
+  if (err instanceof DicomParseError && err.code === DICOM_FATAL_CODES.DICOM_EMPTY_INPUT) {
     caught = err.code;
   }
 }
@@ -33,14 +33,14 @@ caught; // => "DICOM_EMPTY_INPUT"
 
 ## When a warning becomes a throw
 
-A Tier-2 warning is escalated to a throw in two ways: `{ strict: true }` escalates every warning, and a profile's `escalate` list escalates the codes it names (`profiles.strict` names a set of them). **An escalated warning is thrown as a `DicomParseError` whose `code` is the warning's own code**, such as `DICOM_MISSING_PREAMBLE`, not a member of `FATAL_CODES`. Its `message` is the warning's registry message, and `byteOffset` and `offsetFrame` locate the warning the same way they locate a fatal. The warning is not also added to `ds.warnings`, and `onWarning` does not fire for it.
+A Tier-2 warning is escalated to a throw in two ways: `{ strict: true }` escalates every warning, and a profile's `escalate` list escalates the codes it names (`profiles.strict` names a set of them). **An escalated warning is thrown as a `DicomParseError` whose `code` is the warning's own code**, such as `DICOM_MISSING_PREAMBLE`, not a member of `DICOM_FATAL_CODES`. Its `message` is the warning's registry message, and `byteOffset` and `offsetFrame` locate the warning the same way they locate a fatal. The warning is not also added to `ds.warnings`, and `onWarning` does not fire for it.
 
 `DICOM_PARSE_STOPPED_BEFORE_TAG` and `DICOM_CHARSET_ASSUMED` are the exceptions and are never escalated. `DICOM_PARSE_STOPPED_BEFORE_TAG` says a parse given `stopBeforeTag` stopped where it was asked to, and `DICOM_CHARSET_ASSUMED` says a parse given `fallbackCharacterSet` read text under that set. Neither reports a fault in the file, so `{ strict: true }` and a profile's `escalate` list both leave them warnings.
 
-So `err.code` is typed `FatalCode | WarningCode`, not `FatalCode` alone. Test for the fatal codes you handle and treat any other `code` as an escalated warning: `err.code in FATAL_CODES` tells the two apart, and a `switch` over `err.code` needs a `default` branch. Do not list every warning code instead: the warning registry grows between releases, so that union is open (see [Compatibility](./compatibility.md#exports-that-grow-between-releases)).
+So `err.code` is typed `DicomFatalCode | DicomWarningCode`, not `DicomFatalCode` alone. Test for the fatal codes you handle and treat any other `code` as an escalated warning: `err.code in DICOM_FATAL_CODES` tells the two apart, and a `switch` over `err.code` needs a `default` branch. Do not list every warning code instead: the warning registry grows between releases, so that union is open (see [Compatibility](./compatibility.md#exports-that-grow-between-releases)).
 
 ```ts runnable
-import { parseDicom, DicomParseError, FATAL_CODES } from "@cosyte/dicom";
+import { parseDicom, DicomParseError, DICOM_FATAL_CODES } from "@cosyte/dicom";
 
 // Synthetic object with the preamble omitted: a tolerated quirk, escalated here.
 const buf = Buffer.from(
@@ -55,7 +55,7 @@ try {
 } catch (err) {
   if (err instanceof DicomParseError) {
     code = err.code;
-    fatal = err.code in FATAL_CODES;
+    fatal = err.code in DICOM_FATAL_CODES;
   }
 }
 code; // => "DICOM_MISSING_PREAMBLE"
@@ -89,9 +89,9 @@ try {
 code; // => "DICOM_JSON_INVALID_JSON"
 ```
 
-## `ProfileDefinitionError` · `DeidentifyError`
+## `DicomProfileDefinitionError` · `DicomDeidentifyError`
 
-`defineProfile()` throws `ProfileDefinitionError` (`DICOM_PROFILE_INVALID_DEFINITION`, from `DICOM_PROFILE_ERROR_CODES`) for a structurally invalid profile; `deidentify()` throws `DeidentifyError` (`DICOM_DEIDENT_INVALID_OPTIONS`) for an unknown Retain option or malformed UID root, and `DeidentifyError` (`DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`) for a `Dataset` under one of the four JPIP Referenced syntaxes, whatever the options, because its Pixel Data Provider URL `(0028,7FE0)` has no PS3.15 Table E.1-1 action and would be kept by omission. Both messages carry only structural facts (option names, the UID root) or a fixed string, never a decoded value.
+`defineDicomProfile()` throws `DicomProfileDefinitionError` (`DICOM_PROFILE_INVALID_DEFINITION`, from `DICOM_PROFILE_ERROR_CODES`) for a structurally invalid profile; `deidentify()` throws `DicomDeidentifyError` (`DICOM_DEIDENT_INVALID_OPTIONS`) for an unknown Retain option or malformed UID root, and `DicomDeidentifyError` (`DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`) for a `Dataset` under one of the four JPIP Referenced syntaxes, whatever the options, because its Pixel Data Provider URL `(0028,7FE0)` has no PS3.15 Table E.1-1 action and would be kept by omission. Both messages carry only structural facts (option names, the UID root) or a fixed string, never a decoded value.
 
 ## What is safe to log
 
@@ -170,7 +170,7 @@ own `warnings`:
 | `DicomParseWarning` | `DicomParseWarning.code`, `DicomParseWarning.message`, `DicomParseWarning.position`, `DicomParseWarning.expected`, `DicomParseWarning.profile` | none         |
 | `DicomPosition`     | `DicomPosition.byteOffset`, `DicomPosition.fileMeta`, `DicomPosition.deflated`, `DicomPosition.contextPath`                                    | none         |
 
-- `DicomParseWarning.code`: safe to log, a member of `WARNING_CODES`.
+- `DicomParseWarning.code`: safe to log, a member of `DICOM_WARNING_CODES`.
 - `DicomParseWarning.message`: safe to log. It comes from a frozen registry, and the only things
   substituted into it are a tag PS3.6 registers, one of the 34 VRs and numbers the parser counted.
   The one exception is named in the `WARNING_MESSAGES` docblock in
@@ -186,14 +186,14 @@ own `warnings`:
 
 **Each error:**
 
-| Error                    | Safe to log                                                                                                                                                                                         | File content |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `DicomParseError`        | `DicomParseError.code`, `DicomParseError.message`, `DicomParseError.byteOffset`, `DicomParseError.offsetFrame`, `DicomParseError.contextPath`, `DicomParseError.snippet` (deprecated, always empty) | none         |
-| `DicomValueError`        | `DicomValueError.code`, `DicomValueError.message`: a frame index and a frame count                                                                                                                  | none         |
-| `DicomSerializeError`    | `DicomSerializeError.code`, `DicomSerializeError.message`: fixed text                                                                                                                               | none         |
-| `DicomJsonError`         | `DicomJsonError.code`, `DicomJsonError.message`, `DicomJsonError.tag`: a tag PS3.6 registers one at a time, else `"<withheld>"`                                                                     | none         |
-| `ProfileDefinitionError` | `ProfileDefinitionError.code`, `ProfileDefinitionError.message`, `ProfileDefinitionError.profileName`: what the profile's author wrote, never the file                                              | none         |
-| `DeidentifyError`        | `DeidentifyError.code`, `DeidentifyError.message`: the option names and the UID root you passed, or fixed text                                                                                      | none         |
+| Error                         | Safe to log                                                                                                                                                                                         | File content |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `DicomParseError`             | `DicomParseError.code`, `DicomParseError.message`, `DicomParseError.byteOffset`, `DicomParseError.offsetFrame`, `DicomParseError.contextPath`, `DicomParseError.snippet` (deprecated, always empty) | none         |
+| `DicomValueError`             | `DicomValueError.code`, `DicomValueError.message`: a frame index and a frame count                                                                                                                  | none         |
+| `DicomSerializeError`         | `DicomSerializeError.code`, `DicomSerializeError.message`: fixed text                                                                                                                               | none         |
+| `DicomJsonError`              | `DicomJsonError.code`, `DicomJsonError.message`, `DicomJsonError.tag`: a tag PS3.6 registers one at a time, else `"<withheld>"`                                                                     | none         |
+| `DicomProfileDefinitionError` | `DicomProfileDefinitionError.code`, `DicomProfileDefinitionError.message`, `DicomProfileDefinitionError.profileName`: what the profile's author wrote, never the file                               | none         |
+| `DicomDeidentifyError`        | `DicomDeidentifyError.code`, `DicomDeidentifyError.message`: the option names and the UID root you passed, or fixed text                                                                            | none         |
 
 `DicomParseError.contextPath` is the warning's own `position.contextPath` when the error is an
 escalated warning, and absent on a fatal. An escalated warning keeps its warning's message, so

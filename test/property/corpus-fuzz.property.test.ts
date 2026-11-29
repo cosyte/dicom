@@ -19,7 +19,7 @@
  *   - **No unsanctioned throw.** `parseDicom` may throw only a `DicomParseError` carrying one of
  *     the four Tier-3 fatal codes, or, when strict mode or a profile escalates, a registered
  *     warning code. `serializeDicom` may throw only a `DicomSerializeError`, `deidentify` only a
- *     `DeidentifyError`, and `image.frame` only a `DicomValueError`, each with a registered code.
+ *     `DicomDeidentifyError`, and `image.frame` only a `DicomValueError`, each with a registered code.
  *     `Element.value`, the views, `readPixelDataFragments` (on a parsed `Dataset`) and `readCode`
  *     are documented never to throw at all. A `RangeError` or `TypeError` anywhere is a bug.
  *   - **No hang**, judged by the per-case wall-clock budget in `_fuzz-config.ts`.
@@ -46,14 +46,14 @@ import fc from "fast-check";
 import {
   DEIDENTIFY_ERROR_CODES,
   DEIDENTIFY_OPTIONS,
-  DeidentifyError,
+  DicomDeidentifyError,
   DicomParseError,
   DicomSerializeError,
   DicomValueError,
-  FATAL_CODES,
+  DICOM_FATAL_CODES,
   SERIALIZE_ERROR_CODES,
   VALUE_ERROR_CODES,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   deidentify,
   parseDicom,
   profiles,
@@ -63,8 +63,8 @@ import {
   type Dataset,
   type DeidentifyOption,
   type DeidentifyResult,
-  type ParseOptions,
-  type Profile,
+  type DicomParseOptions,
+  type DicomProfile,
 } from "../../src/index.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import {
@@ -78,15 +78,15 @@ import { mutatedSeed } from "./_mutate.js";
 import { DICOM_TOKENS, SEED_CORPUS } from "./_seed-corpus.js";
 import { bufferOf } from "../../src/dataset/bytes.js";
 
-const FATAL: ReadonlySet<string> = new Set(Object.values(FATAL_CODES));
-const WARNING: ReadonlySet<string> = new Set(Object.values(WARNING_CODES));
+const FATAL: ReadonlySet<string> = new Set(Object.values(DICOM_FATAL_CODES));
+const WARNING: ReadonlySet<string> = new Set(Object.values(DICOM_WARNING_CODES));
 const SERIALIZE: ReadonlySet<string> = new Set(Object.values(SERIALIZE_ERROR_CODES));
 const DEIDENTIFY: ReadonlySet<string> = new Set(Object.values(DEIDENTIFY_ERROR_CODES));
 const VALUE: ReadonlySet<string> = new Set(Object.values(VALUE_ERROR_CODES));
 
 /** What one case runs: how to parse, and which Annex E options to de-identify under. */
 interface Pipeline {
-  readonly parse: ParseOptions;
+  readonly parse: DicomParseOptions;
   readonly retain: readonly DeidentifyOption[];
 }
 
@@ -132,7 +132,7 @@ function checkWarnings(
 function parse(
   where: string,
   bytes: Buffer,
-  options: ParseOptions,
+  options: DicomParseOptions,
   input: Buffer,
 ): Dataset | undefined {
   try {
@@ -202,7 +202,7 @@ function deidentifyHeld(
   try {
     return deidentify(ds, { retain });
   } catch (err) {
-    if (err instanceof DeidentifyError && DEIDENTIFY.has(err.code)) return undefined;
+    if (err instanceof DicomDeidentifyError && DEIDENTIFY.has(err.code)) return undefined;
     throw unsanctioned("deidentify", err, input);
   }
 }
@@ -225,7 +225,7 @@ function exercise(input: Buffer, pipeline: Pipeline): void {
   });
 }
 
-const PROFILES: readonly Profile[] = [
+const PROFILES: readonly DicomProfile[] = [
   profiles.ge,
   profiles.siemens,
   profiles.philips,

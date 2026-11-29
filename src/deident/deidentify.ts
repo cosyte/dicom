@@ -32,7 +32,7 @@
  *   always was. See {@link isUnregisteredStandardTag}.
  * - Removes all private attributes by default. With `RetainSafePrivate` it keeps
  *   the ones PS3.15 §E.3.10 lets it know are safe, by two routes that only ever
- *   add to each other: the private data elements a caller {@link Profile}'s
+ *   add to each other: the private data elements a caller {@link DicomProfile}'s
  *   overlay names as safe (and the private-creator elements it recognizes), and
  *   the blocks the **file itself** declares non-identifying in Private Data
  *   Element Characteristics Sequence `(0008,0300)`, which needs no profile. The
@@ -207,7 +207,7 @@ import { type FileMeta } from "../dataset/file-meta.js";
 import { Item } from "../dataset/item.js";
 import { isPrivateTag, splitTag } from "../dataset/tag.js";
 import { JPIP_REFERENCED_UIDS } from "../parser/jpip-referenced.js";
-import { type Profile } from "../parser/types.js";
+import { type DicomProfile } from "../parser/types.js";
 import {
   burnedInAnnotationNotRemoved,
   datesNotTransformed,
@@ -251,7 +251,7 @@ import { DEIDENTIFICATION_METHOD_CODES, type DeidentificationMethodCode } from "
 import {
   DEIDENTIFY_ERROR_CODES,
   DEIDENTIFY_OPTIONS,
-  DeidentifyError,
+  DicomDeidentifyError,
   type AppliedAction,
   type DeidentifiedAttribute,
   type DeidentifyOption,
@@ -565,7 +565,7 @@ export const MAX_PRIVATE_DECLARATION_WARNINGS = 64;
 interface DeidentifyContext {
   readonly active: ReadonlySet<DeidentifyOption>;
   readonly remap: UidRemapper;
-  readonly profile: Profile | undefined;
+  readonly profile: DicomProfile | undefined;
   readonly encoding: BodyEncoding;
   readonly littleEndian: boolean;
   /**
@@ -660,7 +660,7 @@ interface DeidentifyContext {
 }
 
 /**
- * Validate caller-supplied options; throws {@link DeidentifyError} on misconfig.
+ * Validate caller-supplied options; throws {@link DicomDeidentifyError} on misconfig.
  *
  * Two refusals, one code. An unknown name is an author-time typo. Both
  * {@link TEMPORAL_OPTIONS} in one call is the misconfiguration PS3.15 §E.3.6
@@ -683,7 +683,7 @@ function validateRetain(
   const active = new Set<DeidentifyOption>();
   for (const opt of retain ?? []) {
     if (!valid.has(opt)) {
-      throw new DeidentifyError(
+      throw new DicomDeidentifyError(
         `Unknown de-identify option "${String(opt)}"; expected one of ${DEIDENTIFY_OPTIONS.join(", ")}.`,
         "DICOM_DEIDENT_INVALID_OPTIONS",
       );
@@ -691,7 +691,7 @@ function validateRetain(
     active.add(opt);
   }
   if (TEMPORAL_OPTIONS.every((opt) => active.has(opt))) {
-    throw new DeidentifyError(
+    throw new DicomDeidentifyError(
       `The PS3.15 E.3.6 Retain Longitudinal Temporal Information Options are mutually exclusive; ` +
         `${TEMPORAL_OPTIONS.join(" and ")} cannot both be active in one call. Pass at most one.`,
       "DICOM_DEIDENT_INVALID_OPTIONS",
@@ -943,7 +943,7 @@ function hasUndefinedVr(el: Element): boolean {
  * below unconditional rather than a promise: every other outcome (`X` remove,
  * `Z`/`C` empty, `D` dummy, `U` remap, and a private tag the Basic Profile
  * drops) has already replaced the value by the time it would matter. A private
- * element a {@link Profile} vouches for under `RetainSafePrivate` routes here
+ * element a {@link DicomProfile} vouches for under `RetainSafePrivate` routes here
  * **unless the profile or the parse tree says it carries a Sequence of Items**,
  * so it is covered too. A vouched-for private `SQ` goes down the descent
  * instead, and one the profile declares `SQ` that
@@ -1070,7 +1070,7 @@ function emptyUndefinedVrElement(
  * relaxed test would empty every unknown-VR element in every file. Telling the
  * two apart needs a mark the parser does not set. Measured, still leaking.
  *
- * A private `SQ` a {@link Profile} vouches for under `RetainSafePrivate` reaches
+ * A private `SQ` a {@link DicomProfile} vouches for under `RetainSafePrivate` reaches
  * this predicate too: it arrives via
  * {@link keepRetainedPrivate} rather than from `processElements` directly, and
  * an un-auditable one is emptied on the same terms as any other. The vouching
@@ -1350,7 +1350,7 @@ function emptyUnauditableCarrier(
  * by the de-identifier to be safe from identity leakage", and sends "all other
  * Private Attributes" to removal or to the `(0008,0307)` element-specific action,
  * which this library does not implement - so removal is the branch available
- * here. A {@link Profile} entry is knowledge about **one private attribute**,
+ * here. A {@link DicomProfile} entry is knowledge about **one private attribute**,
  * never about a Data Set nested inside its value: PS3.5 2026c §7.5.1 makes an
  * Item Value "a DICOM Data Set composed of Data Elements", and PS3.15 §E.1.1
  * obliges the de-identifier over Table E.1-1 "whether contained in the top level
@@ -1388,7 +1388,7 @@ function emptyUnauditableCarrier(
  * needs such a value back out of a file that declares nothing needs a content
  * test that separates a nested Data Set from a legitimate binary blob, which is
  * an open product question and not a flag on
- * this path. A run without `RetainSafePrivate` plus a `Profile` reaches none of
+ * this path. A run without `RetainSafePrivate` plus a `DicomProfile` reaches none of
  * this, because the profile is the only route into it. **The file's own
  * (0008,0300) declaration is the other retention route and it does not arrive
  * here at all**: a value that declaration covers is one §E.3.10 says the run
@@ -2033,10 +2033,10 @@ function isSettled(el: Element, at: number, bound: SettledBound): boolean {
  * are purely additive** and either one alone is sufficient.
  *
  *  - **The file's own declaration** ({@link declaredSafe}) - E.3.10's first
- *    bullet, which needs no {@link Profile} at all. A caller with a file from a
+ *    bullet, which needs no {@link DicomProfile} at all. A caller with a file from a
  *    vendor they hold no profile for gets exactly this.
  *  - **The caller's profile** - "documentation in the Conformance Statement" and
- *    "some other means", which is what a `Profile` entry encodes. Unchanged, and
+ *    "some other means", which is what a `DicomProfile` entry encodes. Unchanged, and
  *    it keeps working on a block the declaration calls `UNSAFE` or says nothing
  *    about, because the declaration only ever **adds**.
  *
@@ -2064,7 +2064,7 @@ function keepsPrivate(
 }
 
 /**
- * The VR the {@link Profile} **declares** for a retained private data element,
+ * The VR the {@link DicomProfile} **declares** for a retained private data element,
  * as opposed to the one the parse tree carries.
  *
  * The two can disagree, in two ways:
@@ -2107,7 +2107,7 @@ function declaredPrivateVr(
  * it** ({@link removeUnenumerablePrivate}). Vouching is a necessary condition
  * for retention here and has never been a sufficient one.
  *
- * ## What a {@link Profile} does and does not vouch for
+ * ## What a {@link DicomProfile} does and does not vouch for
  *
  * PS3.15 2026c §E.3.10 licenses retention for "Private Attributes that are known
  * by the de-identifier to be safe from identity leakage". A profile entry is
@@ -3343,18 +3343,18 @@ function hasUncleanedBurnedIn(ds: Dataset): boolean {
  * by omission. The refusal keys on the File Meta alone: a non-JPIP object that
  * carries `(0028,7FE0)` is de-identified like any other, and keeps it.
  *
- * @throws {DeidentifyError} (`DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`) for a `Dataset`
+ * @throws {DicomDeidentifyError} (`DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`) for a `Dataset`
  *   whose File Meta Transfer Syntax UID is one of the four JPIP Referenced
  *   syntaxes, whatever the options; its message is a fixed string. Checked
  *   first, so it is the code such a call gets even when its options are
  *   invalid too.
- * @throws {DeidentifyError} (`DICOM_DEIDENT_INVALID_OPTIONS`) for an unknown Retain option,
+ * @throws {DicomDeidentifyError} (`DICOM_DEIDENT_INVALID_OPTIONS`) for an unknown Retain option,
  *   for both PS3.15 §E.3.6 temporal Options in one call, or for a malformed
  *   `uidRoot`.
  * @throws {DicomSerializeError} (`DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR`) when the run
  *   re-encodes a Sequence Item, under an Explicit VR syntax, that keeps a Private
  *   Creator Data Element whose value is longer than 65,534 bytes. Only a
- *   `RetainSafePrivate` run whose `Profile` names a creator that long keeps one;
+ *   `RetainSafePrivate` run whose `DicomProfile` names a creator that long keeps one;
  *   PS3.5 2026c section 6.2.2 forbids the `UN` such a value is otherwise written
  *   as, so the Item has no encoding. The same element at the root is returned,
  *   and `serializeDicom` refuses it with the same code.
@@ -3374,7 +3374,7 @@ export function deidentify(
   // First, before the options or a single element is read: the refusal must be
   // the same for every call on such an object, and nothing is built to return.
   if (isRefusedTransferSyntax(ds.fileMeta?.transferSyntaxUID)) {
-    throw new DeidentifyError(
+    throw new DicomDeidentifyError(
       REFUSED_TRANSFER_SYNTAX_MESSAGE,
       DEIDENTIFY_ERROR_CODES.DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX,
     );

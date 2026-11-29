@@ -27,7 +27,7 @@ import {
   toDicomJson,
   type Dataset,
   type Element,
-  type ParseOptions,
+  type DicomParseOptions,
 } from "../../../src/index.js";
 import {
   buildDicom,
@@ -92,7 +92,7 @@ function codes(ds: Dataset): readonly string[] {
   return ds.warnings.map((w) => w.code);
 }
 
-const LATIN1: ParseOptions = { fallbackCharacterSet: "ISO_IR 100" };
+const LATIN1: DicomParseOptions = { fallbackCharacterSet: "ISO_IR 100" };
 
 describe("a Latin-1 name with no Specific Character Set", () => {
   const buf = file([PATIENT_NAME, PATIENT_ID, COMMENTS]);
@@ -494,7 +494,7 @@ describe("an invalid option is refused with a coded error", () => {
       expect((thrown as { code?: string }).code).toBe("DICOM_INVALID_OPTION");
       expect((thrown as Error).message).not.toContain("9999");
       expect((thrown as Error).message).toContain(
-        "ParseOptions.fallbackCharacterSet must be a term of FALLBACK_CHARACTER_SETS",
+        "DicomParseOptions.fallbackCharacterSet must be a term of FALLBACK_CHARACTER_SETS",
       );
     }
   });
@@ -518,7 +518,7 @@ describe("an invalid option is refused with a coded error", () => {
 
   it("an omitted option, or undefined, is no option", () => {
     expect(
-      nameOf(parseDicom(buf, { fallbackCharacterSet: undefined } as unknown as ParseOptions)),
+      nameOf(parseDicom(buf, { fallbackCharacterSet: undefined } as unknown as DicomParseOptions)),
     ).toBe("DOE^JOS�E");
   });
 

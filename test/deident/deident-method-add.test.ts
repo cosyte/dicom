@@ -41,7 +41,7 @@ import { describe, expect, it } from "vitest";
 import {
   Dataset,
   Element,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   deidentify,
   parseDicom,
   serializeDicom,
@@ -244,7 +244,9 @@ describe("(0012,0063) is added to, never replaced", () => {
     // `report.warnings` empty, which made this row a test of the loss and not of
     // the disclosure. The full shape, with a name-bearing payload, is in
     // `deident-method-lo-length.test.ts`.
-    expect(report.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO);
+    expect(report.warnings.map((w) => w.code)).toContain(
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO,
+    );
   });
 
   it("(0012,0062) is still REPLACED with YES, because the standard uses the other verb there", () => {
@@ -287,7 +289,7 @@ describe("🩺 the join is bounded, because an unencodable value takes the whole
     );
     expect(methodOf(dataset).startsWith(prior)).toBe(true);
     expect(report.warnings.map((w) => w.code)).not.toContain(
-      WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_ADDED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_ADDED,
     );
     expect(() => serializeDicom(dataset)).not.toThrow();
   });
@@ -311,7 +313,7 @@ describe("🩺 the join is bounded, because an unencodable value takes the whole
     // Not silent. That is the whole difference between this fallback and the
     // defect it falls back to.
     expect(report.warnings.map((w) => w.code)).toContain(
-      WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_ADDED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_ADDED,
     );
 
     // And the object survives, which is what the bound is for.
@@ -347,7 +349,7 @@ describe("🩺 the join is bounded, because an unencodable value takes the whole
 
     const { dataset, report } = deidentify(parsed);
     expect(report.warnings.map((w) => w.code)).toContain(
-      WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_ADDED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_ADDED,
     );
     expect(dataset.get(DEIDENT_METHOD)?.rawBytes.length).toBeLessThanOrEqual(
       MAX_SHORT_FORM_VALUE_BYTES,
@@ -363,7 +365,7 @@ describe("🩺 the join is bounded, because an unencodable value takes the whole
     expect(named).toContain("SMITHSON");
     const { report } = deidentify(buildWithPriorMethod({ vr: "LO" as VR, value: even(named) }));
     const warning = report.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_ADDED,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_ADDED,
     );
     expect(warning).toBeDefined();
     expect(warning?.message).toBe(WARNING_MESSAGES.DICOM_DEIDENT_METHOD_NOT_ADDED);
@@ -636,7 +638,7 @@ describe("what adding rather than replacing costs, disclosed", () => {
       bufferOf(dataset.get(PATIENT_IDENTITY_REMOVED)?.rawBytes)?.toString("latin1").trim(),
     ).toBe("YES");
     const warning = report.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
     );
     expect(warning).toBeDefined();
     expect(warning?.message).toBe(WARNING_MESSAGES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED);
@@ -655,7 +657,7 @@ describe("what adding rather than replacing costs, disclosed", () => {
     // nothing there, so the code must be absent - otherwise it says nothing.
     const { report } = deidentify(buildWithPriorMethod());
     expect(report.warnings.map((w) => w.code)).not.toContain(
-      WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
     );
 
     // Nor when the prior value is padding only, which is not a value to keep.
@@ -663,7 +665,7 @@ describe("what adding rather than replacing costs, disclosed", () => {
       buildWithPriorMethod({ vr: "LO" as VR, value: Buffer.from("  ", "latin1") }),
     );
     expect(padded.report.warnings.map((w) => w.code)).not.toContain(
-      WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
     );
 
     // But it DOES fire on this library's own earlier record, and that is the
@@ -674,7 +676,7 @@ describe("what adding rather than replacing costs, disclosed", () => {
     // changeset, so it is pinned here rather than left to the reader.
     const twice = deidentify(deidentify(buildWithPriorMethod()).dataset);
     expect(twice.report.warnings.map((w) => w.code)).toContain(
-      WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
     );
 
     // And not when the ceiling forced the replacement: nothing of the sender's
@@ -685,8 +687,8 @@ describe("what adding rather than replacing costs, disclosed", () => {
     );
     const ceiling = deidentify(buildWithPriorMethod({ vr: "LO" as VR, value: even(huge) }));
     const codes = ceiling.report.warnings.map((w) => w.code);
-    expect(codes).toContain(WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_ADDED);
-    expect(codes).not.toContain(WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED);
+    expect(codes).toContain(DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_ADDED);
+    expect(codes).not.toContain(DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED);
   });
 
   it("the report stays value-free about it - nothing from (0012,0063) is echoed", () => {

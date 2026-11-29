@@ -21,8 +21,8 @@
  * @module
  */
 
-import { defineProfile } from "./define.js";
-import { type Profile } from "../parser/types.js";
+import { defineDicomProfile } from "./define.js";
+import { type DicomProfile } from "../parser/types.js";
 
 /**
  * The Siemens source profile. Annotation-only: it adds private-VR resolution
@@ -36,7 +36,7 @@ import { type Profile } from "../parser/types.js";
  *
  * @internal
  */
-export const siemens: Profile = defineProfile({
+export const siemens: DicomProfile = defineDicomProfile({
   name: "siemens",
   description: "Siemens MR/CT private blocks (CSA + MEDCOM headers).",
   privateTags: {

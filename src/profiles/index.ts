@@ -1,11 +1,11 @@
 /**
  * Public barrel for the profile system.
  *
- * A {@link Profile} is a source/vendor tolerance preset that only ever
+ * A {@link DicomProfile} is a source/vendor tolerance preset that only ever
  * *tightens or annotates* a parse: it bundles warning `escalations` /
  * `expectations` and a private-dictionary overlay, and never makes the lenient
  * default throw outside the four Tier-3 fatals. Build your own with
- * {@link defineProfile}, or reach for one of the frozen built-ins under the
+ * {@link defineDicomProfile}, or reach for one of the frozen built-ins under the
  * {@link profiles} namespace.
  *
  * @module
@@ -17,14 +17,14 @@ import { philips } from "./philips.js";
 import { strict } from "./strict.js";
 import { lenient } from "./lenient.js";
 
-export { defineProfile } from "./define.js";
-export type { DefineProfileOptions, ProfilePrivateTags } from "./define.js";
+export { defineDicomProfile } from "./define.js";
+export type { DefineDicomProfileOptions, ProfilePrivateTags } from "./define.js";
 export {
   DICOM_PROFILE_ERROR_CODES,
   type DicomProfileErrorCode,
-  ProfileDefinitionError,
+  DicomProfileDefinitionError,
 } from "./errors.js";
-export type { Profile, PrivateTagDefinition } from "../parser/types.js";
+export type { DicomProfile, PrivateTagDefinition } from "../parser/types.js";
 
 export { ge } from "./ge.js";
 export { siemens } from "./siemens.js";

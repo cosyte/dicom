@@ -24,9 +24,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   DicomParseError,
-  FATAL_CODES,
+  DICOM_FATAL_CODES,
   parseDicom,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   type Element,
 } from "../../src/index.js";
 import { parseDeflatedLEWithCap } from "../../src/parser/deflated-le.js";
@@ -79,7 +79,7 @@ describe("Security: buffer over-read on truncated input", () => {
       thrown = err;
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
-    expect((thrown as DicomParseError).code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+    expect((thrown as DicomParseError).code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
   });
 
   it("truncated Implicit-LE dataset throws DicomParseError (not RangeError)", () => {
@@ -105,7 +105,7 @@ describe("Security: buffer over-read on truncated input", () => {
     expect(thrown).toBeInstanceOf(DicomParseError);
     // Truncations inside the dataset are reported as DICOM_INVALID_FILE_META by
     // the per-TS parsers (the cursor catch-and-rethrow path).
-    expect((thrown as DicomParseError).code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+    expect((thrown as DicomParseError).code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
   });
 
   it("truncated Explicit-LE dataset throws DicomParseError", () => {
@@ -121,7 +121,7 @@ describe("Security: buffer over-read on truncated input", () => {
       thrown = err;
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
-    expect((thrown as DicomParseError).code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+    expect((thrown as DicomParseError).code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
   });
 
   it("truncated Explicit-BE dataset throws DicomParseError", () => {
@@ -137,7 +137,7 @@ describe("Security: buffer over-read on truncated input", () => {
       thrown = err;
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
-    expect((thrown as DicomParseError).code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+    expect((thrown as DicomParseError).code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
   });
 
   it("truncated Deflated-LE buffer throws DicomParseError (stream corruption)", () => {
@@ -156,7 +156,7 @@ describe("Security: buffer over-read on truncated input", () => {
       thrown = err;
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
-    expect((thrown as DicomParseError).code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+    expect((thrown as DicomParseError).code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
   });
 });
 
@@ -199,7 +199,7 @@ describe("Security: SQ stack-overflow protection - 64-depth cap", () => {
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
     const e = thrown as DicomParseError;
-    expect(e.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+    expect(e.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
     expect(e.message).toMatch(/depth exceeds 64/i);
   });
 
@@ -214,7 +214,7 @@ describe("Security: SQ stack-overflow protection - 64-depth cap", () => {
 });
 
 // ===========================================================================
-// CP-246 pathological-input bound. tryParseUnAsSQ saves and
+// CP-246 pathological-input bound. tryParseUnAsSq saves and
 // restores parser state on inner-parse failure; the descent must complete
 // in bounded time even for adversarial UN-undefined-length payloads.
 // ===========================================================================
@@ -260,7 +260,9 @@ describe("Security: CP-246 pathological-input bound", () => {
     // CP-246 descent on adversarial input fails → element stored as VR=UN
     // ("restore VR=UN with raw bytes preserved"). No
     // DICOM_UN_PARSED_AS_SQ warning emitted on failure.
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(false);
+    expect(ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(
+      false,
+    );
     const el = elementsOf(ds).get("00091000");
     expect(el).toBeDefined();
     expect(el?.vr).toBe("UN");
@@ -321,7 +323,7 @@ describe("Security: decompression-bomb cap", () => {
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
     const e = thrown as DicomParseError;
-    expect(e.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+    expect(e.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
     expect(e.message).toMatch(/exceeds/);
     expect(e.message).toMatch(/1024/);
     expect(e.byteOffset).toBe(datasetStart);

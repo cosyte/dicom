@@ -346,8 +346,8 @@ describe("What is safe to log", () => {
     ["dataset/helpers/errors.ts", "DicomValueError"],
     ["serialize/errors.ts", "DicomSerializeError"],
     ["json/errors.ts", "DicomJsonError"],
-    ["profiles/errors.ts", "ProfileDefinitionError"],
-    ["deident/types.ts", "DeidentifyError"],
+    ["profiles/errors.ts", "DicomProfileDefinitionError"],
+    ["deident/types.ts", "DicomDeidentifyError"],
   ])("names %s's %s and each of its fields", (file, className) => {
     expect(lineOf(className), className).toBeDefined();
     for (const field of ["message", ...errorFields(file, className)]) {
@@ -419,8 +419,8 @@ describe("What is safe to log", () => {
     "DicomValueError.message",
     "DicomSerializeError.message",
     "DicomJsonError.tag",
-    "ProfileDefinitionError.profileName",
-    "DeidentifyError.message",
+    "DicomProfileDefinitionError.profileName",
+    "DicomDeidentifyError.message",
     "Element.privateCreator",
     "FileMeta.transferSyntaxUID",
   ])("says %s is safe to log", (field) => {
@@ -525,7 +525,7 @@ const CONTENT_TYPE =
   /\b(?:string|Buffer|Uint8Array|Item|PersonName|DicomDate|DicomTime|DicomValue)\b/u;
 
 /** Types that hold no content at all: closed sets the parser checks or composes. */
-const CLOSED_TYPES = new Set(["Tag", "VR", "WarningCode", "PatientIssueCode"]);
+const CLOSED_TYPES = new Set(["Tag", "VR", "DicomWarningCode", "PatientIssueCode"]);
 
 /**
  * The members typed as text that are still safe to log, each for the reason the page gives: the

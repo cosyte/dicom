@@ -63,10 +63,10 @@ Reading anything `recoverableInput()` draws either returns a `Dataset` or throws
 
 ```ts runnable
 import fc from "fast-check";
-import { DicomParseError, FATAL_CODES, parseDicom } from "@cosyte/dicom";
+import { DicomParseError, DICOM_FATAL_CODES, parseDicom } from "@cosyte/dicom";
 import { recoverableInput } from "@cosyte/dicom/arbitraries";
 
-const fatal = new Set<string>(Object.values(FATAL_CODES));
+const fatal = new Set<string>(Object.values(DICOM_FATAL_CODES));
 const run = fc.check(
   fc.property(recoverableInput(), (bytes) => {
     try {

@@ -1,7 +1,7 @@
 /**
  * Value-layer error taxonomy for the domain helpers.
  *
- * This is **separate** from the parser's `FATAL_CODES` /
+ * This is **separate** from the parser's `DICOM_FATAL_CODES` /
  * `DicomParseError` (locked to unrecoverable Part 10 structural corruption
  * - see `../../parser/errors.ts`). The domain helpers are otherwise fail-safe:
  * a missing *value* is typed-absent (`undefined`), never an exception. The

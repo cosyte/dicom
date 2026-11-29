@@ -1,5 +1,5 @@
 /**
- * The stop of `ParseOptions.stopBeforeTag` loses nothing before it: on generated files under each
+ * The stop of `DicomParseOptions.stopBeforeTag` loses nothing before it: on generated files under each
  * native transfer syntax, a parse that stops holds exactly the top-level elements of a full parse
  * whose tag is before the stop, byte for byte and at the same offsets, and its warnings are the full
  * parse's up to that point followed by the one stop warning. `readDicomHeader` over a stream cut
@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   parseDicom,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   type Dataset,
   type DicomParseWarning,
 } from "../../src/index.js";
@@ -191,7 +191,7 @@ function expectStoppedMatchesFull(bytes: Buffer, stopTag: string): void {
     return;
   }
   const last = stopped.warnings.at(-1);
-  expect(last?.code).toBe(WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG);
+  expect(last?.code).toBe(DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG);
   expect(last?.position.byteOffset).toBe(reached.byteOffset);
   const earlier = stopped.warnings.slice(0, -1);
   expect(full.warnings.slice(0, earlier.length)).toEqual(earlier);

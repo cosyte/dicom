@@ -2,7 +2,7 @@
  * Serializer error taxonomy for the Part 10 writer.
  *
  * Like {@link "../dataset/helpers/errors".DicomValueError}, this
- * is **separate** from the parser's `FATAL_CODES` /
+ * is **separate** from the parser's `DICOM_FATAL_CODES` /
  * `DicomParseError` (which are locked to *read*-side Part 10 structural
  * corruption - see `../parser/errors.ts`). The serializer throws only when
  * it is asked to emit a buffer it cannot encode:

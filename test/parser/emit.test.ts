@@ -1,10 +1,10 @@
 import { Buffer } from "node:buffer";
 import { describe, expect, it, vi } from "vitest";
 
-import { DicomParseError, FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
+import { DicomParseError, DICOM_FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
 import { makeEmitter } from "../../src/parser/emit.js";
 import { type ParseContext } from "../../src/parser/types.js";
-import { WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
 
 function makeCtx(overrides: Partial<ParseContext> = {}): ParseContext {
   const base: ParseContext = {
@@ -24,7 +24,7 @@ function makeCtx(overrides: Partial<ParseContext> = {}): ParseContext {
 }
 
 const sampleWarning: DicomParseWarning = {
-  code: WARNING_CODES.DICOM_MISSING_PREAMBLE,
+  code: DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE,
   message: "test",
   position: { byteOffset: 0 },
 };
@@ -35,7 +35,7 @@ describe("makeEmitter", () => {
     const emit = makeEmitter(ctx);
     emit(sampleWarning);
     expect(ctx.warnings).toHaveLength(1);
-    expect(ctx.warnings[0]?.code).toBe(WARNING_CODES.DICOM_MISSING_PREAMBLE);
+    expect(ctx.warnings[0]?.code).toBe(DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE);
   });
 
   it("ordering: onWarning fires AFTER push (sees warning already in ctx.warnings)", () => {
@@ -71,7 +71,7 @@ describe("makeEmitter", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(DicomParseError);
       const e = err as DicomParseError;
-      expect(e.code as string).toBe(WARNING_CODES.DICOM_MISSING_PREAMBLE);
+      expect(e.code as string).toBe(DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE);
       expect(e.byteOffset).toBe(0);
       // The test buffer starts "DICM"; no byte of it travels on the error.
       expect(e.snippet).toBe("");
@@ -105,7 +105,7 @@ describe("makeEmitter", () => {
     const ctx = makeCtx({ strict: true });
     const emit = makeEmitter(ctx);
     const w: DicomParseWarning = {
-      code: WARNING_CODES.DICOM_VR_MISMATCH,
+      code: DICOM_WARNING_CODES.DICOM_VR_MISMATCH,
       message: "vr mismatch",
       position: { byteOffset: 4, contextPath: ["0040A730", "0", "00080100"] },
     };
@@ -118,10 +118,10 @@ describe("makeEmitter", () => {
     }
   });
 
-  it("FATAL_CODES are not subject to chokepoint - emit only operates on DicomParseWarning", () => {
-    // FatalCode and WarningCode are disjoint string literal unions: no code
+  it("DICOM_FATAL_CODES are not subject to chokepoint - emit only operates on DicomParseWarning", () => {
+    // DicomFatalCode and DicomWarningCode are disjoint string literal unions: no code
     // string sits in both registries.
-    const warnings = new Set<string>(Object.values(WARNING_CODES));
-    for (const code of Object.values(FATAL_CODES)) expect(warnings.has(code)).toBe(false);
+    const warnings = new Set<string>(Object.values(DICOM_WARNING_CODES));
+    for (const code of Object.values(DICOM_FATAL_CODES)) expect(warnings.has(code)).toBe(false);
   });
 });

@@ -73,7 +73,7 @@ describe("renderTag is a MEMBERSHIP test against PS3.6, not a shape test", () =>
 
   it("still refuses a token that is not tag-shaped at all", () => {
     // The shape conjunct is kept beside the membership one. It is what caught
-    // `unParsedAsSQ` passing the literal string "UN" in the tag slot.
+    // `unParsedAsSq` passing the literal string "UN" in the tag slot.
     expect(renderTag(undefined)).toBe(WITHHELD);
     expect(renderTag("UN")).toBe(WITHHELD);
     expect(renderTag("00100010extra")).toBe(WITHHELD);

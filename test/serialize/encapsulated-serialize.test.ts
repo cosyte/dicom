@@ -22,7 +22,7 @@ import {
   readPixelDataFragments,
   SERIALIZE_ERROR_CODES,
   serializeDicom,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
 } from "../../src/index.js";
 import { type BuildDicomSqElement } from "../_helpers/build-dicom.js";
 import {
@@ -268,7 +268,7 @@ describe("a stream not ended by its delimiter, or holding a non-Item, is refused
     const undelimited = parsed({ omitSequenceDelim: true });
     // Control: the parse did flag it, so this is the stream the criterion names.
     expect(undelimited(ENCAPSULATION_SET[0] ?? "").warnings.map((w) => w.code)).toContain(
-      WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED,
+      DICOM_WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED,
     );
     refusesUnderEveryUid({ name: "undelimited", dataset: undelimited });
   });

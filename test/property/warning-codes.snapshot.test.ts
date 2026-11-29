@@ -1,5 +1,5 @@
 /**
- * Public-API stability snapshot for `WARNING_CODES` and `FATAL_CODES`, via the
+ * Public-API stability snapshot for `DICOM_WARNING_CODES` and `DICOM_FATAL_CODES`, via the
  * shared `@cosyte/test-utils` `sortedCodeSet` helper.
  *
  * The set of codes the parser can emit (warnings) or throw (fatals) is part of
@@ -20,11 +20,11 @@
 import { describe, expect, it } from "vitest";
 import { sortedCodeSet } from "@cosyte/test-utils";
 
-import { FATAL_CODES, WARNING_CODES } from "../../src/index.js";
+import { DICOM_FATAL_CODES, DICOM_WARNING_CODES } from "../../src/index.js";
 
-describe("dicom public API: WARNING_CODES surface is stable", () => {
+describe("dicom public API: DICOM_WARNING_CODES surface is stable", () => {
   it("the sorted set of Tier-2 warning codes matches the locked snapshot", () => {
-    expect(sortedCodeSet(WARNING_CODES)).toMatchInlineSnapshot(`
+    expect(sortedCodeSet(DICOM_WARNING_CODES)).toMatchInlineSnapshot(`
       [
         "DICOM_BOM_IN_TEXT_VR",
         "DICOM_BURNED_IN_ANNOTATION_NOT_REMOVED",
@@ -84,14 +84,14 @@ describe("dicom public API: WARNING_CODES surface is stable", () => {
     `);
   });
 
-  it("WARNING_CODES keys equal their values (registry self-consistency)", () => {
-    for (const [k, v] of Object.entries(WARNING_CODES)) expect(k).toBe(v);
+  it("DICOM_WARNING_CODES keys equal their values (registry self-consistency)", () => {
+    for (const [k, v] of Object.entries(DICOM_WARNING_CODES)) expect(k).toBe(v);
   });
 });
 
-describe("dicom public API: FATAL_CODES surface is stable", () => {
+describe("dicom public API: DICOM_FATAL_CODES surface is stable", () => {
   it("the sorted set of Tier-3 fatal codes matches the locked snapshot", () => {
-    expect(sortedCodeSet(FATAL_CODES)).toMatchInlineSnapshot(`
+    expect(sortedCodeSet(DICOM_FATAL_CODES)).toMatchInlineSnapshot(`
       [
         "DICOM_EMPTY_INPUT",
         "DICOM_HEADER_LIMIT_REACHED",
@@ -105,10 +105,10 @@ describe("dicom public API: FATAL_CODES surface is stable", () => {
   });
 
   it("there are exactly 7 fatal codes", () => {
-    expect(Object.keys(FATAL_CODES)).toHaveLength(7);
+    expect(Object.keys(DICOM_FATAL_CODES)).toHaveLength(7);
   });
 
-  it("FATAL_CODES keys equal their values (registry self-consistency)", () => {
-    for (const [k, v] of Object.entries(FATAL_CODES)) expect(k).toBe(v);
+  it("DICOM_FATAL_CODES keys equal their values (registry self-consistency)", () => {
+    for (const [k, v] of Object.entries(DICOM_FATAL_CODES)) expect(k).toBe(v);
   });
 });

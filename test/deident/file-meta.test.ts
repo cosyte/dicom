@@ -31,7 +31,7 @@ import {
   DEIDENTIFY_OPTIONS,
   Dataset,
   Element,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   deidentify,
   parseDicom,
   serializeDicom,
@@ -338,7 +338,7 @@ describe("AC8: a source with no File Meta group is given none", () => {
     expect(report.group0004RemovalCount).toBe(1);
     expect(
       report.warnings.some(
-        (w) => w.code === WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED,
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED,
       ),
     ).toBe(false);
   });
@@ -349,7 +349,9 @@ describe("AC9: the replacement is unconditional on how well the source parsed", 
     const source = buildIdentityBearingFile({ fileMetaGroupLength: "omit" });
     const parsed = parseDicom(source);
     expect(
-      parsed.warnings.some((w) => w.code === WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING),
+      parsed.warnings.some(
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
+      ),
     ).toBe(true);
 
     const { dataset, bytes } = deidentifyToBytes(source);
@@ -363,7 +365,9 @@ describe("AC9: the replacement is unconditional on how well the source parsed", 
     const source = buildIdentityBearingFile({ fileMetaGroupLength: "wrong" });
     const parsed = parseDicom(source);
     expect(
-      parsed.warnings.some((w) => w.code === WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH),
+      parsed.warnings.some(
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH,
+      ),
     ).toBe(true);
 
     const { dataset, bytes } = deidentifyToBytes(source);
@@ -384,7 +388,7 @@ describe("AC9: the replacement is unconditional on how well the source parsed", 
     });
     const parsed = parseDicom(source);
     expect(
-      parsed.warnings.some((w) => w.code === WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT),
+      parsed.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT),
     ).toBe(true);
 
     const { dataset, bytes } = deidentifyToBytes(source);
@@ -515,7 +519,7 @@ describe("AC12/AC14 (File Meta half): the drop is recorded and the record is bou
       byteLength: pad(SOURCE.sendingAe).length,
     });
     expect(
-      report.warnings.some((w) => w.code === WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED),
+      report.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED),
     ).toBe(true);
   });
 
@@ -530,7 +534,7 @@ describe("AC12/AC14 (File Meta half): the drop is recorded and the record is bou
     expect(report.fileMetaElementsDropped).toEqual([]);
     expect(report.fileMetaElementsDroppedCount).toBe(0);
     expect(
-      report.warnings.some((w) => w.code === WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED),
+      report.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED),
     ).toBe(false);
     // The AE Title still goes: it is modeled, so it is AC1's business and not
     // this record's.
@@ -573,7 +577,9 @@ describe("AC12/AC14 (File Meta half): the drop is recorded and the record is bou
     // One warning, not one per element: the string is not multiplied by a count
     // the input chose.
     expect(
-      report.warnings.filter((w) => w.code === WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED),
+      report.warnings.filter(
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED,
+      ),
     ).toHaveLength(1);
   });
 });
@@ -582,7 +588,7 @@ describe("AC13 (File Meta half): the message text is registry-resolved and value
   it("carries no tag, no value and no count", () => {
     const { report } = deidentifyToBytes(buildIdentityBearingFile());
     const warning = report.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED,
     );
     expect(warning).toBeDefined();
     const message = warning?.message ?? "";
@@ -610,8 +616,9 @@ describe("AC13 (File Meta half): the message text is registry-resolved and value
       }),
     );
     const otherMessage =
-      other.report.warnings.find((w) => w.code === WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED)
-        ?.message ?? "";
+      other.report.warnings.find(
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_FILE_META_REPLACED,
+      )?.message ?? "";
     expect(otherMessage).toBe(message);
   });
 });

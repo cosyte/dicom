@@ -2,15 +2,15 @@
  * Shared parser-pipeline types for `@cosyte/dicom`.
  *
  * The contracts that live here:
- *   - `ParseOptions`, the shape a caller passes to `parseDicom`.
+ *   - `DicomParseOptions`, the shape a caller passes to `parseDicom`.
  *   - `OnWarningCallback`, whose ordering contract is that it is invoked
  *     AFTER the push to `ctx.warnings`.
  *   - `DicomPosition` (`byteOffset`, optional `fileMeta` / `deflated` /
  *     `contextPath`).
  *   - `ParseContext`, the parser's internal state, including the active
- *     source/vendor `Profile`.
+ *     source/vendor `DicomProfile`.
  *
- * Public types (exported via `src/index.ts`): `DicomPosition`, `ParseOptions`, `OnWarningCallback`.
+ * Public types (exported via `src/index.ts`): `DicomPosition`, `DicomParseOptions`, `OnWarningCallback`.
  * Internal type (NOT exported from `src/index.ts`): `ParseContext`.
  *
  * @module
@@ -20,10 +20,10 @@ import { type CompactTable } from "../dataset/compact.js";
 import { type Fallback, type FallbackCharacterSet } from "../dataset/vr/charset.js";
 import { type VR } from "../dictionary/types.js";
 import { type ParseFrame } from "./errors.js";
-import { type DicomParseWarning, type WarningCode } from "./warnings.js";
+import { type DicomParseWarning, type DicomWarningCode } from "./warnings.js";
 
 /**
- * One private-data attribute definition supplied by a {@link Profile}'s
+ * One private-data attribute definition supplied by a {@link DicomProfile}'s
  * private-dictionary overlay. The `vr` resolves the Implicit-VR of a private
  * data element whose on-wire encoding carries no VR; `keyword` / `name` carry
  * the vendor-documented identity for tooling and docs.
@@ -45,7 +45,7 @@ export interface PrivateTagDefinition {
 }
 
 /**
- * A source/vendor tolerance preset. A `Profile` bundles three
+ * A source/vendor tolerance preset. A `DicomProfile` bundles three
  * things that only ever **tighten or annotate** a parse: never loosen it
  * past the Postel's-Law default:
  *
@@ -58,7 +58,7 @@ export interface PrivateTagDefinition {
  *    Implicit-VR of vendor private data elements via the file's **live**
  *    private-creator string (never a hard-coded block number).
  *
- * Build one with `defineProfile()`; never hand-author the frozen shape.
+ * Build one with `defineDicomProfile()`; never hand-author the frozen shape.
  * Profiles are immutable and composable via `extends`.
  *
  * @example
@@ -68,20 +68,20 @@ export interface PrivateTagDefinition {
  * console.log(ds.fileMeta?.transferSyntaxUID);
  * ```
  */
-export interface Profile {
+export interface DicomProfile {
   readonly name: string;
   readonly lineage: readonly string[];
   readonly description?: string;
-  readonly escalations: ReadonlySet<WarningCode>;
+  readonly escalations: ReadonlySet<DicomWarningCode>;
   /** The warning codes this profile marks as expected. */
-  readonly expectations: ReadonlySet<WarningCode>;
+  readonly expectations: ReadonlySet<DicomWarningCode>;
   /**
    * The same set as `expectations`.
    *
    * @deprecated Use `expectations`. A profile no longer removes a warning. Removed in the next
    * minor release.
    */
-  readonly suppressions: ReadonlySet<WarningCode>;
+  readonly suppressions: ReadonlySet<DicomWarningCode>;
   /**
    * Creator string → canonical private-tag key (`"GGGGxxEE"`, e.g.
    * `"0029xx10"`) → definition. The `xx` placeholder stands for the
@@ -168,7 +168,7 @@ export type OnWarningCallback = (warning: DicomParseWarning) => void;
  * });
  * ```
  */
-export interface ParseOptions {
+export interface DicomParseOptions {
   /**
    * When `true`, every Tier-2 warning is escalated to a thrown
    * `DicomParseError` carrying the warning code. Default `false`.
@@ -233,7 +233,7 @@ export interface ParseOptions {
    *
    * Omit (do not pass `undefined`) for the unprofiled default behavior.
    */
-  readonly profile?: Profile;
+  readonly profile?: DicomProfile;
   /**
    * Stop the parse before the first top-level Data Element whose tag is at or
    * after this one, given as eight hexadecimal digits (`"7FE00010"` is Pixel
@@ -324,7 +324,7 @@ export interface FallbackState extends Fallback {
 }
 
 /**
- * Where a parse given `ParseOptions.stopBeforeTag` stops, and where it did.
+ * Where a parse given `DicomParseOptions.stopBeforeTag` stops, and where it did.
  * One object for the whole parse, shared by reference with every context made
  * from it, so the Deflated reader's inner context records the stop where the
  * outer parse reads it.
@@ -363,7 +363,7 @@ export interface ParseContext {
    * counting them. Over-reporting is the safe direction for a census you must
    * not miss a member of.**
    * `parseDeflatedLE` recognized the need first and swaps in the inflated stream;
-   * `parseSequence`, `tryParseDefinedLengthSQ` and `tryParseUnAsSQ` hand a
+   * `parseSequence`, `tryParseDefinedLengthSq` and `tryParseUnAsSq` hand a
    * descent a **slice**, so they swap too and restore in a `finally`, exactly
    * as they already do for {@link ParseContext.creators} and
    * {@link ParseContext.currentCharset}.
@@ -405,7 +405,7 @@ export interface ParseContext {
    * enclosing Data Set's map on the way out, exactly as it already does for
    * {@link ParseContext.currentCharset}. One map for the whole parse resolves
    * a block number to whichever creator was seen last at any depth, and that
-   * feeds `resolveImplicitVR`: the failure is a wrong VR, a mis-decoded value.
+   * feeds `resolveImplicitVr`: the failure is a wrong VR, a mis-decoded value.
    */
   creators: Map<number, Map<number, string>>;
   /**
@@ -438,12 +438,12 @@ export interface ParseContext {
    */
   pixelRepresentation?: number | undefined;
   /**
-   * Active source/vendor {@link Profile}. Threaded from
-   * `ParseOptions.profile`. When absent the parse is unprofiled, which is the
+   * Active source/vendor {@link DicomProfile}. Threaded from
+   * `DicomParseOptions.profile`. When absent the parse is unprofiled, which is the
    * baseline. Consulted by the emitter (escalations / expectations) and by
    * Implicit-VR private-tag resolution (private-dictionary overlay).
    */
-  readonly profile?: Profile;
+  readonly profile?: DicomProfile;
   /**
    * When `true`, `Element.rawBytes` is `Buffer.from(slice)` (copy); when
    * `false` (default), `Buffer.subarray(slice)` (view).
@@ -455,13 +455,13 @@ export interface ParseContext {
    */
   table?: CompactTable;
   /**
-   * Set when the parse was given `ParseOptions.stopBeforeTag`: the top-level
+   * Set when the parse was given `DicomParseOptions.stopBeforeTag`: the top-level
    * element loops end before the first element at or after `stop.tag`, and
    * record where in `stop.at`. Absent for a full parse.
    */
   readonly stop?: StopState;
   /**
-   * Set when the parse was given `ParseOptions.fallbackCharacterSet`. `fallback.terms` is the
+   * Set when the parse was given `DicomParseOptions.fallbackCharacterSet`. `fallback.terms` is the
    * very array {@link ParseContext.currentCharset} holds while text reads under the fallback, so
    * an identity test tells an assumed set from a declared one.
    */

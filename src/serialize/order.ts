@@ -30,7 +30,7 @@
  *    ordinal position". Only the elements inside an Item move.
  *  - **Only where the source's read agrees with the bytes.** The reader decides
  *    things the writer cannot see from the bytes alone: under Implicit VR LE it
- *    resolves a VR from a `Profile` and the Private Creators before it, it holds
+ *    resolves a VR from a `DicomProfile` and the Private Creators before it, it holds
  *    a Sequence whose descent it refused (`DICOM_SQ_NOT_DESCENDED`) as an opaque
  *    value, and it reads a `UN` it cannot read as a Sequence to the end of its
  *    Data Set. So the parsed model is the record of how these bytes were read,
@@ -66,7 +66,7 @@
  *    Sequence the walk descended to its end, an encapsulated Pixel Data value
  *    whose fragments end on its Sequence Delimitation Item, or a Sequence the
  *    reader descended and the walk does not order (a CP-246 `UN`, or a private
- *    `SQ` a `Profile` resolved under Implicit VR LE) whose Item stream, walked
+ *    `SQ` a `DicomProfile` resolved under Implicit VR LE) whose Item stream, walked
  *    against the model, does. Every other element keeps its source order after
  *    the ascending rest; that is what an undefined-length `UN` the reader could
  *    not read as a Sequence gets. The same rule holds at the root.
@@ -75,7 +75,7 @@
  *    CP-246 promoted one, `OB`/`OW`) is emitted as read. Under Implicit VR LE
  *    there is no VR on the wire, so a nested element is a Sequence when PS3.6
  *    names its tag `SQ`, the same resolution the parser makes with no
- *    `Profile`; a private element is never one.
+ *    `DicomProfile`; a private element is never one.
  *  - **Bounded by `NESTING_DEPTH_LIMIT`, in one pass.** Sequences nested deeper
  *    than the library's bound are emitted as read, their extent taken from the
  *    model, so no input depth reaches the call stack. Seeing where a reader ends
@@ -318,8 +318,8 @@ function tagOfNumber(tagNumberValue: number): Tag {
 
 /**
  * `true` when an Implicit VR LE element with this Tag Number is a Sequence. The
- * wire carries no VR, so this is the parser's own `resolveImplicitVR` answer for
- * a standard tag with no `Profile`: the first PS3.6 VR of the tag's own entry,
+ * wire carries no VR, so this is the parser's own `resolveImplicitVr` answer for
+ * a standard tag with no `DicomProfile`: the first PS3.6 VR of the tag's own entry,
  * else of its repeating-group family. A private (odd-group) tag is never one.
  */
 function isImplicitSequence(tagNumberValue: number): boolean {
@@ -418,7 +418,7 @@ function fragmentsClose(buf: Buffer, start: number, littleEndian: boolean): bool
  * Sequence the reader descended whose Item stream agrees with the model's
  * reading of it. That Sequence is a CP-246 `UN`, whose Items are Implicit VR LE
  * as the parser reads them, or an `SQ` the walk does not order, such as a
- * private one a `Profile` resolved under Implicit VR LE, whose Items are in the
+ * private one a `DicomProfile` resolved under Implicit VR LE, whose Items are in the
  * syntax it was read in. `depth` is the level its Items sit at. Anything else, a
  * `UN` the reader could not read as a Sequence first of all, is not shown to
  * close.

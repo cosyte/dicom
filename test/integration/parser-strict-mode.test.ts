@@ -25,24 +25,29 @@ import { Buffer } from "node:buffer";
 
 import { describe, expect, it } from "vitest";
 
-import { DicomParseError, parseDicom, WARNING_CODES, type WarningCode } from "../../src/index.js";
+import {
+  DicomParseError,
+  parseDicom,
+  DICOM_WARNING_CODES,
+  type DicomWarningCode,
+} from "../../src/index.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
 
 // -- Active-emit list --------------------------------------------------
 
-const ACTIVE_CODES: readonly WarningCode[] = [
-  WARNING_CODES.DICOM_MISSING_PREAMBLE,
-  WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
-  WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH,
-  WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
-  WARNING_CODES.DICOM_VR_MISMATCH,
-  WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR,
-  WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET,
-  WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES,
-  WARNING_CODES.DICOM_UN_PARSED_AS_SQ,
-  WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE,
-  WARNING_CODES.DICOM_PIXEL_DATA_LENGTH_MISMATCH, // see it.todo below - post-pass deferred
-  WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR,
+const ACTIVE_CODES: readonly DicomWarningCode[] = [
+  DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE,
+  DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
+  DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH,
+  DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
+  DICOM_WARNING_CODES.DICOM_VR_MISMATCH,
+  DICOM_WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR,
+  DICOM_WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET,
+  DICOM_WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES,
+  DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ,
+  DICOM_WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE,
+  DICOM_WARNING_CODES.DICOM_PIXEL_DATA_LENGTH_MISMATCH, // see it.todo below - post-pass deferred
+  DICOM_WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR,
 ] as const;
 
 /**
@@ -51,16 +56,16 @@ const ACTIVE_CODES: readonly WarningCode[] = [
  * placeholder below so the gap is
  * visible at every test-suite run.
  */
-const DEFERRED_CODES: ReadonlySet<WarningCode> = new Set<WarningCode>([
+const DEFERRED_CODES: ReadonlySet<DicomWarningCode> = new Set<DicomWarningCode>([
   //  post-pass not yet implemented (no emit site exists in src/).
-  WARNING_CODES.DICOM_PIXEL_DATA_LENGTH_MISMATCH,
-  // CP-246 strict-mode escalation regression: `tryParseUnAsSQ` (sequence.ts)
+  DICOM_WARNING_CODES.DICOM_PIXEL_DATA_LENGTH_MISMATCH,
+  // CP-246 strict-mode escalation regression: `tryParseUnAsSq` (sequence.ts)
   // wraps the descent in a try/catch that swallows ANY thrown error,
   // including the `DicomParseError` raised by the strict-mode emit chokepoint.
   // Under strict mode the parser therefore falls back to UN silently instead
   // of escalating `DICOM_UN_PARSED_AS_SQ` to a throw. Lenient-mode emission
   // works correctly (the `lenient mode` half of this pair is a real test).
-  WARNING_CODES.DICOM_UN_PARSED_AS_SQ,
+  DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ,
 ]);
 
 // -- TS UIDs ------------------------------------------------------------------
@@ -71,7 +76,7 @@ const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 // -- Pair-fixture shape -------------------------------------------------------
 
 interface PairFixture {
-  readonly code: WarningCode;
+  readonly code: DicomWarningCode;
   readonly buildBuffer: () => Buffer;
 }
 
@@ -169,7 +174,7 @@ function buildCp246Fixture(): Buffer {
 
 const FIXTURES: readonly PairFixture[] = [
   {
-    code: WARNING_CODES.DICOM_MISSING_PREAMBLE,
+    code: DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE,
     buildBuffer: () =>
       buildDicom({
         transferSyntax: TS_EXPLICIT_LE,
@@ -178,7 +183,7 @@ const FIXTURES: readonly PairFixture[] = [
       }),
   },
   {
-    code: WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
+    code: DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
     buildBuffer: () =>
       buildDicom({
         transferSyntax: TS_EXPLICIT_LE,
@@ -187,7 +192,7 @@ const FIXTURES: readonly PairFixture[] = [
       }),
   },
   {
-    code: WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH,
+    code: DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH,
     buildBuffer: () =>
       buildDicom({
         transferSyntax: TS_EXPLICIT_LE,
@@ -196,7 +201,7 @@ const FIXTURES: readonly PairFixture[] = [
       }),
   },
   {
-    code: WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
+    code: DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
     // Odd-length SH (5 bytes) under Explicit-LE → emits warning.
     buildBuffer: () =>
       buildDicom({
@@ -205,7 +210,7 @@ const FIXTURES: readonly PairFixture[] = [
       }),
   },
   {
-    code: WARNING_CODES.DICOM_VR_MISMATCH,
+    code: DICOM_WARNING_CODES.DICOM_VR_MISMATCH,
     // (0010,0010) PatientName has dict VR = PN; encode as LO under Explicit-LE.
     buildBuffer: () =>
       buildDicom({
@@ -214,7 +219,7 @@ const FIXTURES: readonly PairFixture[] = [
       }),
   },
   {
-    code: WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR,
+    code: DICOM_WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR,
     // Private element (0019,1000) under Implicit-LE with no creator slot → .
     buildBuffer: () =>
       buildDicom({
@@ -223,7 +228,7 @@ const FIXTURES: readonly PairFixture[] = [
       }),
   },
   {
-    code: WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET,
+    code: DICOM_WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET,
     // (0008,0000) Group Length element in non-FM dataset → .
     buildBuffer: () =>
       buildDicom({
@@ -232,14 +237,14 @@ const FIXTURES: readonly PairFixture[] = [
       }),
   },
   {
-    code: WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES,
+    code: DICOM_WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES,
     buildBuffer: buildNonzeroReservedBytesFixture,
   },
   // DICOM_UN_PARSED_AS_SQ is in DEFERRED_CODES - strict-mode pair is
-  // blocked by a try/catch in `tryParseUnAsSQ` that swallows the chokepoint
+  // blocked by a try/catch in `tryParseUnAsSq` that swallows the chokepoint
   // throw. Lenient-mode emission still verified below in a dedicated block.
   {
-    code: WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE,
+    code: DICOM_WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE,
     // SQ element containing exactly one defined-length item with elements=[]
     // (length=0) → emits the warning.
     buildBuffer: () =>
@@ -254,7 +259,7 @@ const FIXTURES: readonly PairFixture[] = [
       }),
   },
   {
-    code: WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR,
+    code: DICOM_WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR,
     // Private element (0019,1000) under Implicit-LE WITH a registered
     // creator at (0019,0010). The IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR
     // warning is ALWAYS emitted for private non-creator-slot tags so a
@@ -280,7 +285,7 @@ const FIXTURES: readonly PairFixture[] = [
 describe("Strict-mode escalation gate - every actively-emitted Tier-2 code paired", () => {
   it("enforcement: every active code has a fixture (or is documented as deferred)", () => {
     const codesWithFixtures = new Set(FIXTURES.map((f) => f.code));
-    const missing: WarningCode[] = [];
+    const missing: DicomWarningCode[] = [];
     for (const code of ACTIVE_CODES) {
       if (codesWithFixtures.has(code)) continue;
       if (DEFERRED_CODES.has(code)) continue;
@@ -313,7 +318,7 @@ describe("Strict-mode escalation gate - every actively-emitted Tier-2 code paire
         expect(thrown).toBeInstanceOf(DicomParseError);
         const e = thrown as DicomParseError;
         // Strict-mode escalation carries the warning's own code in `e.code`,
-        // which is typed `FatalCode | WarningCode`.
+        // which is typed `DicomFatalCode | DicomWarningCode`.
         expect(e.code).toBe(fix.code);
         expect(typeof e.byteOffset).toBe("number");
         expect(typeof e.snippet).toBe("string");
@@ -325,7 +330,9 @@ describe("Strict-mode escalation gate - every actively-emitted Tier-2 code paire
 describe("DICOM_UN_PARSED_AS_SQ - CP-246 detection", () => {
   it("lenient mode: emits DICOM_UN_PARSED_AS_SQ for a private UN-undefined-length wrapping a valid Implicit-LE SQ", () => {
     const ds = parseDicom(buildCp246Fixture());
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(true);
+    expect(ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(
+      true,
+    );
   });
 
   it("strict mode: throws DicomParseError(DICOM_UN_PARSED_AS_SQ)", () => {
@@ -336,14 +343,14 @@ describe("DICOM_UN_PARSED_AS_SQ - CP-246 detection", () => {
       if (err instanceof DicomParseError) caught = err;
     }
     expect(caught).toBeInstanceOf(DicomParseError);
-    expect(caught?.code).toBe(WARNING_CODES.DICOM_UN_PARSED_AS_SQ);
+    expect(caught?.code).toBe(DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ);
   });
 });
 
 describe("DICOM_PIXEL_DATA_LENGTH_MISMATCH - post-pass status", () => {
   // The post-pass that emits this code is not wired into the parser yet:
   // `pixelDataLengthMismatch` exists as a factory in src/parser/warnings.ts
-  // and is registered in WARNING_CODES, but no emission site fires under any
+  // and is registered in DICOM_WARNING_CODES, but no emission site fires under any
   // current input. The factory will be activated when that post-pass lands.
   it.todo("pair test pending post-pass implementation (factory exists; emission site deferred)");
 });

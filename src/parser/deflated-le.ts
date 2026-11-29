@@ -55,7 +55,7 @@ import { type DicomParseWarning } from "./warnings.js";
  * security threat model. Exposed via
  * {@link parseDeflatedLEWithCap} so the test suite can override the cap to
  * a small value (~1 KiB) for tractable bomb-cap tests; v1.x may expose
- * this through `ParseOptions`.
+ * this through `DicomParseOptions`.
  *
  * @internal
  */

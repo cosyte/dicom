@@ -25,7 +25,7 @@ import {
   DicomSerializeError,
   Element,
   SERIALIZE_ERROR_CODES,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   parseDicom,
   serializeDicom,
   type FileMeta,
@@ -50,10 +50,10 @@ const SYNTAXES = [
 ] as const;
 
 const DIRECTORY_CODES: readonly string[] = [
-  WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
-  WARNING_CODES.DICOM_DIRECTORY_OFFSET_MALFORMED,
-  WARNING_CODES.DICOM_DIRECTORY_RECORD_REVISITED,
-  WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_MALFORMED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_RECORD_REVISITED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED,
 ];
 
 function readUl(el: Element | undefined): number | undefined {
@@ -163,7 +163,7 @@ describe("an offset the writer cannot tie to a Directory Record is refused", () 
     });
     const ds = parseDicom(built.bytes);
     expect(ds.warnings.map((w) => w.code)).toContain(
-      WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
+      DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
     );
     const offending = readUl(ds.get("00041220")?.items?.[8]?.get("00041400")) ?? 0;
     expectRefused(
@@ -297,8 +297,10 @@ describe("a Deflated DICOMDIR carrying a non-zero offset", () => {
     const seen: string[] = [];
     const ds = parseDicom(built.bytes, { onWarning: (w) => seen.push(w.code) });
     const warned = ds.warnings.filter((w) => DIRECTORY_CODES.includes(w.code));
-    expect(warned.map((w) => w.code)).toEqual([WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED]);
-    expect(seen).toContain(WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED);
+    expect(warned.map((w) => w.code)).toEqual([
+      DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED,
+    ]);
+    expect(seen).toContain(DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED);
     // Both records are listed, and no offset resolved to either.
     expect(ds.directory?.records).toHaveLength(2);
     expect(ds.directory?.root).toEqual([]);

@@ -11,7 +11,7 @@
  *   - Escalation: when `ctx.strict === true`, or the active profile
  *     escalates the code, the closure throws `DicomParseError` carrying the
  *     warning's own code, which `DicomParseError.code` admits by type
- *     (`FatalCode | WarningCode`). An escalated warning bypasses
+ *     (`DicomFatalCode | DicomWarningCode`). An escalated warning bypasses
  *     `ctx.warnings` entirely: no residue. Two codes are never escalated:
  *     `DICOM_PARSE_STOPPED_BEFORE_TAG` and `DICOM_CHARSET_ASSUMED`, which
  *     report a stop and a character set the caller asked for rather than a
@@ -30,7 +30,7 @@
  */
 
 import { type ParseContext } from "./types.js";
-import { WARNING_CODES, type DicomParseWarning } from "./warnings.js";
+import { DICOM_WARNING_CODES, type DicomParseWarning } from "./warnings.js";
 import { deepFreeze } from "../dataset/freeze.js";
 import { DicomParseError } from "./errors.js";
 
@@ -43,7 +43,7 @@ import { DicomParseError } from "./errors.js";
  *
  * Strict (`ctx.strict === true`), or a code the profile escalates: throw
  * `DicomParseError` carrying the warning code. `DicomParseError.code` is
- * typed `FatalCode | WarningCode`, so consumers narrow on `err.code` after
+ * typed `DicomFatalCode | DicomWarningCode`, so consumers narrow on `err.code` after
  * catch with a `default` branch for the escalated warnings.
  *
  * @internal
@@ -66,14 +66,14 @@ export function makeEmitter(ctx: ParseContext): (w: DicomParseWarning) => void {
     // neither strict mode nor a profile escalates them. A profile may still
     // mark them expected.
     const escalable =
-      w.code !== WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG &&
-      w.code !== WARNING_CODES.DICOM_CHARSET_ASSUMED;
+      w.code !== DICOM_WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG &&
+      w.code !== DICOM_WARNING_CODES.DICOM_CHARSET_ASSUMED;
     // Global strict mode escalates every other Tier-2 code, overriding any
     // profile posture.
     if (ctx.strict && escalable) escalate(w);
     // Profile posture: expect marks a tolerated warning, which is still
     // recorded; escalate promotes it to a thrown error. A profile never removes
-    // a warning. `defineProfile` guarantees a code is never in both sets, so the
+    // a warning. `defineDicomProfile` guarantees a code is never in both sets, so the
     // order between them is immaterial.
     let recorded = w;
     if (ctx.profile !== undefined) {

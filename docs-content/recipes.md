@@ -174,7 +174,7 @@ holds the whole study in memory to read a few hundred bytes of patient and study
    stop is found.
 
 2. For a file you do not trust, set `maxBytes`, the one field `ReadDicomHeaderOptions` adds to
-   `ParseOptions`. It bounds what the read takes from the source: when the stop is not within that
+   `DicomParseOptions`. It bounds what the read takes from the source: when the stop is not within that
    many bytes and the source goes on, the read ends with a `DicomParseError` coded
    `DICOM_HEADER_LIMIT_REACHED` instead of reading on. There
    is no default, since any number we picked would refuse some legitimate file (a large Deflated
@@ -401,7 +401,7 @@ You need the pixel bytes, to hand to an imaging pipeline, to hash or to forward,
    and `undefined` when Pixel Data is absent or native. Hand the bytes to a codec of your choice.
 
    ```ts runnable
-   import { parseDicom, readPixelDataFragments, WARNING_CODES } from "@cosyte/dicom";
+   import { parseDicom, readPixelDataFragments, DICOM_WARNING_CODES } from "@cosyte/dicom";
 
    // A synthetic 2x2, 8-bit object under JPEG Baseline (Process 1), with an empty Basic Offset
    // Table and two fragments of fill bytes. The fragments are not a JPEG codestream, and nothing
@@ -420,7 +420,7 @@ You need the pixel bytes, to hand to an imaging pipeline, to hash or to forward,
    Buffer.from(pixels?.fragments[0] ?? []).toString("hex"); // => "0102030405060708"
 
    // A stream that ended before its Sequence Delimitation Item would say so here.
-   ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED); // => false
+   ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED); // => false
    ```
 
    The buffers are views over the parsed element unless you parse with `{ copyValues: true }`.
@@ -582,7 +582,7 @@ Longitudinal Temporal Information Modified in one of three states: **`REMOVED`**
 Longitudinal Temporal Information Option was active, which is the default, **`UNMODIFIED`** when
 `RetainLongitudinalTemporal` was, and **`MODIFIED`** when `RetainLongitudinalTemporalModifiedDates`
 was. PS3.15 2026c §E.2 requires the first and §E.3.6 the other two. The two Options are mutually
-exclusive, and a call naming both is rejected with a `DeidentifyError`. This library performs no
+exclusive, and a call naming both is rejected with a `DicomDeidentifyError`. This library performs no
 date transformation: a `RetainLongitudinalTemporalModifiedDates` run carries
 `DICOM_DEIDENT_DATES_NOT_TRANSFORMED` on `report.warnings`, and shifting the dates is yours. The
 [cookbook](./cookbook.md#check-the-dates-on-a-de-identified-object) shows a recipient reading the

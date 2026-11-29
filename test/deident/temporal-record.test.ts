@@ -62,7 +62,7 @@ import { Buffer } from "node:buffer";
 
 import { describe, expect, it } from "vitest";
 
-import { WARNING_CODES, deidentify, parseDicom, serializeDicom } from "../../src/index.js";
+import { DICOM_WARNING_CODES, deidentify, parseDicom, serializeDicom } from "../../src/index.js";
 import { type Dataset } from "../../src/dataset/dataset.js";
 import { DEIDENTIFY_OPTIONS, type DeidentifyOption } from "../../src/deident/types.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
@@ -268,7 +268,7 @@ describe("(0028,0303): the three states PS3.15 defines, and which option earns e
     // ...and it carries no claim about a transformation, which is the other
     // branch's disclosure and must not leak onto this one.
     expect(report.warnings.map((w) => w.code)).not.toContain(
-      WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED,
     );
   });
 });
@@ -327,14 +327,14 @@ describe("(0028,0303) = MODIFIED: the transformation this library did not perfor
   it("records a stable code on the de-identify report saying no date was transformed", () => {
     const { report } = deidentify(buildDated(), { retain: [TEMPORAL_MODIFIED_OPTION] });
     const codes = report.warnings.map((w) => w.code);
-    expect(codes).toContain(WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED);
+    expect(codes).toContain(DICOM_WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED);
     // Exactly one per run: the claim is about the run's option set, not about an
     // element, so an input cannot multiply it.
     expect(
-      codes.filter((c) => c === WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED),
+      codes.filter((c) => c === DICOM_WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED),
     ).toHaveLength(1);
     const warning = report.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED,
     );
     // 🩺 `phi-safety` P4: the message names clauses and published option names,
     // and nothing the file supplied. The fixture's own values are the needles.
@@ -360,13 +360,13 @@ describe("(0028,0303) = MODIFIED: the transformation this library did not perfor
     const { dataset, report } = deidentify(lenient, { retain: [TEMPORAL_MODIFIED_OPTION] });
 
     expect(report.warnings.map((w) => w.code)).toContain(
-      WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED,
     );
     expect(lenient.warnings.map((w) => w.code)).not.toContain(
-      WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED,
     );
     expect(dataset.warnings.map((w) => w.code)).not.toContain(
-      WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED,
     );
 
     // The same input, parsed strictly: unchanged by the run beside it, down to
@@ -382,7 +382,7 @@ describe("(0028,0303) = MODIFIED: the transformation this library did not perfor
       expect(
         report.warnings.map((w) => w.code),
         retain.join("+") || "(none)",
-      ).not.toContain(WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED);
+      ).not.toContain(DICOM_WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED);
     }
   });
 
@@ -395,7 +395,7 @@ describe("(0028,0303) = MODIFIED: the transformation this library did not perfor
     });
     expect(hasAnyDateOrTime(dataset)).toBe(false);
     expect(report.warnings.map((w) => w.code)).toContain(
-      WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED,
     );
   });
 });

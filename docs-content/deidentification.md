@@ -125,7 +125,7 @@ shifted.report.warnings.map((w) => w.code); // => ["DICOM_DEIDENT_DATES_NOT_TRAN
 a modified-dates Option and Table E.1-1 gives them separate columns; the first name is the full-dates
 branch, so on the attributes where the columns disagree you keep the real value where modified-dates
 would have cleaned it. They are **mutually exclusive** and a call naming both is rejected with a
-`DeidentifyError`. **Date shifting is not performed at this layer, on either branch**: §E.3.6 also
+`DicomDeidentifyError`. **Date shifting is not performed at this layer, on either branch**: §E.3.6 also
 requires the dates themselves to be modified and the manner described in a Conformance Statement, and
 both are yours, so every modified-dates run raises `DICOM_DEIDENT_DATES_NOT_TRANSFORMED` on its
 report. Activate the full-dates Option only when real dates are genuinely required, and see
@@ -227,11 +227,11 @@ the source UID and the root, so the same source UID maps to the same replacement
 across files in a study set, with no shared state: cross-instance referential integrity (Study to
 Series to SOP, Frame of Reference, referenced instances) survives the scrub.
 
-| Export             | What it is                                                                                                                                                |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DEFAULT_UID_ROOT` | The DICOM-sanctioned UUID-derived arc (PS3.5 §B.2), which needs no registration. The default `uidRoot`.                                                   |
-| `makeUidRemapper`  | Builds a remapper over a root and an optional caller-owned cache, for remapping UIDs outside a `deidentify` call. Throws `DeidentifyError` on a bad root. |
-| `UidRemapper`      | What it returns: `map(sourceUid)` plus the `cache` it fills, exposed for reporting and reuse.                                                             |
+| Export             | What it is                                                                                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DEFAULT_UID_ROOT` | The DICOM-sanctioned UUID-derived arc (PS3.5 §B.2), which needs no registration. The default `uidRoot`.                                                        |
+| `makeUidRemapper`  | Builds a remapper over a root and an optional caller-owned cache, for remapping UIDs outside a `deidentify` call. Throws `DicomDeidentifyError` on a bad root. |
+| `UidRemapper`      | What it returns: `map(sourceUid)` plus the `cache` it fills, exposed for reporting and reuse.                                                                  |
 
 ```ts runnable
 import { makeUidRemapper, DEFAULT_UID_ROOT } from "@cosyte/dicom";
@@ -302,7 +302,7 @@ not perform is the worse half of every residual on the limitations page.
 | `EmbeddedAttributeFinding`   | A carrier whose over-declared Value Length swallowed the element after it, emptied rather than kept. `hidden` lists only tags this run acted on that Table E.1-1 gives a literal row, so it can be empty on a real finding. |
 | `UnauditableSequenceFinding` | An `SQ` that reached the run with no items, so its item stream could not be walked and it was emptied rather than passed through.                                                                                           |
 | `UndefinedVrFinding`         | An element whose on-wire VR is outside the set PS3.5 §6.2 defines, emptied because no Table E.1-1 row can say what its bytes mean. It names a byte offset and deliberately no tag.                                          |
-| `UnenumerablePrivateRemoval` | A private attribute a `Profile` vouched for under `RetainSafePrivate` whose value this run did not enumerate, so §E.3.10's "known to be safe" was never established and it was **removed**, not emptied.                    |
+| `UnenumerablePrivateRemoval` | A private attribute a `DicomProfile` vouched for under `RetainSafePrivate` whose value this run did not enumerate, so §E.3.10's "known to be safe" was never established and it was **removed**, not emptied.               |
 | `FileMetaDroppedElement`     | A non-modeled `(0002,xxxx)` element the source carried that is not in the output, with the VR and byte length that went with it. A deliberate fidelity loss, recorded because what was dropped is the audit value.          |
 | `Group0004Removal`           | A `(0004,xxxx)` element removed under §E.1.1's unconditional group-0004 rule. No Option brings one back; the DICOMDIR carve-out is the one object it does not apply to.                                                     |
 | `UnregisteredElementRemoval` | A non-private element removed because neither this build's PS3.6 registry nor Table E.1-1 carries its tag. It names a byte offset and deliberately no tag or VR, and a newer edition's conformant attribute lands here too. |
@@ -313,14 +313,14 @@ not perform is the worse half of every residual on the limitations page.
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DEIDENTIFY_ERROR_CODES` | The frozen registry of codes this layer throws: `DICOM_DEIDENT_INVALID_OPTIONS` for an author-time misconfiguration of the call, and `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX` for a `Dataset` under one of the four JPIP Referenced syntaxes, which is refused whatever the options (see Scope limits below). |
 | `DeidentifyErrorCode`    | The discriminant type over that registry.                                                                                                                                                                                                                                                                        |
-| `DeidentifyError`        | The thrown class, distinct from `DicomParseError`, `DicomValueError` and `DicomSerializeError`. Its message carries only option names and the UID root, or a fixed string for `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`, never a decoded value.                                                                |
+| `DicomDeidentifyError`   | The thrown class, distinct from `DicomParseError`, `DicomValueError` and `DicomSerializeError`. Its message carries only option names and the UID root, or a fixed string for `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`, never a decoded value.                                                                |
 
 ```ts runnable throws
 import { makeUidRemapper } from "@cosyte/dicom";
 
 // A UID root that is not a dotted-decimal OID prefix is an author error, not a file error.
 makeUidRemapper("not-an-oid");
-// throws DeidentifyError (DICOM_DEIDENT_INVALID_OPTIONS)
+// throws DicomDeidentifyError (DICOM_DEIDENT_INVALID_OPTIONS)
 ```
 
 ## Scope limits on this page's subject
@@ -331,7 +331,7 @@ These are boundaries, not defects; the full list is on [Known limitations](./lim
   `@cosyte/dicom-pixel`.
 - **A JPIP Referenced object is refused, not de-identified.** When `ds.fileMeta.transferSyntaxUID`
   is one of the four JPIP Referenced syntaxes (PS3.5 2026c sections A.6, A.7, A.11 and A.12),
-  `deidentify()` throws a `DeidentifyError` with code `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX` before it reads
+  `deidentify()` throws a `DicomDeidentifyError` with code `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX` before it reads
   your options or the Data Set, and returns no dataset or report. Such an object's Pixel Data
   Provider URL `(0028,7FE0)` has no Table E.1-1 row, so a de-identified copy would keep it by
   omission. **The refusal keys on the File Meta Transfer Syntax alone**: a non-JPIP object that
@@ -351,7 +351,7 @@ These are boundaries, not defects; the full list is on [Known limitations](./lim
   analysis here, so where the table's action depends on the object's IOD this run takes the branch
   that removes rather than the one that keeps.
 - **`RetainSafePrivate` keeps only what the run could account for.** Two routes write a private
-  value into de-identified output: a `Profile` you pass, and the **file's own** Private Data Element
+  value into de-identified output: a `DicomProfile` you pass, and the **file's own** Private Data Element
   Characteristics Sequence `(0008,0300)`, which needs no profile at all. Everything else private is
   removed and recorded. The cost is over-redaction on the profile route, and it is nearly all of
   that route; on the declaration route the cost runs the other way, because what is kept rests on

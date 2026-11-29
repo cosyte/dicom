@@ -37,7 +37,7 @@
  * PS3.5 §7.1's "at most once". A Sequence that cannot be walked, one nested past
  * `NESTING_DEPTH_LIMIT`, one whose parsed `items` do not match its bytes, and
  * any `UN`-carried Sequence (under Implicit VR LE that includes a private
- * Sequence inside an Item, even one a `Profile` resolved to `SQ`, since a
+ * Sequence inside an Item, even one a `DicomProfile` resolved to `SQ`, since a
  * default read resolves its tag to `UN`) are emitted as read, unordered. An
  * element whose own bytes do not show where a reader ends it (an
  * undefined-length `UN` the parser could not read as a Sequence, a value
@@ -356,7 +356,7 @@ export interface SerializeDicomOptions {
  * cannot be walked to exactly its end, one nested past the bound, one whose
  * `items` do not match its bytes (a Sequence the parser did not descend, for
  * one), and any `UN`-carried Sequence (under Implicit VR LE that includes a
- * private Sequence inside an Item, even one a `Profile` resolved to `SQ`, since
+ * private Sequence inside an Item, even one a `DicomProfile` resolved to `SQ`, since
  * a default read resolves its tag to `UN`) are written as read, unordered; an
  * element whose own bytes do not show where a reader ends it (an
  * undefined-length `UN` the parser could not read as a Sequence, or a value

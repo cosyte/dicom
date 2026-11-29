@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 
-import { defineProfile, deidentify, parseDicom, serializeDicom } from "../src/index.js";
+import { defineDicomProfile, deidentify, parseDicom, serializeDicom } from "../src/index.js";
 import { buildDicom } from "./_helpers/build-dicom.js";
 import { bufferOf } from "../src/dataset/bytes.js";
 
@@ -46,12 +46,12 @@ const itemStream = ((): Buffer => {
 const nameEl = { tag: "00100010", vr: "PN" as const, value: ascii("ROOT^PATIENT") };
 const creatorEl = { tag: "00090010", vr: "LO" as const, value: ascii("ACME") };
 
-const acmeOb = defineProfile({
+const acmeOb = defineDicomProfile({
   name: "acme-ob",
   description: "probe",
   privateTags: { ACME: { "0009XX01": { vr: "OB", keyword: "AcmeBlob", name: "Acme Blob" } } },
 });
-const acmeSq = defineProfile({
+const acmeSq = defineDicomProfile({
   name: "acme-sq",
   description: "probe",
   privateTags: { ACME: { "0009XX01": { vr: "SQ", keyword: "AcmeSeq", name: "Acme Seq" } } },

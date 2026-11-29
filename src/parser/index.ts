@@ -16,7 +16,7 @@
  *      Items' file offsets and each one that names no record is warned.
  *   8. The result is assembled into a structural {@link Dataset}.
  *
- * A source/vendor `Profile` is wired in through `ParseOptions.profile`:
+ * A source/vendor `DicomProfile` is wired in through `DicomParseOptions.profile`:
  * its `escalations` / `expectations` reshape Tier-2 emission at the
  * {@link makeEmitter} chokepoint, and its private-dictionary overlay resolves
  * the Implicit VR of vendor private data elements.
@@ -45,7 +45,7 @@ import {
   type FallbackState,
   type OnWarningCallback,
   type ParseContext,
-  type ParseOptions,
+  type DicomParseOptions,
   type StopState,
 } from "./types.js";
 import { type DicomParseWarning } from "./warnings.js";
@@ -58,7 +58,7 @@ const PREAMBLE_AND_PREFIX_LENGTH = 132;
  *
  * Lenient by default: recoverable deviations (missing preamble, File Meta
  * group-length mismatch, odd-length value, etc.) are pushed into
- * `ds.warnings` with stable codes from `WARNING_CODES`. Four unrecoverable
+ * `ds.warnings` with stable codes from `DICOM_WARNING_CODES`. Four unrecoverable
  * structural failures throw `DicomParseError`:
  *
  *   - `DICOM_EMPTY_INPUT`: an empty `Uint8Array` (a Node `Buffer` is one).
@@ -98,7 +98,7 @@ const PREAMBLE_AND_PREFIX_LENGTH = 132;
  *
  * @example
  * ```ts
- * import { parseDicom, WARNING_CODES, DicomParseError } from "@cosyte/dicom";
+ * import { parseDicom, DICOM_WARNING_CODES, DicomParseError } from "@cosyte/dicom";
  * import { readFileSync } from "node:fs";
  *
  * // Any Uint8Array, a Node Buffer included.
@@ -109,7 +109,7 @@ const PREAMBLE_AND_PREFIX_LENGTH = 132;
  * // Inspect File Meta + warnings.
  * console.log(ds1.fileMeta?.transferSyntaxUID);
  * for (const w of ds1.warnings) {
- *   if (w.code === WARNING_CODES.DICOM_MISSING_PREAMBLE) {
+ *   if (w.code === DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE) {
  *     console.warn("bare File Meta input at offset", w.position.byteOffset);
  *   }
  * }
@@ -127,7 +127,7 @@ const PREAMBLE_AND_PREFIX_LENGTH = 132;
  * }
  * ```
  */
-export function parseDicom(input: Uint8Array, options?: ParseOptions): Dataset;
+export function parseDicom(input: Uint8Array, options?: DicomParseOptions): Dataset;
 /**
  * Parse a DICOM Part 10 file held in an `ArrayBuffer`.
  *
@@ -140,9 +140,12 @@ export function parseDicom(input: Uint8Array, options?: ParseOptions): Dataset;
  * const ds = parseDicom(new Uint8Array(arrayBuffer));
  * ```
  */
-export function parseDicom(input: ArrayBuffer, options?: ParseOptions): Dataset;
+export function parseDicom(input: ArrayBuffer, options?: DicomParseOptions): Dataset;
 /** @internal Implementation signature. Public JSDoc lives on the overloads above. */
-export function parseDicom(input: Uint8Array | ArrayBuffer, options: ParseOptions = {}): Dataset {
+export function parseDicom(
+  input: Uint8Array | ArrayBuffer,
+  options: DicomParseOptions = {},
+): Dataset {
   return parseDicomStopping(input, options).ds;
 }
 
@@ -154,7 +157,7 @@ export function parseDicom(input: Uint8Array | ArrayBuffer, options: ParseOption
  */
 export function parseDicomStopping(
   input: Uint8Array | ArrayBuffer,
-  options: ParseOptions,
+  options: DicomParseOptions,
 ): { readonly ds: Dataset; readonly stopped: boolean } {
   // A malformed stop tag is the caller's mistake and is refused before any byte is read.
   const stop: StopState | undefined =
@@ -256,7 +259,7 @@ function normalizeInput(input: Uint8Array | ArrayBuffer): Buffer {
 
 function buildContext(
   buffer: Buffer,
-  options: ParseOptions,
+  options: DicomParseOptions,
   warnings: DicomParseWarning[],
   stop: StopState | undefined,
   fallback: FallbackState | undefined,

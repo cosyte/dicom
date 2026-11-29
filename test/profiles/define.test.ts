@@ -1,7 +1,7 @@
 /**
- * Unit tests for the profile factory (`defineProfile`), the canonical
+ * Unit tests for the profile factory (`defineDicomProfile`), the canonical
  * private-key helpers (`canonicalPrivateKey` / `resolvePrivateTag`), and the
- * `ProfileDefinitionError` failure surface.
+ * `DicomProfileDefinitionError` failure surface.
  *
  * These exercise the author-time layer in isolation - validation, `extends`
  * composition, immutability, and `describe()` - without touching the byte
@@ -14,62 +14,62 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  defineProfile,
+  defineDicomProfile,
   DICOM_PROFILE_ERROR_CODES,
-  ProfileDefinitionError,
-  WARNING_CODES,
+  DicomProfileDefinitionError,
+  DICOM_WARNING_CODES,
 } from "../../src/index.js";
 import { canonicalPrivateKey, resolvePrivateTag } from "../../src/profiles/lookup.js";
 
-describe("defineProfile: name + option-key validation", () => {
+describe("defineDicomProfile: name + option-key validation", () => {
   it("throws on an empty / whitespace name", () => {
-    expect(() => defineProfile({ name: "" })).toThrow(ProfileDefinitionError);
-    expect(() => defineProfile({ name: "   " })).toThrow(/non-empty string/);
+    expect(() => defineDicomProfile({ name: "" })).toThrow(DicomProfileDefinitionError);
+    expect(() => defineDicomProfile({ name: "   " })).toThrow(/non-empty string/);
   });
 
   it("throws on an unknown top-level option key", () => {
     // @ts-expect-error - deliberately passing an unknown key to hit the guard.
-    expect(() => defineProfile({ name: "x", privateTag: {} })).toThrow(
-      /Unknown defineProfile option "privateTag"/,
+    expect(() => defineDicomProfile({ name: "x", privateTag: {} })).toThrow(
+      /Unknown defineDicomProfile option "privateTag"/,
     );
   });
 
   it("attaches the offending profile name to the error (when known)", () => {
     try {
       // @ts-expect-error - unknown key on a named profile.
-      defineProfile({ name: "acme", bogus: 1 });
+      defineDicomProfile({ name: "acme", bogus: 1 });
       expect.unreachable("should have thrown");
     } catch (err) {
-      expect(err).toBeInstanceOf(ProfileDefinitionError);
-      expect((err as ProfileDefinitionError).profileName).toBe("acme");
+      expect(err).toBeInstanceOf(DicomProfileDefinitionError);
+      expect((err as DicomProfileDefinitionError).profileName).toBe("acme");
     }
   });
 
   it("leaves profileName undefined when the name itself is invalid", () => {
     try {
-      defineProfile({ name: "" });
+      defineDicomProfile({ name: "" });
       expect.unreachable("should have thrown");
     } catch (err) {
-      expect((err as ProfileDefinitionError).profileName).toBeUndefined();
+      expect((err as DicomProfileDefinitionError).profileName).toBeUndefined();
     }
   });
 });
 
-describe("defineProfile: warning-code validation", () => {
+describe("defineDicomProfile: warning-code validation", () => {
   it("throws on an unknown escalate code", () => {
     expect(() =>
-      // @ts-expect-error - not a member of the WarningCode union.
-      defineProfile({ name: "x", escalate: ["NOPE"] }),
+      // @ts-expect-error - not a member of the DicomWarningCode union.
+      defineDicomProfile({ name: "x", escalate: ["NOPE"] }),
     ).toThrow(/escalate lists unknown warning code "NOPE"/);
   });
 
-  it("throws a coded ProfileDefinitionError", () => {
+  it("throws a coded DicomProfileDefinitionError", () => {
     try {
-      defineProfile({ name: "" });
+      defineDicomProfile({ name: "" });
       expect.unreachable("an empty name is refused");
     } catch (err) {
-      expect(err).toBeInstanceOf(ProfileDefinitionError);
-      expect((err as ProfileDefinitionError).code).toBe(
+      expect(err).toBeInstanceOf(DicomProfileDefinitionError);
+      expect((err as DicomProfileDefinitionError).code).toBe(
         DICOM_PROFILE_ERROR_CODES.DICOM_PROFILE_INVALID_DEFINITION,
       );
     }
@@ -77,55 +77,58 @@ describe("defineProfile: warning-code validation", () => {
 
   it("throws on an unknown expect code", () => {
     expect(() =>
-      // @ts-expect-error - not a member of the WarningCode union.
-      defineProfile({ name: "x", expect: ["ALSO_NOPE"] }),
+      // @ts-expect-error - not a member of the DicomWarningCode union.
+      defineDicomProfile({ name: "x", expect: ["ALSO_NOPE"] }),
     ).toThrow(/expect lists unknown warning code "ALSO_NOPE"/);
   });
 
   it("throws on an unknown code under the deprecated suppress name", () => {
     expect(() =>
-      // @ts-expect-error - not a member of the WarningCode union.
-      defineProfile({ name: "x", suppress: ["ALSO_NOPE"] }),
+      // @ts-expect-error - not a member of the DicomWarningCode union.
+      defineDicomProfile({ name: "x", suppress: ["ALSO_NOPE"] }),
     ).toThrow(/suppress lists unknown warning code "ALSO_NOPE"/);
   });
 
   it("throws when a code is both escalated and expected", () => {
     expect(() =>
-      defineProfile({
+      defineDicomProfile({
         name: "x",
-        escalate: [WARNING_CODES.DICOM_VR_MISMATCH],
-        expect: [WARNING_CODES.DICOM_VR_MISMATCH],
+        escalate: [DICOM_WARNING_CODES.DICOM_VR_MISMATCH],
+        expect: [DICOM_WARNING_CODES.DICOM_VR_MISMATCH],
       }),
     ).toThrow(/both escalates and expects/);
   });
 
   it("accepts disjoint escalate / expect sets", () => {
-    const p = defineProfile({
+    const p = defineDicomProfile({
       name: "x",
-      escalate: [WARNING_CODES.DICOM_VR_MISMATCH],
-      expect: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
+      escalate: [DICOM_WARNING_CODES.DICOM_VR_MISMATCH],
+      expect: [DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
     });
-    expect(p.escalations.has(WARNING_CODES.DICOM_VR_MISMATCH)).toBe(true);
-    expect(p.expectations.has(WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED)).toBe(true);
+    expect(p.escalations.has(DICOM_WARNING_CODES.DICOM_VR_MISMATCH)).toBe(true);
+    expect(p.expectations.has(DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED)).toBe(true);
   });
 
   it("merges the deprecated suppress list into expectations, and suppressions is the same set", () => {
-    const p = defineProfile({
+    const p = defineDicomProfile({
       name: "x",
-      expect: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
-      suppress: [WARNING_CODES.DICOM_MISSING_PREAMBLE],
+      expect: [DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
+      suppress: [DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE],
     });
     expect([...p.expectations].sort()).toStrictEqual(
-      [WARNING_CODES.DICOM_MISSING_PREAMBLE, WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED].sort(),
+      [
+        DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE,
+        DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
+      ].sort(),
     );
     expect(p.suppressions).toBe(p.expectations);
   });
 });
 
-describe("defineProfile: private-dictionary validation + normalization", () => {
+describe("defineDicomProfile: private-dictionary validation + normalization", () => {
   it("throws on an empty private-creator key", () => {
     expect(() =>
-      defineProfile({
+      defineDicomProfile({
         name: "x",
         privateTags: { "": { "0019XX10": { vr: "DS", keyword: "k", name: "n" } } },
       }),
@@ -134,7 +137,7 @@ describe("defineProfile: private-dictionary validation + normalization", () => {
 
   it("throws on a malformed private-tag key", () => {
     expect(() =>
-      defineProfile({
+      defineDicomProfile({
         name: "x",
         privateTags: { ACME: { "00191010": { vr: "DS", keyword: "k", name: "n" } } },
       }),
@@ -143,7 +146,7 @@ describe("defineProfile: private-dictionary validation + normalization", () => {
 
   it("throws on an invalid VR", () => {
     expect(() =>
-      defineProfile({
+      defineDicomProfile({
         name: "x",
         // @ts-expect-error - "ZZ" is not a VR.
         privateTags: { ACME: { "0019XX10": { vr: "ZZ", keyword: "k", name: "n" } } },
@@ -153,7 +156,7 @@ describe("defineProfile: private-dictionary validation + normalization", () => {
 
   it("throws when keyword/name are not strings", () => {
     expect(() =>
-      defineProfile({
+      defineDicomProfile({
         name: "x",
         // @ts-expect-error - keyword/name omitted; runtime guard must catch it.
         privateTags: { ACME: { "0019XX10": { vr: "DS" } } },
@@ -162,7 +165,7 @@ describe("defineProfile: private-dictionary validation + normalization", () => {
   });
 
   it("normalizes a lowercase private-tag key to uppercase on store", () => {
-    const p = defineProfile({
+    const p = defineDicomProfile({
       name: "x",
       privateTags: { ACME: { "0019xx10": { vr: "DS", keyword: "k", name: "n" } } },
     });
@@ -171,35 +174,35 @@ describe("defineProfile: private-dictionary validation + normalization", () => {
   });
 });
 
-describe("defineProfile: extends composition", () => {
-  const base = defineProfile({
+describe("defineDicomProfile: extends composition", () => {
+  const base = defineDicomProfile({
     name: "base",
     description: "base desc",
-    escalate: [WARNING_CODES.DICOM_VR_MISMATCH],
-    expect: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
+    escalate: [DICOM_WARNING_CODES.DICOM_VR_MISMATCH],
+    expect: [DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
     privateTags: { ACME: { "0019XX10": { vr: "DS", keyword: "base", name: "base" } } },
   });
 
   it("merges a single parent's lineage, codes, and dictionary", () => {
-    const child = defineProfile({ name: "child", extends: base });
+    const child = defineDicomProfile({ name: "child", extends: base });
     expect(child.lineage).toEqual(["base", "child"]);
-    expect(child.escalations.has(WARNING_CODES.DICOM_VR_MISMATCH)).toBe(true);
-    expect(child.expectations.has(WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED)).toBe(true);
+    expect(child.escalations.has(DICOM_WARNING_CODES.DICOM_VR_MISMATCH)).toBe(true);
+    expect(child.expectations.has(DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED)).toBe(true);
     expect(child.privateDictionary.get("ACME")?.get("0019XX10")?.keyword).toBe("base");
   });
 
   it("inherits the parent description when the child declares none", () => {
-    const child = defineProfile({ name: "child", extends: base });
+    const child = defineDicomProfile({ name: "child", extends: base });
     expect(child.description).toBe("base desc");
   });
 
   it("child description wins over the parent's", () => {
-    const child = defineProfile({ name: "child", description: "own", extends: base });
+    const child = defineDicomProfile({ name: "child", description: "own", extends: base });
     expect(child.description).toBe("own");
   });
 
   it("child dictionary entry wins on a (creator, key) collision", () => {
-    const child = defineProfile({
+    const child = defineDicomProfile({
       name: "child",
       extends: base,
       privateTags: { ACME: { "0019XX10": { vr: "LO", keyword: "child", name: "child" } } },
@@ -209,39 +212,39 @@ describe("defineProfile: extends composition", () => {
   });
 
   it("de-duplicates lineage across multiple parents sharing an ancestor", () => {
-    const left = defineProfile({ name: "left", extends: base });
-    const right = defineProfile({ name: "right", extends: base });
-    const grand = defineProfile({ name: "grand", extends: [left, right] });
+    const left = defineDicomProfile({ name: "left", extends: base });
+    const right = defineDicomProfile({ name: "right", extends: base });
+    const grand = defineDicomProfile({ name: "grand", extends: [left, right] });
     expect(grand.lineage).toEqual(["base", "left", "right", "grand"]);
   });
 
   it("does not repeat a name a parent's lineage already carries", () => {
     // A refinement published under the name of the profile it extends.
-    const refined = defineProfile({ name: "base", extends: base });
+    const refined = defineDicomProfile({ name: "base", extends: base });
     expect(refined.lineage).toEqual(["base"]);
   });
 
   it("takes the description of the first parent that declares one, skipping those that do not", () => {
-    const silent = defineProfile({ name: "silent" });
-    const child = defineProfile({ name: "child", extends: [silent, base] });
+    const silent = defineDicomProfile({ name: "silent" });
+    const child = defineDicomProfile({ name: "child", extends: [silent, base] });
     expect(silent.description).toBeUndefined();
     expect(child.description).toBe("base desc");
   });
 
   it("detects a contradiction introduced by composition (parent escalates, child expects)", () => {
     expect(() =>
-      defineProfile({
+      defineDicomProfile({
         name: "child",
         extends: base,
-        expect: [WARNING_CODES.DICOM_VR_MISMATCH],
+        expect: [DICOM_WARNING_CODES.DICOM_VR_MISMATCH],
       }),
     ).toThrow(/both escalates and expects/);
   });
 });
 
-describe("defineProfile: immutability + describe()", () => {
+describe("defineDicomProfile: immutability + describe()", () => {
   it("freezes the returned profile and its inner collections", () => {
-    const p = defineProfile({
+    const p = defineDicomProfile({
       name: "x",
       privateTags: { ACME: { "0019XX10": { vr: "DS", keyword: "k", name: "n" } } },
     });
@@ -253,10 +256,10 @@ describe("defineProfile: immutability + describe()", () => {
   });
 
   it("describe() renders a deterministic one-line summary", () => {
-    const p = defineProfile({
+    const p = defineDicomProfile({
       name: "demo",
-      escalate: [WARNING_CODES.DICOM_VR_MISMATCH],
-      expect: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
+      escalate: [DICOM_WARNING_CODES.DICOM_VR_MISMATCH],
+      expect: [DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
       privateTags: {
         ACME: {
           "0019XX10": { vr: "DS", keyword: "a", name: "a" },
@@ -277,7 +280,7 @@ describe("canonicalPrivateKey + resolvePrivateTag", () => {
   });
 
   it("resolves a known (creator, block, element) triple regardless of block byte", () => {
-    const p = defineProfile({
+    const p = defineDicomProfile({
       name: "x",
       privateTags: { "ACME HDR": { "0029XX10": { vr: "OB", keyword: "blob", name: "Blob" } } },
     });
@@ -287,7 +290,7 @@ describe("canonicalPrivateKey + resolvePrivateTag", () => {
   });
 
   it("returns undefined for an unknown creator or unmapped element", () => {
-    const p = defineProfile({
+    const p = defineDicomProfile({
       name: "x",
       privateTags: { "ACME HDR": { "0029XX10": { vr: "OB", keyword: "blob", name: "Blob" } } },
     });

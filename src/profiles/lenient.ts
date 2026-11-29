@@ -20,9 +20,9 @@
  * @module
  */
 
-import { defineProfile } from "./define.js";
-import { WARNING_CODES } from "../parser/warnings.js";
-import { type Profile } from "../parser/types.js";
+import { defineDicomProfile } from "./define.js";
+import { DICOM_WARNING_CODES } from "../parser/warnings.js";
+import { type DicomProfile } from "../parser/types.js";
 
 /**
  * The lenient preset. Marks cosmetic, high-volume Tier-2 codes as expected.
@@ -37,15 +37,15 @@ import { type Profile } from "../parser/types.js";
  *
  * @internal
  */
-export const lenient: Profile = defineProfile({
+export const lenient: DicomProfile = defineDicomProfile({
   name: "lenient",
   description: "Quiet preset: marks cosmetic, high-volume Tier-2 warnings as expected.",
   expect: [
-    WARNING_CODES.DICOM_MISSING_PREAMBLE,
-    WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
-    WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET,
-    WARNING_CODES.DICOM_UI_TRAILING_SPACE,
-    WARNING_CODES.DICOM_TRAILING_NULL_IN_TEXT_VR,
-    WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
+    DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE,
+    DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED,
+    DICOM_WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET,
+    DICOM_WARNING_CODES.DICOM_UI_TRAILING_SPACE,
+    DICOM_WARNING_CODES.DICOM_TRAILING_NULL_IN_TEXT_VR,
+    DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
   ],
 });

@@ -1,6 +1,6 @@
 /**
- * `ProfileDefinitionError` - the single typed failure surface for
- * `defineProfile()`. Thrown (never returned) when profile-author input is
+ * `DicomProfileDefinitionError` - the single typed failure surface for
+ * `defineDicomProfile()`. Thrown (never returned) when profile-author input is
  * malformed: a bad name, an unknown option key, an unknown warning code, an
  * invalid VR, or a private-tag key that does not match the canonical
  * `GGGGxxEE` notation.
@@ -14,7 +14,7 @@
  */
 
 /**
- * Stable codes for {@link ProfileDefinitionError}: one today,
+ * Stable codes for {@link DicomProfileDefinitionError}: one today,
  * `DICOM_PROFILE_INVALID_DEFINITION`, for every way a profile definition can be
  * malformed. The message says which. Treat the set as open.
  *
@@ -41,22 +41,22 @@ export type DicomProfileErrorCode =
   (typeof DICOM_PROFILE_ERROR_CODES)[keyof typeof DICOM_PROFILE_ERROR_CODES];
 
 /**
- * Thrown by `defineProfile()` when the supplied options are invalid.
+ * Thrown by `defineDicomProfile()` when the supplied options are invalid.
  *
  * @example
  * ```ts
- * import { defineProfile, ProfileDefinitionError } from "@cosyte/dicom";
+ * import { defineDicomProfile, DicomProfileDefinitionError } from "@cosyte/dicom";
  * try {
- *   defineProfile({ name: "" });
+ *   defineDicomProfile({ name: "" });
  * } catch (err) {
- *   if (err instanceof ProfileDefinitionError) {
+ *   if (err instanceof DicomProfileDefinitionError) {
  *     console.error(err.code); // "DICOM_PROFILE_INVALID_DEFINITION"
  *     console.error(err.message); // "Profile name must be a non-empty string."
  *   }
  * }
  * ```
  */
-export class ProfileDefinitionError extends Error {
+export class DicomProfileDefinitionError extends Error {
   /** Always `DICOM_PROFILE_INVALID_DEFINITION` today; the message says what was malformed. */
   readonly code: DicomProfileErrorCode = DICOM_PROFILE_ERROR_CODES.DICOM_PROFILE_INVALID_DEFINITION;
   /**
@@ -72,9 +72,9 @@ export class ProfileDefinitionError extends Error {
    */
   constructor(message: string, profileName?: string) {
     super(message);
-    this.name = "ProfileDefinitionError";
+    this.name = "DicomProfileDefinitionError";
     if (profileName !== undefined) this.profileName = profileName;
     // Restore the prototype chain (transpilation-to-ES2023-class safety).
-    Object.setPrototypeOf(this, ProfileDefinitionError.prototype);
+    Object.setPrototypeOf(this, DicomProfileDefinitionError.prototype);
   }
 }

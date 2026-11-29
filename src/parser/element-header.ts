@@ -5,7 +5,7 @@
  *   - `LONG_FORM_VRS` is the set of VRs that use the long-form header layout
  *     (2-byte VR + 2 reserved bytes + 4-byte length). Internally exported so
  *     the serializer encodes symmetrically.
- *   - `resolveImplicitVR` implements the 5-case Implicit VR LE fallback
+ *   - `resolveImplicitVr` implements the 5-case Implicit VR LE fallback
  *     decision tree (single VR / multi-VR / repeating-group family / private
  *     tag → UN / unknown standard tag → UN).
  *   - `registerPrivateCreator` / `resolvePrivateCreator` track the
@@ -34,7 +34,7 @@ import { implicitMultiVr } from "./implicit-multi-vr.js";
 import { tagOf, vrAt } from "./wire-tokens.js";
 import { type DicomPosition, type ParseContext } from "./types.js";
 import {
-  implicitVRForPrivateTagWithoutVR,
+  implicitVrForPrivateTagWithoutVr,
   nonzeroReservedBytes,
   privateCreatorUnknown,
   privateTagNoCreator,
@@ -52,7 +52,7 @@ const SPECIFIC_CHARACTER_SET_TAG: Tag = "00080005";
  * terms and record them on `ctx.currentCharset` so subsequent elements
  * decode their text correctly (PS3.3 §C.12.1.1.2). Unknown terms emit
  * `DICOM_UNSUPPORTED_CHARSET` and decoding falls back to UTF-8 best-effort.
- * Under `ParseOptions.fallbackCharacterSet` a value that declares no set
+ * Under `DicomParseOptions.fallbackCharacterSet` a value that declares no set
  * records the fallback's terms instead (see `fallbackApplies`).
  *
  * @internal
@@ -142,7 +142,7 @@ export const LONG_FORM_VRS: ReadonlySet<VR> = new Set<VR>([
  *
  * @internal
  */
-export function resolveImplicitVR(
+export function resolveImplicitVr(
   tag: Tag,
   ctx: ParseContext,
   emit: (w: DicomParseWarning) => void,
@@ -162,7 +162,7 @@ export function resolveImplicitVR(
     const creator = resolvePrivateCreator(tag, ctx);
     if (creator === undefined) {
       emit(privateTagNoCreator(position));
-      emit(implicitVRForPrivateTagWithoutVR(position));
+      emit(implicitVrForPrivateTagWithoutVr(position));
       return "UN";
     }
     // An active profile's private-dictionary overlay may
@@ -177,7 +177,7 @@ export function resolveImplicitVR(
         emit(privateCreatorUnknown(position));
       }
     }
-    emit(implicitVRForPrivateTagWithoutVR(position));
+    emit(implicitVrForPrivateTagWithoutVr(position));
     return "UN";
   }
 

@@ -16,7 +16,7 @@ import { type Element } from "../../src/dataset/element.js";
 import { type Tag } from "../../src/dictionary/types.js";
 import { DicomParseError } from "../../src/parser/errors.js";
 import { parseDicom } from "../../src/parser/index.js";
-import { WARNING_CODES } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES } from "../../src/parser/warnings.js";
 import { serializeDicom } from "../../src/serialize/serialize.js";
 import { bufferOf } from "../../src/dataset/bytes.js";
 
@@ -118,9 +118,9 @@ describe("parseImplicitLE - group-length-in-dataset", () => {
       elements: [{ tag: "00080000", vr: "UL", value }],
     });
     const ds = parseDicom(buf);
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET)).toBe(
-      true,
-    );
+    expect(
+      ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET),
+    ).toBe(true);
     expect(elementsOf(ds).has("00080000")).toBe(true);
   });
 });
@@ -133,8 +133,8 @@ describe("parseImplicitLE - Case 4a private-tag-no-creator", () => {
     });
     const ds = parseDicom(buf);
     const codes = ds.warnings.map((w) => w.code);
-    expect(codes).toContain(WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR);
-    expect(codes).toContain(WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR);
+    expect(codes).toContain(DICOM_WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR);
+    expect(codes).toContain(DICOM_WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR);
     const el = elementsOf(ds).get("00191000");
     expect(el?.vr).toBe("UN");
   });
@@ -160,9 +160,9 @@ describe("parseImplicitLE - private-creator block-reservation", () => {
     expect(el?.privateCreator).toBe("<withheld>");
     expect(el?.vr).toBe("UN");
     const codes = ds.warnings.map((w) => w.code);
-    expect(codes).not.toContain(WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR);
+    expect(codes).not.toContain(DICOM_WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR);
     // Still flagged, for a profile-supplied VR override.
-    expect(codes).toContain(WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR);
+    expect(codes).toContain(DICOM_WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR);
   });
 
   it("off-by-0x1000 trap: creator at (0019,0010) does NOT cover (0019,2000)", () => {
@@ -177,7 +177,9 @@ describe("parseImplicitLE - private-creator block-reservation", () => {
     const el = elementsOf(ds).get("00192000");
     expect(el).toBeDefined();
     expect(el?.privateCreator).toBeUndefined();
-    expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR);
+    expect(ds.warnings.map((w) => w.code)).toContain(
+      DICOM_WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR,
+    );
   });
 });
 
@@ -238,7 +240,7 @@ describe("parseImplicitLE - undefined-length SQ descent (parseSequence)", () => 
   it("explicit-length SQ also descends (defined item body, no SeqDelim)", () => {
     // This test was VACUOUS until Implicit VR SQ descent was fixed, and how it
     // passed is worth more than the case it covers. Its two assertions were
-    // `vr === "SQ"`, which `resolveImplicitVR` answers from PS3.6 whether or not
+    // `vr === "SQ"`, which `resolveImplicitVr` answers from PS3.6 whether or not
     // anything descends, and `vm === 1`, which was the old SCALAR
     // PLACEHOLDER - the literal `vm: 1` every non-SQ element gets. So a test
     // named "also descends" went green against a parser that never opened the

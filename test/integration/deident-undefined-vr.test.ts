@@ -71,9 +71,9 @@ import { annexE } from "../../src/dictionary/annex-e.js";
 import { registryKeys } from "../../src/dictionary/registry.js";
 import { isRegisteredTag } from "../../src/dictionary/registered.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
-import { defineProfile } from "../../src/index.js";
+import { defineDicomProfile } from "../../src/index.js";
 import { parseDicom } from "../../src/parser/index.js";
-import { WARNING_CODES } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES } from "../../src/parser/warnings.js";
 import { serializeDicom } from "../../src/serialize/serialize.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
 import { bufferOf } from "../../src/dataset/bytes.js";
@@ -232,7 +232,7 @@ describe("an on-wire VR that is not a VR", () => {
     expect(report.unregisteredElementRemovalCount).toBe(1);
     expect(report.undefinedVrElements).toEqual([]);
     expect(report.warnings.map((w) => w.code)).not.toContain(
-      WARNING_CODES.DICOM_DEIDENT_UNDEFINED_VR_NOT_AUDITABLE,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_UNDEFINED_VR_NOT_AUDITABLE,
     );
   });
 
@@ -271,7 +271,7 @@ describe("an on-wire VR that is not a VR", () => {
     const raw = underDeclare(ST_CARRIER, "ST");
     const { report } = deidentify(parseDicom(raw));
     const raised = report.warnings.filter(
-      (x) => x.code === WARNING_CODES.DICOM_DEIDENT_UNREGISTERED_ELEMENT_REMOVED,
+      (x) => x.code === DICOM_WARNING_CODES.DICOM_DEIDENT_UNREGISTERED_ELEMENT_REMOVED,
     );
     expect(raised).toHaveLength(1);
     const w = raised[0];
@@ -358,7 +358,7 @@ describe("an on-wire VR that is not a VR", () => {
         { tag: "00091001", vr: "LO" as VR, value: ascii(keep) },
       ],
     });
-    const profile = defineProfile({
+    const profile = defineDicomProfile({
       name: "acme",
       privateTags: {
         "ACME PRIVATE 01": { "0009XX01": { vr: "LO", keyword: "AcmeThing", name: "Acme Thing" } },
@@ -403,7 +403,7 @@ describe("an on-wire VR that is not a VR", () => {
         { tag: "00091001", vr: "ZZ" as VR, value: ascii(PATIENT_ID) },
       ],
     });
-    const profile = defineProfile({
+    const profile = defineDicomProfile({
       name: "acme",
       privateTags: {
         "ACME PRIVATE 01": { "0009XX01": { vr: "LO", keyword: "AcmeThing", name: "Acme Thing" } },
@@ -512,7 +512,7 @@ describe("an on-wire VR that is not a VR", () => {
     expect(report.undefinedVrElements).toHaveLength(MAX_UNDEFINED_VR_FINDINGS);
     expect(
       report.warnings.filter(
-        (w) => w.code === WARNING_CODES.DICOM_DEIDENT_UNDEFINED_VR_NOT_AUDITABLE,
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_UNDEFINED_VR_NOT_AUDITABLE,
       ),
     ).toHaveLength(MAX_UNDEFINED_VR_FINDINGS);
 

@@ -27,7 +27,7 @@
  * - A **Private Creator** (`(gggg,00EE)`, PS3.5 section 7.8.1) is an `LO`, and
  *   `LO` admits any character up to 64 of them. A shape test there would admit a
  *   patient name in full, which is not a bound at all. The closed set that does
- *   exist is the active {@link Profile}'s private-dictionary overlay: a creator
+ *   exist is the active {@link DicomProfile}'s private-dictionary overlay: a creator
  *   the profile names is one this package put there itself, and every other
  *   creator is a string the parser cannot vouch for.
  * - A **tag** has a shape (four bytes, eight hex characters), and a shape test
@@ -43,7 +43,7 @@
  * a document value the parser is echoing under an identifier's name, which is
  * exactly the shape that leaked. A caller who genuinely needs the raw creator
  * still has it, unchanged, as the `rawBytes` of the `(gggg,00EE)` element itself
- * - as a value, where value discipline applies. Pass a `Profile` and recognized
+ * - as a value, where value discipline applies. Pass a `DicomProfile` and recognized
  * creators come back verbatim.
  *
  * The Specific Character Set half of this lives in
@@ -57,7 +57,7 @@
 import { tagEntry } from "../dictionary/registry.js";
 import { type Tag, type VR } from "../dictionary/types.js";
 import { KNOWN_VRS } from "./endian.js";
-import { type Profile } from "./types.js";
+import { type DicomProfile } from "./types.js";
 
 /**
  * What a message or a model field prints in place of a token it may not echo.
@@ -78,7 +78,7 @@ export const WITHHELD = "<withheld>";
  *
  * @internal
  */
-export function safePrivateCreator(creator: string, profile: Profile | undefined): string {
+export function safePrivateCreator(creator: string, profile: DicomProfile | undefined): string {
   if (profile === undefined) return WITHHELD;
   return profile.privateDictionary.has(creator) ? creator : WITHHELD;
 }

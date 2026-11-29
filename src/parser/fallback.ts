@@ -1,5 +1,5 @@
 /**
- * `ParseOptions.fallbackCharacterSet`: the set text reads under where a Data Set declares none,
+ * `DicomParseOptions.fallbackCharacterSet`: the set text reads under where a Data Set declares none,
  * checked before the parse reads a byte, and the one warning that says it was assumed.
  *
  * @internal
@@ -12,7 +12,7 @@ import {
   type DicomPosition,
   type FallbackState,
   type ParseContext,
-  type ParseOptions,
+  type DicomParseOptions,
 } from "./types.js";
 import { callerMistake } from "./fatals.js";
 import { charsetAssumed, type DicomParseWarning } from "./warnings.js";
@@ -24,7 +24,7 @@ import { charsetAssumed, type DicomParseWarning } from "./warnings.js";
  *
  * @internal
  */
-export function fallbackStateOf(options: ParseOptions): FallbackState | undefined {
+export function fallbackStateOf(options: DicomParseOptions): FallbackState | undefined {
   const fallback = fallbackOf(options.fallbackCharacterSet, options.fallbackCharacterSetForUnknown);
   if (fallback === null) {
     throw callerMistake("FALLBACK_CHARACTER_SET_INVALID");

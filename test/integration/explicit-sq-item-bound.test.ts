@@ -115,7 +115,7 @@
  * `endLimit < buffer.length` is a conjunct of the trigger, not decoration. It is
  * what says the sequence is being read inside a larger Data Set whose bytes are
  * there to be taken. A sequence handed a slice cut at its declared end (Implicit
- * VR LE's `tryParseDefinedLengthSQ`, CP-246's `tryParseUnAsSQ`), an
+ * VR LE's `tryParseDefinedLengthSq`, CP-246's `tryParseUnAsSq`), an
  * undefined-length sequence, and a sequence that is the last thing in its buffer
  * all have nothing to reach into, and none of them warns. Each is a test below,
  * because a warning that fires where nothing can go wrong is a `{ strict: true }`
@@ -146,7 +146,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DicomParseError,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   deidentify,
   parseDicom,
   profiles,
@@ -380,7 +380,9 @@ describe("one file, two stories, no way to tell", () => {
       CREATOR,
     ]);
     expect(ds.get(CREATOR)).toBeUndefined();
-    expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END);
+    expect(ds.warnings.map((w) => w.code)).toContain(
+      DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+    );
   });
 });
 
@@ -438,7 +440,9 @@ describe("the PHI leak a bound would open", () => {
 
     expect([...ds.elements()].map((el) => el.tag)).toEqual([CARRIER, PRIVATE_TAG]);
     expect(ds.get(CARRIER)?.items?.[0]?.get("00090010")).toBeDefined();
-    expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END);
+    expect(ds.warnings.map((w) => w.code)).toContain(
+      DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+    );
   });
 
   it("still REMOVES the root private element under RetainSafePrivate + profiles.ge", () => {
@@ -509,7 +513,9 @@ describe("the disagreement, disclosed", () => {
     // confident, wrong structural read with nothing to triage.
     const ds = parseDicom(fixture(EXPLICIT_LE, TRAILING_ON_WIRE));
 
-    expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END);
+    expect(ds.warnings.map((w) => w.code)).toContain(
+      DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+    );
   });
 
   it("throws under { strict: true } rather than parsing a file it cannot vouch for", () => {
@@ -525,12 +531,14 @@ describe("the disagreement, disclosed", () => {
     // this landed in the shared body and not in an LE-only branch.
     const ds = parseDicom(fixture(EXPLICIT_BE, TRAILING_ON_WIRE));
 
-    expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END);
+    expect(ds.warnings.map((w) => w.code)).toContain(
+      DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+    );
   });
 
   it("carries the constant Item tag and NEITHER of the two disagreeing lengths", () => {
     const w = parseDicom(fixture(EXPLICIT_LE, TRAILING_ON_WIRE)).warnings.find(
-      (x) => x.code === WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+      (x) => x.code === DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
     );
 
     // The item declares its 16 bytes of content plus the 18-byte element that
@@ -576,7 +584,8 @@ describe("the disagreement, disclosed", () => {
       expect(() =>
         parseDicom(buf, {
           onWarning: (x) => {
-            if (x.code === WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END) seen.push(x.message);
+            if (x.code === DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END)
+              seen.push(x.message);
           },
         }),
       ).toThrow(DicomParseError);
@@ -649,7 +658,7 @@ describe("the disagreement, disclosed", () => {
     expect(() =>
       parseDicom(fabricated, {
         onWarning: (x) => {
-          if (x.code === WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END) seen.push(x.message);
+          if (x.code === DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END) seen.push(x.message);
         },
       }),
     ).toThrow(DicomParseError);
@@ -658,7 +667,7 @@ describe("the disagreement, disclosed", () => {
     // Non-vacuity: the unfabricated file DOES fire, so the empty array above is
     // the conjunct refusing rather than the fixture being wrong.
     const control = parseDicom(base).warnings.filter(
-      (x) => x.code === WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+      (x) => x.code === DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
     );
     expect(control).toHaveLength(1);
     // And the control's message is the frozen registry string with the constant
@@ -752,7 +761,7 @@ describe("the disagreement, disclosed", () => {
       // own array IS the survival measurement, where a hardcoded `true` was not.
       const ds = parseDicom(raw);
       const message = ds.warnings.find(
-        (w) => w.code === WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
       )?.message;
       return {
         declaredSq,
@@ -865,7 +874,9 @@ describe("the disagreement, disclosed", () => {
     expect(declaredSq).toBe(20307);
 
     const ds = parseDicom(raw);
-    const w = ds.warnings.find((x) => x.code === WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END);
+    const w = ds.warnings.find(
+      (x) => x.code === DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+    );
     // Non-vacuity: the code fires, on a parse that SURVIVED.
     expect(w).toBeDefined();
     const runs = w?.message.match(/[0-9]+/gu) ?? [];
@@ -896,9 +907,9 @@ describe("the disagreement, disclosed", () => {
     // exits immediately afterwards: at most one warning per sequence.
     const codes = parseDicom(fixture(EXPLICIT_LE, TRAILING_ON_WIRE)).warnings.map((w) => w.code);
 
-    expect(codes.filter((c) => c === WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END)).toHaveLength(
-      1,
-    );
+    expect(
+      codes.filter((c) => c === DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END),
+    ).toHaveLength(1);
   });
 
   it("is UNCAPPED across sequences, and that is measured rather than claimed away", () => {
@@ -910,7 +921,8 @@ describe("the disagreement, disclosed", () => {
     const few = parseDicom(manyOverrunningSequences(8));
     const many = parseDicom(manyOverrunningSequences(64));
     const count = (ds: { warnings: readonly { code: string }[] }): number =>
-      ds.warnings.filter((w) => w.code === WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END).length;
+      ds.warnings.filter((w) => w.code === DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END)
+        .length;
 
     expect(count(few)).toBe(8);
     expect(count(many)).toBe(64);
@@ -928,20 +940,20 @@ describe("the disagreement, disclosed", () => {
     expect(() => parseDicom(buf, { strict: true })).toThrow(DicomParseError);
     // Non-vacuity: the preset IS active and does escalate what it lists, so
     // "does not throw" above is the code's absence rather than a dead profile.
-    expect(profiles.strict.escalations.has(WARNING_CODES.DICOM_VR_MISMATCH)).toBe(true);
-    expect(profiles.strict.escalations.has(WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END)).toBe(
-      false,
-    );
+    expect(profiles.strict.escalations.has(DICOM_WARNING_CODES.DICOM_VR_MISMATCH)).toBe(true);
+    expect(
+      profiles.strict.escalations.has(DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END),
+    ).toBe(false);
   });
 
   it("reports a position.byteOffset in the frame parseSequence was handed, not the file", () => {
     // Same frame-dependence as `Element.byteOffset`, and neither documents a
     // contract. Measured in both frames rather than described.
     const flat = parseDicom(fixture(EXPLICIT_LE, TRAILING_ON_WIRE)).warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
     );
     const nested = parseDicom(nestedFixture()).warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
     );
 
     expect(flat?.position.byteOffset).toBeGreaterThan(0);
@@ -1017,7 +1029,9 @@ describe("the reading is untouched, which IS the bar", () => {
     // the tree, do not read a sentence.
     const ds = parseDicom(fixture(EXPLICIT_LE, 0, -6));
 
-    expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END);
+    expect(ds.warnings.map((w) => w.code)).toContain(
+      DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+    );
     expect([...ds.elements()].map((el) => el.tag)).toEqual(["00100010", CARRIER, TRAILING]);
 
     const { report } = deidentify(ds);
@@ -1128,12 +1142,12 @@ describe("where it deliberately says nothing", () => {
 
     expect(ds.get(TRAILING)).toBeUndefined();
     expect(ds.warnings.map((w) => w.code)).not.toContain(
-      WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+      DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
     );
   });
 
   it("says nothing on the Implicit VR LE path, which is slice-bounded already", () => {
-    // Implicit VR LE routes a defined-length SQ through `tryParseDefinedLengthSQ`,
+    // Implicit VR LE routes a defined-length SQ through `tryParseDefinedLengthSq`,
     // which is handed a slice cut at the declared end - `endLimit ===
     // buffer.length` inside it, so an item cannot reach anything and the descent
     // simply refuses. That asymmetry is deliberate: there `SQ` is this parser's
@@ -1142,9 +1156,9 @@ describe("where it deliberately says nothing", () => {
     const ds = parseDicom(fixture(IMPLICIT_LE, TRAILING_ON_WIRE));
 
     expect(bufferOf(ds.get(TRAILING)?.rawBytes)?.toString("latin1").trimEnd()).toBe(TRAILING_VALUE);
-    expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_SQ_NOT_DESCENDED);
+    expect(ds.warnings.map((w) => w.code)).toContain(DICOM_WARNING_CODES.DICOM_SQ_NOT_DESCENDED);
     expect(ds.warnings.map((w) => w.code)).not.toContain(
-      WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+      DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
     );
     expect(ds.get(CARRIER)?.items).toBeUndefined();
   });
@@ -1295,7 +1309,7 @@ describe("no-loss controls (green on base by design)", () => {
       ITEM_VALUE,
     );
     expect(ds.warnings.map((w) => w.code)).not.toContain(
-      WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
+      DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
     );
   });
 

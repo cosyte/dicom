@@ -10,15 +10,15 @@ const {
   parseDicom,
   serializeDicom,
   deidentify,
-  defineProfile,
+  defineDicomProfile,
   profiles,
   makeUidRemapper,
   DEFAULT_UID_ROOT,
   DEIDENTIFY_OPTIONS,
   DEIDENTIFY_ERROR_CODES,
-  DeidentifyError,
-  WARNING_CODES,
-  FATAL_CODES,
+  DicomDeidentifyError,
+  DICOM_WARNING_CODES,
+  DICOM_FATAL_CODES,
   SERIALIZE_ERROR_CODES,
   VALUE_ERROR_CODES,
 } = require("../../../dist/index.cjs");
@@ -50,7 +50,7 @@ assert.strictEqual(Dictionary.lookup("ZZZ_NOT_REAL"), undefined);
 assert.strictEqual(Dictionary.uid("not-a-uid"), undefined);
 
 // The entry points are callable functions on the published surface.
-for (const fn of [parseDicom, serializeDicom, deidentify, defineProfile, makeUidRemapper]) {
+for (const fn of [parseDicom, serializeDicom, deidentify, defineDicomProfile, makeUidRemapper]) {
   assert.strictEqual(typeof fn, "function", "expected a callable export");
 }
 
@@ -65,8 +65,8 @@ for (const key of ["ge", "siemens", "philips", "strict", "lenient"]) {
     `profiles.${key}.privateDictionary is not a Map`,
   );
 }
-const customProfile = defineProfile({ name: "smoke-test", extends: profiles.strict });
-assert.strictEqual(customProfile.name, "smoke-test", "defineProfile name mismatch");
+const customProfile = defineDicomProfile({ name: "smoke-test", extends: profiles.strict });
+assert.strictEqual(customProfile.name, "smoke-test", "defineDicomProfile name mismatch");
 assert.strictEqual(typeof customProfile.describe, "function", "Profile.describe missing");
 
 // UID remapper: deterministic, content-derived, rooted at 2.25.
@@ -82,17 +82,21 @@ assert.strictEqual(
   "DICOM_DEIDENT_INVALID_OPTIONS",
   "error code mismatch",
 );
-const dErr = new DeidentifyError("smoke", "DICOM_DEIDENT_INVALID_OPTIONS");
-assert.ok(dErr instanceof Error, "DeidentifyError not an Error");
-assert.strictEqual(dErr.code, "DICOM_DEIDENT_INVALID_OPTIONS", "DeidentifyError.code mismatch");
+const dErr = new DicomDeidentifyError("smoke", "DICOM_DEIDENT_INVALID_OPTIONS");
+assert.ok(dErr instanceof Error, "DicomDeidentifyError not an Error");
+assert.strictEqual(
+  dErr.code,
+  "DICOM_DEIDENT_INVALID_OPTIONS",
+  "DicomDeidentifyError.code mismatch",
+);
 
 // Stable code registries present on the published surface.
 assert.strictEqual(
-  WARNING_CODES.DICOM_MISSING_PREAMBLE,
+  DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE,
   "DICOM_MISSING_PREAMBLE",
   "warning code mismatch",
 );
-assert.strictEqual(FATAL_CODES.DICOM_NOT_PART_10, "DICOM_NOT_PART_10", "fatal code mismatch");
+assert.strictEqual(DICOM_FATAL_CODES.DICOM_NOT_PART_10, "DICOM_NOT_PART_10", "fatal code mismatch");
 assert.strictEqual(
   SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX,
   "DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX",

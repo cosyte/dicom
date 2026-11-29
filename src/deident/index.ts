@@ -23,7 +23,7 @@ export { DEIDENTIFICATION_METHOD_CODES, type DeidentificationMethodCode } from "
 export {
   DEIDENTIFY_OPTIONS,
   DEIDENTIFY_ERROR_CODES,
-  DeidentifyError,
+  DicomDeidentifyError,
   type AppliedAction,
   type DeidentifiedAttribute,
   type DeidentifyErrorCode,

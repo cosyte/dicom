@@ -22,7 +22,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DicomParseError,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   parseDicom,
   type Dataset,
   type DicomParseWarning,
@@ -42,10 +42,10 @@ import { bufferOf } from "../../src/dataset/bytes.js";
 
 /** The DICOMDIR parse codes this file tests. */
 const DIRECTORY_CODES: readonly string[] = [
-  WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
-  WARNING_CODES.DICOM_DIRECTORY_OFFSET_MALFORMED,
-  WARNING_CODES.DICOM_DIRECTORY_RECORD_REVISITED,
-  WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_MALFORMED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_RECORD_REVISITED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED,
 ];
 
 const SYNTAXES = [
@@ -246,7 +246,7 @@ describe("an offset that does not land on an Item of the Directory Record Sequen
       const warned = directoryWarnings(ds.warnings);
       expect(warned).toHaveLength(1);
       const [w] = warned;
-      expect(w?.code).toBe(WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED);
+      expect(w?.code).toBe(DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED);
       expect(directoryWarnings(seen)).toEqual(warned);
       // The message is the registry string, exactly: no offset, no key.
       expect(w?.message).toBe(WARNING_MESSAGES.DICOM_DIRECTORY_OFFSET_UNRESOLVED);
@@ -263,7 +263,9 @@ describe("an offset that does not land on an Item of the Directory Record Sequen
     const built = buildDicomdir({ transferSyntax: TS_EXPLICIT_LE, ...base, firstRoot: "pastEnd" });
     const ds = parseDicom(built.bytes);
     const warned = directoryWarnings(ds.warnings);
-    expect(warned.map((w) => w.code)).toEqual([WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED]);
+    expect(warned.map((w) => w.code)).toEqual([
+      DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
+    ]);
     expect(warned[0]?.position.contextPath).toBeUndefined();
     expect(ds.directory?.root).toEqual([]);
     expect(ds.directory?.records).toHaveLength(10);
@@ -276,7 +278,9 @@ describe("an offset that does not land on an Item of the Directory Record Sequen
     try {
       parseDicom(built.bytes, { strict: true });
     } catch (err) {
-      expect((err as DicomParseError).code).toBe(WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED);
+      expect((err as DicomParseError).code).toBe(
+        DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
+      );
     }
   });
 });
@@ -294,7 +298,9 @@ describe("an offset that would reach a record already reached", () => {
       });
       const { ds, seen } = parseWithCallback(built.bytes);
       const warned = directoryWarnings(ds.warnings);
-      expect(warned.map((w) => w.code)).toEqual([WARNING_CODES.DICOM_DIRECTORY_RECORD_REVISITED]);
+      expect(warned.map((w) => w.code)).toEqual([
+        DICOM_WARNING_CODES.DICOM_DIRECTORY_RECORD_REVISITED,
+      ]);
       expect(warned[0]?.message).toBe(WARNING_MESSAGES.DICOM_DIRECTORY_RECORD_REVISITED);
       expect(directoryWarnings(seen)).toEqual(warned);
       // Each record appears in the tree exactly once.
@@ -316,7 +322,9 @@ describe("an offset attribute whose Value Length is not 4", () => {
 
       const { ds, seen } = parseWithCallback(built.bytes);
       const warned = directoryWarnings(ds.warnings);
-      expect(warned.map((w) => w.code)).toEqual([WARNING_CODES.DICOM_DIRECTORY_OFFSET_MALFORMED]);
+      expect(warned.map((w) => w.code)).toEqual([
+        DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_MALFORMED,
+      ]);
       expect(warned[0]?.message).toBe(WARNING_MESSAGES.DICOM_DIRECTORY_OFFSET_MALFORMED);
       expect(warned[0]?.position.contextPath).toEqual(["00041220", "8", "00041400"]);
       expect(directoryWarnings(seen)).toEqual(warned);

@@ -50,7 +50,12 @@ import { Buffer } from "node:buffer";
 
 import { describe, expect, it } from "vitest";
 
-import { DicomParseError, WARNING_CODES, parseDicom, serializeDicom } from "../../src/index.js";
+import {
+  DicomParseError,
+  DICOM_WARNING_CODES,
+  parseDicom,
+  serializeDicom,
+} from "../../src/index.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import { WARNING_MESSAGES, duplicateFileMetaElement } from "../../src/parser/warnings.js";
 import { buildDicom, type BuildDicomElement } from "../_helpers/build-dicom.js";
@@ -89,7 +94,7 @@ const FM_HEADER_BYTES = 8;
 const FM_BODY_START = 128 + 4 + FM_HEADER_BYTES + 4;
 
 const fmDuplicates = (warnings: readonly { readonly code: string }[]): readonly unknown[] =>
-  warnings.filter((w) => w.code === WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT);
+  warnings.filter((w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT);
 
 /**
  * Count the disclosures through `onWarning`, which reaches a caller even when
@@ -100,7 +105,7 @@ function disclosures(buf: Buffer): number {
   try {
     parseDicom(buf, {
       onWarning: (w) => {
-        if (w.code === WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT) seen++;
+        if (w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT) seen++;
       },
     });
   } catch {
@@ -278,7 +283,7 @@ describe("a File Meta group that carries one modeled (0002,xxxx) tag twice", () 
     const droppedOffset = survivorOffset + FM_HEADER_BYTES + survivor.value.length;
 
     const warning = ds.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT,
     );
     expect(warning?.position.byteOffset).toBe(droppedOffset);
     expect(warning?.position.fileMeta).toBe(true);
@@ -307,7 +312,9 @@ describe("a File Meta group that carries one modeled (0002,xxxx) tag twice", () 
       expect.unreachable("strict mode must escalate the disclosure");
     } catch (err) {
       expect(err).toBeInstanceOf(DicomParseError);
-      expect((err as DicomParseError).code).toBe(WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT);
+      expect((err as DicomParseError).code).toBe(
+        DICOM_WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT,
+      );
     }
   });
 });
@@ -337,7 +344,7 @@ describe("the warning MESSAGE is not itself a PHI surface", () => {
     expect(bufferOf(ds.get(PATIENT_NAME)?.rawBytes)?.toString("latin1")).toContain("SMITHSON");
 
     const warning = ds.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT,
     );
     expect(warning).toBeDefined();
 
@@ -402,7 +409,7 @@ describe("the strict-mode escalation of THIS diagnostic carries no source bytes"
     // the offset the warning names, the window a 16-byte cut used to take.
     const lenient = parseDicom(named());
     const warning = lenient.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT,
     );
     expect(warning).toBeDefined();
     const at = warning?.position.byteOffset ?? -1;
@@ -423,7 +430,7 @@ describe("the strict-mode escalation of THIS diagnostic carries no source bytes"
       thrown = err as DicomParseError;
     }
 
-    expect(thrown?.code).toBe(WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT);
+    expect(thrown?.code).toBe(DICOM_WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT);
     expect(thrown?.message).toContain(WARNING_MESSAGES.DICOM_DUPLICATE_FILE_META_ELEMENT);
     expect(thrown?.snippet).toBe("");
     const text = JSON.stringify({ ...thrown, message: thrown?.message, stack: thrown?.stack });
@@ -434,7 +441,7 @@ describe("the strict-mode escalation of THIS diagnostic carries no source bytes"
 
   it("the lenient path carries no snippet at all", () => {
     const warning = parseDicom(named()).warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT,
     );
     expect(warning).toBeDefined();
     expect(Object.keys(warning ?? {})).not.toContain("snippet");

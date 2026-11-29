@@ -21,7 +21,7 @@ import {
   parseImplicitLE,
   TRANSFER_SYNTAX_PARSERS,
 } from "../../src/parser/transfer-syntax.js";
-import { DicomParseError, FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
+import { DicomParseError, DICOM_FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
 import { type ParseContext } from "../../src/parser/types.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
 import {
@@ -41,7 +41,7 @@ function accepts(uid: string): boolean {
   } catch (err) {
     if (
       err instanceof DicomParseError &&
-      err.code === FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX
+      err.code === DICOM_FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX
     ) {
       return false;
     }

@@ -109,8 +109,8 @@ import {
 import {
   Dataset,
   DicomParseError,
-  WARNING_CODES,
-  defineProfile,
+  DICOM_WARNING_CODES,
+  defineDicomProfile,
   deidentify,
   parseDicom,
   profiles,
@@ -823,10 +823,10 @@ describe("the private-creator reservation leak", () => {
         const lyingParse = parseDicom(build(sqDelta, itemDelta));
         expect(bufferOf(lyingParse.get(PRIVATE_TAG)?.rawBytes)?.toString("latin1")).toBe(SECRET);
         expect(lyingParse.warnings.map((w) => w.code)).toContain(
-          WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+          DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
         );
         expect(parseDicom(build(0, 0)).warnings.map((w) => w.code)).not.toContain(
-          WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
+          DICOM_WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
         );
         expect(lying.rootPrivateInOutput).toBe(false);
       },
@@ -1116,7 +1116,7 @@ describe("the private-creator reservation leak", () => {
       //
       // `keepRetainedPrivate` used to branch on `el.vr === "SQ"` alone, which is
       // the VR on the PARSE TREE. Under Implicit VR LE a private tag has no VR
-      // on the wire, so `SQ` is a `Profile`-resolved inference made at parse
+      // on the wire, so `SQ` is a `DicomProfile`-resolved inference made at parse
       // time: pass the profile to `parseDicom` and the element arrives as an
       // `SQ` with items and is walked; pass it only to `deidentify()` and the
       // same bytes arrive as `UN` with no items. The second authority is the
@@ -1127,7 +1127,7 @@ describe("the private-creator reservation leak", () => {
       // Name-bearing payload and a control pair, because a fixture whose payload
       // carries no name cannot fail for the reason it claims to.
       const NESTED_NAME = "BOND^JAMES";
-      const profile = defineProfile({
+      const profile = defineDicomProfile({
         name: "acme-parse-vr",
         description: "Synthetic vendor block declared SQ, written under Implicit VR LE.",
         privateTags: {
@@ -1199,7 +1199,7 @@ describe("the private-creator reservation leak", () => {
       // also fired here would be measuring "a private element was retained"
       // rather than "a private value was shipped unexamined".
       expect(resolved.deidCodes).not.toContain(
-        WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+        DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
       );
 
       // Identical bytes, profile withheld from the parse. The element is still
@@ -1214,9 +1214,11 @@ describe("the private-creator reservation leak", () => {
       // Emptied, on the emptied class's own code. The two classes share this
       // array and are told apart by `applied`, never by the array alone.
       expect(unresolved.applied).toEqual(["emptied"]);
-      expect(unresolved.deidCodes).toContain(WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE);
+      expect(unresolved.deidCodes).toContain(
+        DICOM_WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE,
+      );
       expect(unresolved.deidCodes).not.toContain(
-        WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+        DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
       );
       // 🛑 THE STAMP IS STILL `YES` ON BOTH ROWS, and that is the point of
       // reporting the drop: the attestation alone never distinguished them.
@@ -1239,7 +1241,7 @@ describe("the private-creator reservation leak", () => {
       // the profile describes it - which is why the parsed-VR branch alone never
       // reached this, and why the grid's `carrier|` family cannot either (it
       // runs `deidentify()` with no options, and `RetainSafePrivate` + a
-      // `Profile` is the only route in the package that writes a private value
+      // `DicomProfile` is the only route in the package that writes a private value
       // into de-identified output).
       //
       // 🛑 THE AXES ARE NOT SYMMETRIC, AND A GRADED PASS CAUGHT A DRAFT THAT
@@ -1312,7 +1314,7 @@ describe("the private-creator reservation leak", () => {
         declaredVr: "SQ" | "OB" | "OW" | "UN" | "LO" | "ST",
         wireVr: "OB" | "OW" | "UN" | "LO" | undefined,
       ): Cell => {
-        const profile = defineProfile({
+        const profile = defineDicomProfile({
           name: `acme-${declaredVr}`,
           description: "Synthetic vendor block, honest Value Length.",
           privateTags: {
@@ -1405,10 +1407,10 @@ describe("the private-creator reservation leak", () => {
         // silently re-scope that. The emptied class keeps its own code.
         expect(cell.unauditableApplied, cell.key).toEqual(["emptied"]);
         expect(cell.deidCodes, cell.key).toContain(
-          WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE,
+          DICOM_WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE,
         );
         expect(cell.deidCodes, cell.key).not.toContain(
-          WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+          DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
         );
       }
 
@@ -1435,10 +1437,10 @@ describe("the private-creator reservation leak", () => {
         expect(cell.unauditable, cell.key).toEqual([]);
         expect(cell.removals, cell.key).toEqual([]);
         expect(cell.deidCodes, cell.key).toContain(
-          WARNING_CODES.DICOM_DEIDENT_EMBEDDED_ATTRIBUTE_REMOVED,
+          DICOM_WARNING_CODES.DICOM_DEIDENT_EMBEDDED_ATTRIBUTE_REMOVED,
         );
         expect(cell.deidCodes, cell.key).not.toContain(
-          WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+          DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
         );
       }
 
@@ -1520,7 +1522,7 @@ describe("the private-creator reservation leak", () => {
         // meaning: every removed private tag, whichever rule removed it.
         expect(cell.removedPrivateTags, cell.key).toEqual([PRIVATE_TAG]);
         expect(cell.deidCodes, cell.key).toContain(
-          WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+          DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
         );
       }
 
@@ -1582,7 +1584,7 @@ describe("the private-creator reservation leak", () => {
         header.writeUInt32LE(body.length, 4);
         return Buffer.concat([header, body]);
       })();
-      const profile = defineProfile({
+      const profile = defineDicomProfile({
         name: "acme-mutation-control",
         description: "Synthetic vendor block, honest Value Length, declared OB.",
         privateTags: { ACME: { "0009XX01": { vr: "OB", keyword: "AcmeBlob", name: "Acme Blob" } } },
@@ -1662,7 +1664,7 @@ describe("the private-creator reservation leak", () => {
       // nested name. Four bytes of tag on a report beats a `(0010,0010)` in the
       // output. Do not grow the guard for the `OB` row.
       const NESTED_NAME = "BOND^JAMES";
-      const profile = defineProfile({
+      const profile = defineDicomProfile({
         name: "acme-fabricated",
         description: "Synthetic vendor block declared SQ.",
         privateTags: {
@@ -1761,7 +1763,7 @@ describe("the private-creator reservation leak", () => {
 
     it("an undefined-length UN whose CP-246 descent was refused IS covered when a profile declared it SQ", () => {
       // The enumeration a graded pass refused: this remedy does not test the
-      // length FIELD, so it reaches the CP-246 shape too whenever a `Profile`
+      // length FIELD, so it reaches the CP-246 shape too whenever a `DicomProfile`
       // declared that private attribute a Sequence. Say it that way and not "no
       // length condition" - `el.length > 0` is one of the three conjuncts, and
       // the assertion below shows why it passes here: a refused CP-246 descent
@@ -1769,7 +1771,7 @@ describe("the private-creator reservation leak", () => {
       // residual survives everywhere else - it is a statement about elements no
       // profile named - and no artifact may call this shape exempt.
       const NESTED_NAME = "BOND^JAMES";
-      const profile = defineProfile({
+      const profile = defineDicomProfile({
         name: "acme-cp246",
         description: "Synthetic vendor block declared SQ, written UN undefined-length.",
         privateTags: {
@@ -1813,7 +1815,7 @@ describe("the private-creator reservation leak", () => {
       // reports a drop where there is nothing left to drop. A report claiming
       // work it did not do is the false-audit class this module has been refused
       // for before.
-      const profile = defineProfile({
+      const profile = defineDicomProfile({
         name: "acme-fixed-point",
         description: "Synthetic vendor block declared SQ, written OB.",
         privateTags: {
@@ -1879,7 +1881,7 @@ describe("the private-creator reservation leak", () => {
         { tag: PRIVATE_TAG, applied: "removed", reason: "unenumerable" },
       ]);
       expect(report.warnings.map((w) => w.code)).toContain(
-        WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+        DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
       );
 
       // 🛑 THE PRIVATE CREATOR IS RETAINED HERE TOO AND IS DELIBERATELY NOT
@@ -2008,7 +2010,7 @@ describe("the private-creator reservation leak", () => {
  * means.
  *
  * The price is over-redaction and it is not a corner of `RetainSafePrivate`:
- * with the option plus a `Profile`, the values that still reach the output are a
+ * with the option plus a `DicomProfile`, the values that still reach the output are a
  * carrier the run walked as Data Elements, a Private Creator the profile's
  * dictionary matched, and a zero-length value. Each of those three is pinned
  * below, beside the classes that must NOT be recorded here.
@@ -2031,7 +2033,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     return Buffer.concat([header, body]);
   })();
 
-  const acme = defineProfile({
+  const acme = defineDicomProfile({
     name: "acme-ob",
     description: "Synthetic vendor block, honest Value Length, declared OB.",
     privateTags: { ACME: { "0009XX01": { vr: "OB", keyword: "AcmeBlob", name: "Acme Blob" } } },
@@ -2080,7 +2082,9 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
 
     // ...and it is recorded, on BOTH channels, as removed for being unenumerable
     // rather than as retained.
-    expect(codes(report)).toContain(WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE);
+    expect(codes(report)).toContain(
+      DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+    );
     expect(report.unenumerablePrivateRemovals).toEqual([
       { tag: PRIVATE_TAG, applied: "removed", reason: "unenumerable" },
     ]);
@@ -2100,7 +2104,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     // membership test publishes `<withheld>` rather than an element number.
     const message =
       report.warnings.find(
-        (w) => w.code === WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
       )?.message ?? "";
     expect(message).toContain("<withheld>");
     expect(message).not.toContain(NESTED);
@@ -2118,7 +2122,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
   it("records NOTHING when the option is off or the profile is absent - every private tag goes anyway", () => {
     // The record has to be able to be empty, and the two runs that empty it are
     // the two that never reach a retention decision. `RetainSafePrivate` plus a
-    // `Profile` is the only route in this package that retains a private value,
+    // `DicomProfile` is the only route in this package that retains a private value,
     // so with either missing the Basic Profile removes every private attribute
     // and names it in `removedPrivateTags` - unchanged from the pin, and NOT
     // recorded as unenumerable, because nothing was ever vouched for.
@@ -2130,7 +2134,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     expect(noRetain.report.unenumerablePrivateRemovals).toEqual([]);
     expect(noRetain.report.unauditableSequences).toEqual([]);
     expect(codes(noRetain.report)).not.toContain(
-      WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
     );
 
     // And with the option but no profile: `keepsPrivate` has nothing to vouch
@@ -2140,7 +2144,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     expect(noProfile.report.removedPrivateTags).toEqual(["00090010", PRIVATE_TAG]);
     expect(noProfile.report.unenumerablePrivateRemovals).toEqual([]);
     expect(codes(noProfile.report)).not.toContain(
-      WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
     );
   });
 
@@ -2151,7 +2155,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     // UNENUMERABLE. A caller holding only `unenumerablePrivateRemovals` must be
     // able to tell the third from the other two, which is why the entry carries
     // both a `applied` and a `reason` rather than being a bare tag list.
-    const mixed = defineProfile({
+    const mixed = defineDicomProfile({
       name: "acme-mixed",
       description: "One block declared OB and one declared SQ.",
       privateTags: {
@@ -2266,7 +2270,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     // retained, and the removal is the Basic Profile's ordinary one. Recording
     // it as unenumerable would make the record mean "every private tag that
     // went", which is what `removedPrivateTags` already means.
-    const otherVendor = defineProfile({
+    const otherVendor = defineDicomProfile({
       name: "acme-other-block",
       description: "Vouches for a DIFFERENT creator, so this file's block misses.",
       privateTags: {
@@ -2280,7 +2284,9 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(NESTED);
     expect(report.removedPrivateTags).toEqual(["00090010", PRIVATE_TAG]);
     expect(report.unenumerablePrivateRemovals).toEqual([]);
-    expect(codes(report)).not.toContain(WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE);
+    expect(codes(report)).not.toContain(
+      DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+    );
   });
 
   it("RETAINS a zero-length retained value, which encodes no Data Set, and records nothing", () => {
@@ -2308,7 +2314,9 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     expect(report.removedPrivateTags).not.toContain(PRIVATE_TAG);
     expect(report.unenumerablePrivateRemovals).toEqual([]);
     expect(report.unauditableSequences).toEqual([]);
-    expect(codes(report)).not.toContain(WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE);
+    expect(codes(report)).not.toContain(
+      DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+    );
   });
 
   it("RETAINS a vouched private SQ that parses cleanly, and the DESCENT takes the nested name", () => {
@@ -2321,7 +2329,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     // and its items - while the nested name is taken by the descent rather than
     // by a removal. Retaining the attribute is not a license for a Table E.1-1
     // row inside it.
-    const asSq = defineProfile({
+    const asSq = defineDicomProfile({
       name: "acme-walked-sq",
       description: "Same block, declared SQ, and written as a real Sequence.",
       privateTags: { ACME: { "0009XX01": { vr: "SQ", keyword: "AcmeSeq", name: "Acme Seq" } } },
@@ -2360,7 +2368,9 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     // about values this run could not account for, and it accounted for this one.
     expect(report.unenumerablePrivateRemovals).toEqual([]);
     expect(report.unauditableSequences).toEqual([]);
-    expect(codes(report)).not.toContain(WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE);
+    expect(codes(report)).not.toContain(
+      DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+    );
     // The descent's own audit, which is where the nested name went.
     expect(
       report.attributes
@@ -2386,7 +2396,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     expect(second.report.removedPrivateTags).toEqual([]);
     expect(second.report.unauditableSequences).toEqual([]);
     expect(codes(second.report)).not.toContain(
-      WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
     );
     // The bytes are a fixed point too, which is what makes the audit's silence
     // the right answer rather than a second, different object.
@@ -2466,7 +2476,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     // `OB`: it is emptied through the sibling route. Exactly one finding, and it
     // is the EMPTIED one - a carrier must never be reported as both dropped and
     // kept.
-    const asSq = defineProfile({
+    const asSq = defineDicomProfile({
       name: "acme-sq",
       description: "Same block, declared SQ.",
       privateTags: { ACME: { "0009XX01": { vr: "SQ", keyword: "AcmeSeq", name: "Acme Seq" } } },
@@ -2479,7 +2489,9 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     expect(report.unauditableSequences).toEqual([
       { tag: PRIVATE_TAG, applied: "emptied", byteLength: itemStream.length },
     ]);
-    expect(codes(report)).not.toContain(WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE);
+    expect(codes(report)).not.toContain(
+      DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+    );
   });
 
   it("removes and RECORDS every one past the cap, while the diagnostics stay bounded", () => {
@@ -2503,7 +2515,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
         name: `Acme Blob ${String(i)}`,
       };
     }
-    const flooded = defineProfile({
+    const flooded = defineDicomProfile({
       name: "acme-flood",
       description: "Synthetic vendor block with many retained attributes.",
       privateTags: { ACME: privateTags },
@@ -2528,7 +2540,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
 
     const removals = report.unenumerablePrivateRemovals;
     const warned = codes(report).filter(
-      (c) => c === WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
+      (c) => c === DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE,
     );
     // Non-vacuity: the flood really is bigger than one budget, so the cap really
     // is the thing being exercised.

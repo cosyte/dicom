@@ -19,9 +19,9 @@
  * @module
  */
 
-import { defineProfile } from "./define.js";
-import { WARNING_CODES } from "../parser/warnings.js";
-import { type Profile } from "../parser/types.js";
+import { defineDicomProfile } from "./define.js";
+import { DICOM_WARNING_CODES } from "../parser/warnings.js";
+import { type DicomProfile } from "../parser/types.js";
 
 /**
  * The strict conformance preset. Escalates integrity-relevant Tier-2 codes.
@@ -40,16 +40,16 @@ import { type Profile } from "../parser/types.js";
  *
  * @internal
  */
-export const strict: Profile = defineProfile({
+export const strict: DicomProfile = defineDicomProfile({
   name: "strict",
   description: "Conformance-gating preset: escalates integrity-relevant Tier-2 warnings to errors.",
   escalate: [
-    WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH,
-    WARNING_CODES.DICOM_PIXEL_DATA_LENGTH_MISMATCH,
-    WARNING_CODES.DICOM_VR_MISMATCH,
-    WARNING_CODES.DICOM_UNDEFINED_LENGTH_IN_EXPLICIT_VR,
-    WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES,
-    WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR,
-    WARNING_CODES.DICOM_UN_PARSED_AS_SQ,
+    DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH,
+    DICOM_WARNING_CODES.DICOM_PIXEL_DATA_LENGTH_MISMATCH,
+    DICOM_WARNING_CODES.DICOM_VR_MISMATCH,
+    DICOM_WARNING_CODES.DICOM_UNDEFINED_LENGTH_IN_EXPLICIT_VR,
+    DICOM_WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES,
+    DICOM_WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR,
+    DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ,
   ],
 });

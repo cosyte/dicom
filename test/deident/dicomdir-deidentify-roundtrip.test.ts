@@ -19,7 +19,7 @@ import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
 
 import {
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   deidentify,
   parseDicom,
   serializeDicom,
@@ -39,10 +39,10 @@ import {
 import { bufferOf } from "../../src/dataset/bytes.js";
 
 const DIRECTORY_CODES: readonly string[] = [
-  WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
-  WARNING_CODES.DICOM_DIRECTORY_OFFSET_MALFORMED,
-  WARNING_CODES.DICOM_DIRECTORY_RECORD_REVISITED,
-  WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_MALFORMED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_RECORD_REVISITED,
+  DICOM_WARNING_CODES.DICOM_DIRECTORY_OFFSET_DEFLATED,
 ];
 
 const SYNTAXES = [
@@ -159,7 +159,7 @@ describe("DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED names the two File-set 
   function fileSetWarnings(ds: Dataset): string[] {
     return deidentify(ds)
       .report.warnings.filter(
-        (w) => w.code === WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED,
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_DICOMDIR_FILE_SET_NOT_DISCHARGED,
       )
       .map((w) => w.message);
   }

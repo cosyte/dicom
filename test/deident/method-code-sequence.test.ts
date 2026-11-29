@@ -36,7 +36,7 @@ import {
   DEIDENTIFY_OPTIONS,
   Dataset,
   Element,
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   deidentify,
   parseDicom,
   serializeDicom,
@@ -283,7 +283,7 @@ describe("Tier 1: spec-clean (0012,0064) emission on a source without one", () =
         if (values.includes("113107")) {
           // The code claims the Option; the library transforms no date, and says so.
           expect(codesIn(report.warnings)).toContain(
-            WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED,
+            DICOM_WARNING_CODES.DICOM_DEIDENT_DATES_NOT_TRANSFORMED,
           );
         }
       }
@@ -346,14 +346,14 @@ describe("Tier 1: spec-clean (0012,0064) emission on a source without one", () =
       "utf8",
     );
     for (const code of [
-      WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED,
-      WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_REPLACED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_REPLACED,
     ]) {
       expect(WARNING_MESSAGES[code].length).toBeGreaterThan(0);
       expect(snapshot).toContain(`"${code}"`);
     }
-    expect(WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED).not.toBe(
-      WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_REPLACED,
+    expect(DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED).not.toBe(
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_REPLACED,
     );
   });
 });
@@ -456,7 +456,7 @@ describe("Tier 1: a spec-clean prior (0012,0064) is added to, never replaced", (
     expect(bufferOf(serializeDicom(dataset)).toString("latin1")).toContain(NAME);
     // ...and said, by the new code, with exactly its registry message.
     const warning = report.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED,
     );
     expect(warning?.message).toBe(WARNING_MESSAGES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED);
     expect(warningsLeakName(report.warnings)).toBe(false);
@@ -466,12 +466,12 @@ describe("Tier 1: a spec-clean prior (0012,0064) is added to, never replaced", (
     expect(deidentMethodCodesPriorRetained).toHaveLength(1);
 
     // Never on the parse warnings, before or after a round trip.
-    const code = WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED;
+    const code = DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED;
     expect(codesIn(dataset.warnings)).not.toContain(code);
     expect(codesIn(parseDicom(serializeDicom(dataset)).warnings)).not.toContain(code);
     // (0012,0063)'s code keeps its published meaning and is not raised for (0012,0064).
     expect(codesIn(report.warnings)).not.toContain(
-      WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
     );
     expect(WARNING_MESSAGES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED).toContain("(0012,0063)");
     expect(WARNING_MESSAGES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED).not.toContain("(0012,0064)");
@@ -482,7 +482,7 @@ describe("Tier 1: a spec-clean prior (0012,0064) is added to, never replaced", (
     expect(input.get(CODE_SEQUENCE)?.items).toStrictEqual([]);
     const { dataset, report } = deidentify(input);
     expect(codesIn(report.warnings)).not.toContain(
-      WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED,
+      DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_RETAINED,
     );
     expect(codesOf(dataset)).toStrictEqual(expectedCodes([]));
   });
@@ -518,7 +518,7 @@ function withUnparsedSequence(value: Buffer, headed: boolean): Dataset {
 }
 
 describe("Tier 2: an unreadable prior (0012,0064) is replaced, and said", () => {
-  const replacedCode = WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_REPLACED;
+  const replacedCode = DICOM_WARNING_CODES.DICOM_DEIDENT_METHOD_CODES_PRIOR_REPLACED;
 
   /**
    * The message is the fixed registry entry, so nothing about the prior can vary
@@ -560,7 +560,7 @@ describe("Tier 2: an unreadable prior (0012,0064) is replaced, and said", () => 
     const prior = input.get(CODE_SEQUENCE);
     expect(prior?.vr).toBe("SQ");
     expect(prior?.items).toBeUndefined();
-    expect(codesIn(input.warnings)).toContain(WARNING_CODES.DICOM_SQ_NOT_DESCENDED);
+    expect(codesIn(input.warnings)).toContain(DICOM_WARNING_CODES.DICOM_SQ_NOT_DESCENDED);
     expectReplacedAndSaid(input);
   });
 

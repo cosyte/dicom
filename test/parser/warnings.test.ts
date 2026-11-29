@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 import { describe, it, expect } from "vitest";
 
 import {
-  WARNING_CODES,
+  DICOM_WARNING_CODES,
   WARNING_MESSAGES,
   charsetBytesUndecodable,
   charsetEscapeUndeclared,
@@ -12,7 +12,7 @@ import {
   fileMetaGroupLengthMismatch,
   fileMetaGroupLengthMissing,
   groupLengthInDataset,
-  implicitVRForPrivateTagWithoutVR,
+  implicitVrForPrivateTagWithoutVr,
   itemCrossesSequenceEnd,
   missingPreamble,
   nonzeroReservedBytes,
@@ -22,28 +22,28 @@ import {
   privateTagNoCreator,
   privateCarrierNotAuditable,
   sequenceNotAuditable,
-  unParsedAsSQ,
+  unParsedAsSq,
   undefinedVrNotAuditable,
-  undefinedLengthInExplicitVR,
+  undefinedLengthInExplicitVr,
   vrMismatch,
 } from "../../src/parser/warnings.js";
 
-describe("WARNING_CODES", () => {
+describe("DICOM_WARNING_CODES", () => {
   it("has at least 24 codes (full catalog enumeration)", () => {
     // 25 today. The first catalog enumerated 24 unique codes: 13 emitted by the
     // structural parse + 7 at VR decode + 2 charset + 2 reserved
     // (PRIVATE_CREATOR_UNKNOWN and BURNED_IN_ANNOTATION_NOT_REMOVED).
-    expect(Object.keys(WARNING_CODES).length).toBeGreaterThanOrEqual(24);
+    expect(Object.keys(DICOM_WARNING_CODES).length).toBeGreaterThanOrEqual(24);
   });
 
   it("every value equals its key (string-literal registry)", () => {
-    for (const [k, v] of Object.entries(WARNING_CODES)) {
+    for (const [k, v] of Object.entries(DICOM_WARNING_CODES)) {
       expect(v).toBe(k);
     }
   });
 
   it("contains every code the structural parse emits", () => {
-    const active: ReadonlyArray<keyof typeof WARNING_CODES> = [
+    const active: ReadonlyArray<keyof typeof DICOM_WARNING_CODES> = [
       // Emitted by
       // `defineElement` when an element replaces one the Data Set already holds.
       "DICOM_DUPLICATE_TAG_IN_DATA_SET",
@@ -62,12 +62,12 @@ describe("WARNING_CODES", () => {
       "DICOM_VR_MISMATCH",
     ];
     for (const code of active) {
-      expect(WARNING_CODES[code]).toBe(code);
+      expect(DICOM_WARNING_CODES[code]).toBe(code);
     }
   });
 
   it("contains every code the structural parse declares but does not emit", () => {
-    const reserved: ReadonlyArray<keyof typeof WARNING_CODES> = [
+    const reserved: ReadonlyArray<keyof typeof DICOM_WARNING_CODES> = [
       // VR-decode-time
       "DICOM_BOM_IN_TEXT_VR",
       "DICOM_DA_LEGACY_FORMAT",
@@ -88,7 +88,7 @@ describe("WARNING_CODES", () => {
       "DICOM_PRIVATE_CREATOR_UNKNOWN",
     ];
     for (const code of reserved) {
-      expect(WARNING_CODES[code]).toBe(code);
+      expect(DICOM_WARNING_CODES[code]).toBe(code);
     }
   });
 });
@@ -98,26 +98,26 @@ describe("warning factories (one named factory per active-emit code)", () => {
 
   it("missingPreamble", () => {
     const w = missingPreamble(pos);
-    expect(w.code).toBe(WARNING_CODES.DICOM_MISSING_PREAMBLE);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE);
     expect(w.position).toBe(pos);
     expect(w.message.length).toBeGreaterThan(0);
   });
 
   it("fileMetaGroupLengthMissing", () => {
     const w = fileMetaGroupLengthMissing(pos);
-    expect(w.code).toBe(WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING);
   });
 
   it("fileMetaGroupLengthMismatch (carries declared + actual in message)", () => {
     const w = fileMetaGroupLengthMismatch(pos, 200, 208);
-    expect(w.code).toBe(WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH);
     expect(w.message).toContain("200");
     expect(w.message).toContain("208");
   });
 
-  it("undefinedLengthInExplicitVR", () => {
-    const w = undefinedLengthInExplicitVR(pos, "0040A730");
-    expect(w.code).toBe(WARNING_CODES.DICOM_UNDEFINED_LENGTH_IN_EXPLICIT_VR);
+  it("undefinedLengthInExplicitVr", () => {
+    const w = undefinedLengthInExplicitVr(pos, "0040A730");
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_UNDEFINED_LENGTH_IN_EXPLICIT_VR);
     expect(w.message).toContain("0040A730");
   });
 
@@ -130,7 +130,7 @@ describe("warning factories (one named factory per active-emit code)", () => {
     // signature, exactly as for `itemCrossesSequenceEnd`.
     expect(oddLengthValuePadded.length).toBe(2);
     const w = oddLengthValuePadded(pos, "00100010");
-    expect(w.code).toBe(WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED);
     // The tag is a literal PS3.6 row, so it still renders: the bound must not
     // have cost a well-formed file its tag.
     expect(w.message).toContain("00100010");
@@ -146,19 +146,19 @@ describe("warning factories (one named factory per active-emit code)", () => {
 
   it("vrMismatch", () => {
     const w = vrMismatch(pos, "00100010", "PN", "LO");
-    expect(w.code).toBe(WARNING_CODES.DICOM_VR_MISMATCH);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_VR_MISMATCH);
     expect(w.message).toContain("PN");
     expect(w.message).toContain("LO");
   });
 
   it("privateTagNoCreator", () => {
     const w = privateTagNoCreator(pos);
-    expect(w.code).toBe(WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_PRIVATE_TAG_NO_CREATOR);
   });
 
   it.each([
     ["privateTagNoCreator", privateTagNoCreator],
-    ["implicitVRForPrivateTagWithoutVR", implicitVRForPrivateTagWithoutVR],
+    ["implicitVrForPrivateTagWithoutVr", implicitVrForPrivateTagWithoutVr],
     ["privateCreatorUnknown", privateCreatorUnknown],
   ] as const)("%s takes no tag at all, so no call site can pass one", (_name, factory) => {
     // The bound is the SIGNATURE, as it is for `nonzeroReservedBytes` - but the
@@ -183,7 +183,7 @@ describe("warning factories (one named factory per active-emit code)", () => {
     // that can never render invites a future call site to pass one.
     expect(groupLengthInDataset.length).toBe(1);
     const w = groupLengthInDataset(pos);
-    expect(w.code).toBe(WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_GROUP_LENGTH_IN_DATASET);
     expect(w.message).not.toMatch(/[0-9A-F]{8}/u);
     expect(w.message).toContain("withheld");
     expect(w.message).toContain("byte offset");
@@ -199,7 +199,7 @@ describe("warning factories (one named factory per active-emit code)", () => {
     // SIGNATURE, so no call site can put either back.
     expect(nonzeroReservedBytes.length).toBe(1);
     const w = nonzeroReservedBytes({ byteOffset: 284 });
-    expect(w.code).toBe(WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_NONZERO_RESERVED_BYTES);
     expect(w.message).not.toMatch(/[0-9A-F]{8}/u);
     expect(w.message).toContain("withheld");
     expect(w.message).toContain("byte offset");
@@ -223,7 +223,7 @@ describe("warning factories (one named factory per active-emit code)", () => {
     // shift is larger. Both are measured in `explicit-sq-item-bound.test.ts`.
     expect(itemCrossesSequenceEnd.length).toBe(2);
     const w = itemCrossesSequenceEnd(pos, "FFFEE000");
-    expect(w.code).toBe(WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END);
     // The Item tag is a constant this parser recognized, so it still renders.
     expect(w.message).toContain("FFFEE000");
     expect(w.message).toContain("withheld");
@@ -267,7 +267,7 @@ describe("warning factories (one named factory per active-emit code)", () => {
     // would tell a caller their vendor value is in the output when the
     // attribute is gone, which is the false-audit class in the other direction.
     const removed = privateCarrierNotAuditable(pos, "00091001");
-    expect(removed.code).toBe(WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE);
+    expect(removed.code).toBe(DICOM_WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE);
     expect(removed.message).toContain("REMOVED");
     expect(removed.message).not.toContain("KEPT");
     // ...and it does not claim the value reached the output either, on any
@@ -295,7 +295,7 @@ describe("warning factories (one named factory per active-emit code)", () => {
     // length cannot, so the bound is the SIGNATURE.
     expect(sequenceNotAuditable.length).toBe(2);
     const w = sequenceNotAuditable(pos, "00081115");
-    expect(w.code).toBe(WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE);
     // A literal PS3.6 row still renders: the bound must not cost a well-formed
     // file its tag.
     expect(w.message).toContain("00081115");
@@ -319,7 +319,7 @@ describe("warning factories (one named factory per active-emit code)", () => {
     // rather than passed beside it, so the two can never disagree.
     expect(undefinedVrNotAuditable.length).toBe(1);
     const w = undefinedVrNotAuditable({ byteOffset: 230 });
-    expect(w.code).toBe(WARNING_CODES.DICOM_DEIDENT_UNDEFINED_VR_NOT_AUDITABLE);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_DEIDENT_UNDEFINED_VR_NOT_AUDITABLE);
     expect(w.message).not.toMatch(/[0-9A-F]{8}/u);
     expect(w.message).toContain("withheld");
     expect(w.message).toContain("230");
@@ -331,14 +331,14 @@ describe("warning factories (one named factory per active-emit code)", () => {
     expect(runs).not.toContain("20307");
   });
 
-  it("unParsedAsSQ", () => {
-    const w = unParsedAsSQ(pos, "0040A730");
-    expect(w.code).toBe(WARNING_CODES.DICOM_UN_PARSED_AS_SQ);
+  it("unParsedAsSq", () => {
+    const w = unParsedAsSq(pos, "0040A730");
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ);
   });
 
   it("emptyItemInSequence", () => {
     const w = emptyItemInSequence(pos, "0040A730");
-    expect(w.code).toBe(WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_EMPTY_ITEM_IN_SEQUENCE);
   });
 
   it("pixelDataLengthMismatch keeps the COMPUTED count and drops the DECLARED length", () => {
@@ -348,15 +348,15 @@ describe("warning factories (one named factory per active-emit code)", () => {
     // computed figure is a product this parser calculates, not a number it read.
     expect(pixelDataLengthMismatch.length).toBe(2);
     const w = pixelDataLengthMismatch(pos, 524300);
-    expect(w.code).toBe(WARNING_CODES.DICOM_PIXEL_DATA_LENGTH_MISMATCH);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_PIXEL_DATA_LENGTH_MISMATCH);
     expect(w.message).toContain("524300");
     expect(w.message).not.toContain("524288");
     expect(w.message).toContain("withheld");
   });
 
-  it("implicitVRForPrivateTagWithoutVR", () => {
-    const w = implicitVRForPrivateTagWithoutVR(pos);
-    expect(w.code).toBe(WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR);
+  it("implicitVrForPrivateTagWithoutVr", () => {
+    const w = implicitVrForPrivateTagWithoutVr(pos);
+    expect(w.code).toBe(DICOM_WARNING_CODES.DICOM_IMPLICIT_VR_FOR_PRIVATE_TAG_WITHOUT_VR);
   });
 
   it.each([
@@ -371,7 +371,7 @@ describe("warning factories (one named factory per active-emit code)", () => {
       // and {vr}.
       expect(factory.length).toBe(3);
       const w = factory(pos, "00100010", "PN");
-      expect(w.code).toBe(WARNING_CODES[code]);
+      expect(w.code).toBe(DICOM_WARNING_CODES[code]);
       expect(w.message).toBe(
         WARNING_MESSAGES[code].replace("{tag}", "00100010").replace("{vr}", "PN"),
       );

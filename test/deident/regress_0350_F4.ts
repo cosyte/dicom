@@ -23,7 +23,7 @@ import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { defineProfile, deidentify, parseDicom, serializeDicom } from "../../src/index.js";
+import { defineDicomProfile, deidentify, parseDicom, serializeDicom } from "../../src/index.js";
 import { type DeidentifyOptions } from "../../src/deident/types.js";
 import {
   buildDicom,
@@ -82,7 +82,7 @@ function plain(text: string): string {
 // ---------------------------------------------------------------------------
 
 /** The profile vouches for (0009,1001), which is exactly the sentence's subject. */
-const profile = defineProfile({
+const profile = defineDicomProfile({
   name: "acme",
   privateTags: {
     [SAFE_CREATOR]: { "0009XX01": { vr: "LO", keyword: "AcmePitch", name: "Acme Pitch" } },

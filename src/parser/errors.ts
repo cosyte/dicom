@@ -2,10 +2,10 @@
  * Fatal error taxonomy for the `@cosyte/dicom` parser pipeline.
  *
  * Two rules hold the taxonomy in place:
- *   - `FATAL_CODES` is a frozen `as const` registry: four structural codes
+ *   - `DICOM_FATAL_CODES` is a frozen `as const` registry: four structural codes
  *     (anything less severe MUST be a Tier-2 warning) and three for a caller
  *     mistake refused before or while reading (an option, a source, a limit).
- *   - `DicomParseError` carries `code` (a `FatalCode`, or the `WarningCode`
+ *   - `DicomParseError` carries `code` (a `DicomFatalCode`, or the `DicomWarningCode`
  *     of an escalated warning), `byteOffset`, `offsetFrame`, and an optional
  *     `contextPath`. It carries no byte of the input. The thrown `Error.message` is formatted
  *     `[CODE] msg (offset=N frame=F)` with `… in path/segments` appended when
@@ -16,7 +16,7 @@
 
 import { type Buffer } from "node:buffer";
 
-import { type WarningCode } from "./warnings.js";
+import { type DicomWarningCode } from "./warnings.js";
 
 /**
  * Stable string codes for every Tier-3 fatal the parser may throw.
@@ -27,17 +27,17 @@ import { type WarningCode } from "./warnings.js";
  *
  * @example
  * ```ts
- * import { parseDicom, FATAL_CODES, DicomParseError } from "@cosyte/dicom";
+ * import { parseDicom, DICOM_FATAL_CODES, DicomParseError } from "@cosyte/dicom";
  * try {
  *   parseDicom(Buffer.alloc(0));
  * } catch (err) {
- *   if (err instanceof DicomParseError && err.code === FATAL_CODES.DICOM_EMPTY_INPUT) {
+ *   if (err instanceof DicomParseError && err.code === DICOM_FATAL_CODES.DICOM_EMPTY_INPUT) {
  *     // handle empty input
  *   }
  * }
  * ```
  */
-export const FATAL_CODES = {
+export const DICOM_FATAL_CODES = {
   DICOM_NOT_PART_10: "DICOM_NOT_PART_10",
   DICOM_INVALID_FILE_META: "DICOM_INVALID_FILE_META",
   DICOM_UNSUPPORTED_TRANSFER_SYNTAX: "DICOM_UNSUPPORTED_TRANSFER_SYNTAX",
@@ -51,7 +51,7 @@ export const FATAL_CODES = {
 } as const;
 
 /**
- * The Tier-3 fatal codes, the type over the `FATAL_CODES` registry.
+ * The Tier-3 fatal codes, the type over the `DICOM_FATAL_CODES` registry.
  *
  * **Treat the union as open.** A release can add a code, which widens this
  * union, so a `switch` that lists every current member stops compiling, or
@@ -61,14 +61,14 @@ export const FATAL_CODES = {
  * **It is not the whole type of `DicomParseError.code`.** A Tier-2 warning
  * escalated by `{ strict: true }` or by a profile's `escalate` list is
  * thrown as a `DicomParseError` whose `code` is that warning's
- * {@link WarningCode}, so `DicomParseError.code` is
- * `FatalCode | WarningCode`. A `switch` over a caught error's `code` needs a
+ * {@link DicomWarningCode}, so `DicomParseError.code` is
+ * `DicomFatalCode | DicomWarningCode`. A `switch` over a caught error's `code` needs a
  * `default` branch for the escalated warnings; see {@link DicomParseError}.
  *
  * @example
  * ```ts
- * import type { FatalCode } from "@cosyte/dicom";
- * function describe(code: FatalCode): string {
+ * import type { DicomFatalCode } from "@cosyte/dicom";
+ * function describe(code: DicomFatalCode): string {
  *   switch (code) {
  *     case "DICOM_EMPTY_INPUT":
  *       return "input was empty";
@@ -80,7 +80,7 @@ export const FATAL_CODES = {
  * }
  * ```
  */
-export type FatalCode = (typeof FATAL_CODES)[keyof typeof FATAL_CODES];
+export type DicomFatalCode = (typeof DICOM_FATAL_CODES)[keyof typeof DICOM_FATAL_CODES];
 
 /**
  * The coordinate systems a `byteOffset` this parser publishes can be counted
@@ -253,13 +253,13 @@ export function fileOffsetIn(frame: ParseFrame, offset: number): number | undefi
  * Message format: `[CODE] msg (offset=N frame=F)`, with `… in a/b/c`
  * appended when `contextPath` is provided.
  *
- * **`code` is a {@link FatalCode} or, for an escalated warning, that
- * warning's {@link WarningCode}.** The escalated error keeps the warning's
+ * **`code` is a {@link DicomFatalCode} or, for an escalated warning, that
+ * warning's {@link DicomWarningCode}.** The escalated error keeps the warning's
  * own code and registry message rather than mapping it onto one of the four
- * fatal codes, so `err.code` can be any member of `FATAL_CODES` or
- * `WARNING_CODES`. Test for the fatal codes you handle and give a `switch`
+ * fatal codes, so `err.code` can be any member of `DICOM_FATAL_CODES` or
+ * `DICOM_WARNING_CODES`. Test for the fatal codes you handle and give a `switch`
  * a `default` branch for the escalated warnings: the warning registry grows
- * between releases, so the union is open (see `WarningCode`).
+ * between releases, so the union is open (see `DicomWarningCode`).
  *
  * @remarks
  * **`byteOffset` is only an index into your own buffer when `offsetFrame` is
@@ -306,7 +306,7 @@ export function fileOffsetIn(frame: ParseFrame, offset: number): number | undefi
  *         // a Tier-3 fatal: the input could not be read
  *         break;
  *       default:
- *         // an escalated warning: err.code is its WarningCode,
+ *         // an escalated warning: err.code is its DicomWarningCode,
  *         // such as "DICOM_MISSING_PREAMBLE"
  *         break;
  *     }
@@ -316,10 +316,10 @@ export function fileOffsetIn(frame: ParseFrame, offset: number): number | undefi
  */
 export class DicomParseError extends Error {
   /**
-   * A {@link FatalCode}, or the {@link WarningCode} of a Tier-2 warning that
+   * A {@link DicomFatalCode}, or the {@link DicomWarningCode} of a Tier-2 warning that
    * `{ strict: true }` or a profile's `escalate` list escalated.
    */
-  public readonly code: FatalCode | WarningCode;
+  public readonly code: DicomFatalCode | DicomWarningCode;
   public readonly byteOffset: number;
   /**
    * The coordinate system {@link DicomParseError.byteOffset} is counted in.
@@ -346,7 +346,7 @@ export class DicomParseError extends Error {
    * @internal
    */
   public constructor(
-    code: FatalCode | WarningCode,
+    code: DicomFatalCode | DicomWarningCode,
     message: string,
     byteOffset: number,
     offsetFrame: OffsetFrame,

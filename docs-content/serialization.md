@@ -72,7 +72,7 @@ These hold in both modes.
     container, an undefined-length Item with no Item Delimitation Item, bytes that are not an Item
     stream), one nested past the bound, one whose parsed `items` do not match its bytes (a Sequence
     the parser did not descend, `DICOM_SQ_NOT_DESCENDED`, for one), and any `UN`-carried Sequence
-    (under Implicit VR LE that includes a private Sequence inside an Item, even one a `Profile`
+    (under Implicit VR LE that includes a private Sequence inside an Item, even one a `DicomProfile`
     resolved to `SQ`, since a default read resolves its tag to `UN`) are written as read, unordered;
     and an element the parser relocated because a length field lied is ordered where the parser
     placed it, since ordering cannot recover an order the source destroyed.
@@ -116,7 +116,7 @@ parseDicom(serializeDicom(ds, { normalize: true })).patient.id; // => "MRN-42" /
 
 ## When it throws, and what the error carries
 
-The writer has its own error taxonomy, separate from the parser's `FATAL_CODES` (which are locked to
+The writer has its own error taxonomy, separate from the parser's `DICOM_FATAL_CODES` (which are locked to
 read-side structural corruption) and from the value layer's `DicomValueError`. It throws only with
 a code listed below.
 

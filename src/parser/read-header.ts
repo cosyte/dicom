@@ -13,7 +13,7 @@ import { type Dataset } from "../dataset/dataset.js";
 import { callerMistake } from "./fatals.js";
 import { parseDicom, parseDicomStopping } from "./index.js";
 import { stopTagNumber } from "./stop.js";
-import { type ParseOptions } from "./types.js";
+import { type DicomParseOptions } from "./types.js";
 
 /**
  * The tag `readDicomHeader` stops before when `stopBeforeTag` is not given: Float Pixel Data
@@ -69,7 +69,7 @@ export interface DicomFileHandle {
 export type DicomByteSource = string | URL | DicomFileHandle | AsyncIterable<Uint8Array>;
 
 /**
- * The options of {@link readDicomHeader}: every {@link ParseOptions} field, and a limit on how much
+ * The options of {@link readDicomHeader}: every {@link DicomParseOptions} field, and a limit on how much
  * of the source is read.
  *
  * @example
@@ -79,7 +79,7 @@ export type DicomByteSource = string | URL | DicomFileHandle | AsyncIterable<Uin
  * const ds = await readDicomHeader("study.dcm", options);
  * ```
  */
-export interface ReadDicomHeaderOptions extends ParseOptions {
+export interface ReadDicomHeaderOptions extends DicomParseOptions {
   /**
    * The most bytes of the source read into memory, a positive whole number. When the stop is not
    * found within them and the source goes on past them, the read ends and `readDicomHeader` throws
@@ -166,7 +166,7 @@ export async function readHeaderFrom(
   firstReadBytes: number,
 ): Promise<Dataset> {
   const { maxBytes, ...rest } = options;
-  const parseOptions: ParseOptions = {
+  const parseOptions: DicomParseOptions = {
     ...rest,
     stopBeforeTag: rest.stopBeforeTag ?? DEFAULT_STOP_TAG,
   };
@@ -234,7 +234,7 @@ function byteLimit(maxBytes: unknown): number {
 }
 
 /** The Dataset of a prefix that holds everything before the stop, or `undefined` if it does not. */
-function tryStop(bytes: Buffer, options: ParseOptions): Dataset | undefined {
+function tryStop(bytes: Buffer, options: DicomParseOptions): Dataset | undefined {
   try {
     const result = parseDicomStopping(bytes, options);
     return result.stopped ? result.ds : undefined;
@@ -246,12 +246,12 @@ function tryStop(bytes: Buffer, options: ParseOptions): Dataset | undefined {
 }
 
 /** Hand the accepted parse's warnings to the caller's callback, swallowing a throw as the parser does. */
-function replay(ds: Dataset, onWarning: NonNullable<ParseOptions["onWarning"]>): void {
+function replay(ds: Dataset, onWarning: NonNullable<DicomParseOptions["onWarning"]>): void {
   for (const w of ds.warnings) {
     try {
       onWarning(w);
     } catch {
-      // A throwing handler is swallowed, as `ParseOptions.onWarning` says.
+      // A throwing handler is swallowed, as `DicomParseOptions.onWarning` says.
     }
   }
 }

@@ -61,8 +61,8 @@ import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
 
 import {
-  WARNING_CODES,
-  defineProfile,
+  DICOM_WARNING_CODES,
+  defineDicomProfile,
   deidentify,
   parseDicom,
   serializeDicom,
@@ -171,7 +171,7 @@ describe("an undescended sequence is not passed through", () => {
     // vacuous, which is the failure mode `dicom#50`'s "explicit-length SQ also
     // descends" shipped with.
     const ds = parseDicom(fixture(IMPLICIT_LE, 18));
-    expect(ds.warnings.map((w) => w.code)).toEqual([WARNING_CODES.DICOM_SQ_NOT_DESCENDED]);
+    expect(ds.warnings.map((w) => w.code)).toEqual([DICOM_WARNING_CODES.DICOM_SQ_NOT_DESCENDED]);
     const el = ds.get(CARRIER);
     expect(el?.items).toBeUndefined();
     expect(bufferOf(el?.rawBytes)?.toString("latin1")).toContain(PATIENT_ID);
@@ -212,7 +212,7 @@ describe("an undescended sequence is not passed through", () => {
     // and the row asks about it.
     const { report } = deidentify(parseDicom(fixture(IMPLICIT_LE, 18)));
     const warning = report.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE,
     );
     expect(warning).toBeDefined();
     expect(warning?.message).toContain(CARRIER);
@@ -415,7 +415,7 @@ describe("the rule reaches a vouched-for private SQ too", () => {
     // the wrong reason, and a vacuous-by-fixture PHI pin is this repo's
     // recurring failure.
     const NESTED_NAME = "DOE^JANE";
-    const profile = defineProfile({
+    const profile = defineDicomProfile({
       name: "acme-test",
       description: "Synthetic vendor block whose private element is an SQ.",
       privateTags: {
@@ -551,7 +551,9 @@ describe("cost, on a fixture that can actually blow up", () => {
     const { dataset, report } = deidentify(ds);
     expect(report.unauditableSequences).toHaveLength(MAX_UNAUDITABLE_SEQUENCE_FINDINGS);
     expect(
-      report.warnings.filter((w) => w.code === WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE),
+      report.warnings.filter(
+        (w) => w.code === DICOM_WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE,
+      ),
     ).toHaveLength(MAX_UNAUDITABLE_SEQUENCE_FINDINGS);
 
     // The action is NOT capped: every one of the `many` un-auditable sequences

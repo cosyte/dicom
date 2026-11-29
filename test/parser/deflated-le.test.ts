@@ -27,11 +27,11 @@ import { type Dataset } from "../../src/dataset/dataset.js";
 import { type Element } from "../../src/dataset/element.js";
 import { type Tag } from "../../src/dictionary/types.js";
 import { parseDeflatedLEWithCap } from "../../src/parser/deflated-le.js";
-import { DicomParseError, FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
+import { DicomParseError, DICOM_FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
 import { makeEmitter } from "../../src/parser/emit.js";
 import { parseDicom } from "../../src/parser/index.js";
 import { type ParseContext } from "../../src/parser/types.js";
-import { WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
 import { bufferOf } from "../../src/dataset/bytes.js";
 
 interface DatasetWithElements {
@@ -102,7 +102,7 @@ describe("parseDeflatedLE - position.deflated annotation", () => {
 
     const ds = parseDicom(buf);
 
-    const vrMismatch = ds.warnings.find((w) => w.code === WARNING_CODES.DICOM_VR_MISMATCH);
+    const vrMismatch = ds.warnings.find((w) => w.code === DICOM_WARNING_CODES.DICOM_VR_MISMATCH);
     expect(vrMismatch).toBeDefined();
     expect(vrMismatch?.position.deflated).toBe(true);
   });
@@ -119,7 +119,7 @@ describe("parseDeflatedLE - position.deflated annotation", () => {
     const ds = parseDicom(buf);
 
     const fmWarn = ds.warnings.find(
-      (w) => w.code === WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
+      (w) => w.code === DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
     );
     expect(fmWarn).toBeDefined();
     expect(fmWarn?.position.fileMeta).toBe(true);
@@ -150,7 +150,7 @@ describe("parseDeflatedLE - strict-mode escalation through inner emit", () => {
     parseDicom(buf, { onWarning });
 
     const calls = onWarning.mock.calls.map((c) => c[0] as DicomParseWarning);
-    const vrMismatch = calls.find((w) => w.code === WARNING_CODES.DICOM_VR_MISMATCH);
+    const vrMismatch = calls.find((w) => w.code === DICOM_WARNING_CODES.DICOM_VR_MISMATCH);
     expect(vrMismatch).toBeDefined();
     expect(vrMismatch?.position.deflated).toBe(true);
   });
@@ -175,7 +175,7 @@ describe("parseDeflatedLE - decompression-bomb cap", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(DicomParseError);
       const e = err as DicomParseError;
-      expect(e.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+      expect(e.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
       expect(e.message).toMatch(/exceeds/i);
       expect(e.message).toMatch(/1024/);
       expect(e.byteOffset).toBe(64);
@@ -201,7 +201,7 @@ describe("parseDeflatedLE - stream corruption", () => {
     }
     expect(caught).toBeInstanceOf(DicomParseError);
     const e = caught as DicomParseError;
-    expect(e.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
+    expect(e.code).toBe(DICOM_FATAL_CODES.DICOM_INVALID_FILE_META);
     expect(e.message).toMatch(/inflate/i);
     expect(e.byteOffset).toBe(32);
   });

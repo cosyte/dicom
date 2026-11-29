@@ -69,7 +69,7 @@ names. The limits sit with that capability:
 
 - **`serializeDicom` refuses all four** with `DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX` and returns no bytes. A
   JPIP object is read, never written.
-- **`deidentify()` refuses all four**: it throws a `DeidentifyError` carrying the
+- **`deidentify()` refuses all four**: it throws a `DicomDeidentifyError` carrying the
   `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX` code, whatever options you pass, and returns no dataset and no report.
   `(0028,7FE0)` has no PS3.15 Table E.1-1 row, so a de-identified copy would keep the URL by
   omission, and whether that URL can carry identity is an open question this package has not ruled
@@ -161,7 +161,7 @@ structural fact about DICOM that no reader can resolve from the wire.
 
 - **`RetainSafePrivate` now keeps only what this run could account for, and everything else private
   is REMOVED.** Two routes in the package write a private value into de-identified output: a
-  `Profile` you pass, and the **file's own** Private Data Element Characteristics Sequence
+  `DicomProfile` you pass, and the **file's own** Private Data Element Characteristics Sequence
   `(0008,0300)`, which needs no profile. Four classes of value take them: one the run **walked
   as Data Elements** and put through the Annex E action table (a private `SQ` whose items the parser
   materialized), a **Private Creator `(gggg,00EE)` whose whole decoded value is a member of your
@@ -214,7 +214,7 @@ structural fact about DICOM that no reader can resolve from the wire.
   Patient ID inside it reaches de-identified output with **no warning and no report entry**. That is
   measured and still exactly true for this route, which is every default `deidentify()` run. The only
   carrier that gets a diagnostic is one that is itself a private attribute reached through
-  `RetainSafePrivate` plus a `Profile` (the bullet above). A carrier reached through the file's own
+  `RetainSafePrivate` plus a `DicomProfile` (the bullet above). A carrier reached through the file's own
   `(0008,0300)` declaration gets **none**: the declaration is what makes that value known safe, so
   the run keeps it rather than judging it, which is the sender-trust cost stated in that bullet.
   What the profile-route diagnostic says is "this
@@ -327,7 +327,7 @@ structural fact about DICOM that no reader can resolve from the wire.
   three states PS3.15 2026c defines: **`REMOVED`** when no Retain Longitudinal Temporal Information
   Option was active, **`UNMODIFIED`** when `RetainLongitudinalTemporal` was, and **`MODIFIED`** when
   `RetainLongitudinalTemporalModifiedDates` was. §E.3.6 defines those last two as **mutually
-  exclusive** Options, so a call naming both is rejected with a `DeidentifyError`.
+  exclusive** Options, so a call naming both is rejected with a `DicomDeidentifyError`.
 
   **The limitation is what `MODIFIED` does not mean here.** §E.3.6 has two halves: the object's dates
   "shall be modified", and "the manner of date modification shall be described in the Conformance

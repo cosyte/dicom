@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { buildDicom } from "../_helpers/build-dicom.js";
 import { DicomParseError } from "../../src/parser/errors.js";
 import { parseDicom } from "../../src/parser/index.js";
-import { WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
 
 describe("parseDicom - happy path", () => {
   it("returns a Dataset with fileMeta.transferSyntaxUID for valid Part 10 input", () => {
@@ -179,9 +179,9 @@ describe("parseDicom - warnings", () => {
     const ds = parseDicom(buf, {
       onWarning: (w: DicomParseWarning) => observed.push(w.code),
     });
-    expect(observed).toContain(WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING);
+    expect(observed).toContain(DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING);
     expect(ds.warnings.map((w) => w.code)).toContain(
-      WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
+      DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISSING,
     );
   });
 
@@ -192,7 +192,7 @@ describe("parseDicom - warnings", () => {
       skipPreamble: true,
     });
     const ds = parseDicom(buf);
-    expect(ds.warnings[0]?.code).toBe(WARNING_CODES.DICOM_MISSING_PREAMBLE);
+    expect(ds.warnings[0]?.code).toBe(DICOM_WARNING_CODES.DICOM_MISSING_PREAMBLE);
     expect(ds.warnings[0]?.position.byteOffset).toBe(0);
     expect(ds.warnings[0]?.position.fileMeta).toBeUndefined();
     expect(ds.fileMeta?.transferSyntaxUID).toBe("1.2.840.10008.1.2.1");
@@ -227,7 +227,7 @@ describe("parseDicom - strict mode escalation", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe(WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH);
+      expect(err.code).toBe(DICOM_WARNING_CODES.DICOM_FILE_META_GROUP_LENGTH_MISMATCH);
     }
   });
 });

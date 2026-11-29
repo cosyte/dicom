@@ -29,7 +29,7 @@ import {
   Dataset,
   Element,
   Item,
-  defineProfile,
+  defineDicomProfile,
   deidentify,
   parseDicom,
   serializeDicom,
@@ -387,13 +387,13 @@ function chain(level: number, maxLevel: number, phase: 0 | 1): BuildDicomSqEleme
 }
 
 /**
- * Under Implicit VR LE a caller `Profile` resolves `(0009,1001)` in the block
+ * Under Implicit VR LE a caller `DicomProfile` resolves `(0009,1001)` in the block
  * `ACME` reserves to `SQ`, so the reader descends it as a Sequence rather than
  * as a CP-246 `UN`. The writer does not order inside it (a default read
  * resolves the tag to `UN`), but its bytes end on its own Sequence Delimitation
  * Item, so it moves with the other elements of its Item.
  */
-const ACME_SQ_PROFILE = defineProfile({
+const ACME_SQ_PROFILE = defineDicomProfile({
   name: "cosyte-test-acme-sq",
   privateTags: {
     ACME: { "0009XX01": { vr: "SQ", keyword: "AcmeSequence", name: "Acme Sequence" } },

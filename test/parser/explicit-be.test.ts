@@ -21,7 +21,7 @@ import { type Dataset } from "../../src/dataset/dataset.js";
 import { type Element } from "../../src/dataset/element.js";
 import { type Tag } from "../../src/dictionary/types.js";
 import { parseDicom } from "../../src/parser/index.js";
-import { WARNING_CODES } from "../../src/parser/warnings.js";
+import { DICOM_WARNING_CODES } from "../../src/parser/warnings.js";
 import { bufferOf } from "../../src/dataset/bytes.js";
 
 interface DatasetWithElements {
@@ -159,7 +159,7 @@ describe("parseExplicitBE - DICOM_NONZERO_RESERVED_BYTES under BE", () => {
       elements: [{ tag: "00100010", vr: "LO", value: Buffer.from("X ", "ascii") }],
     });
     const ds = parseDicom(buf);
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_VR_MISMATCH)).toBe(true);
+    expect(ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_VR_MISMATCH)).toBe(true);
   });
 
   it("emits DICOM_ODD_LENGTH_VALUE_PADDED for odd-length SH", () => {
@@ -168,9 +168,9 @@ describe("parseExplicitBE - DICOM_NONZERO_RESERVED_BYTES under BE", () => {
       elements: [{ tag: "00080050", vr: "SH", value: Buffer.from("12345", "ascii") }],
     });
     const ds = parseDicom(buf);
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED)).toBe(
-      true,
-    );
+    expect(
+      ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED),
+    ).toBe(true);
   });
 });
 
@@ -215,7 +215,9 @@ describe("parseExplicitBE - CP-246 under BE", () => {
 
     const buf = Buffer.concat([preamble, dicm, fmGroupLen, fmTs, unElement]);
     const ds = parseDicom(buf);
-    expect(ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(true);
+    expect(ds.warnings.some((w) => w.code === DICOM_WARNING_CODES.DICOM_UN_PARSED_AS_SQ)).toBe(
+      true,
+    );
     const el = elementsOf(ds).get("0040A730");
     expect(el?.vr).toBe("SQ");
     expect(el?.cp246Promoted).toBe(true);
