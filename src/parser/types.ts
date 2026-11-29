@@ -51,8 +51,9 @@ export interface PrivateTagDefinition {
  *
  *  - `escalations`: Tier-2 warning codes promoted to a thrown
  *    `DicomParseError` (a stricter posture for known-unsafe deviations).
- *  - `suppressions`: Tier-2 warning codes silenced because they are a
- *    documented, benign quirk of the named source (annotation, not loss).
+ *  - `expectations`: Tier-2 warning codes marked `expected: true` because
+ *    they are a documented, benign quirk of the named source. The warning is
+ *    still recorded (annotation, not loss).
  *  - `privateDictionary`: a private-creator-keyed overlay resolving the
  *    Implicit-VR of vendor private data elements via the file's **live**
  *    private-creator string (never a hard-coded block number).
@@ -72,6 +73,14 @@ export interface Profile {
   readonly lineage: readonly string[];
   readonly description?: string;
   readonly escalations: ReadonlySet<WarningCode>;
+  /** The warning codes this profile marks as expected. */
+  readonly expectations: ReadonlySet<WarningCode>;
+  /**
+   * The same set as `expectations`.
+   *
+   * @deprecated Use `expectations`. A profile no longer removes a warning. Removed in the next
+   * minor release.
+   */
   readonly suppressions: ReadonlySet<WarningCode>;
   /**
    * Creator string → canonical private-tag key (`"GGGGxxEE"`, e.g.
@@ -215,7 +224,7 @@ export interface ParseOptions {
   readonly copyValues?: boolean;
   /**
    * Source/vendor tolerance preset. Applies the profile's
-   * `escalations` / `suppressions` to warning emission and its
+   * `escalations` / `expectations` to warning emission and its
    * `privateDictionary` to Implicit-VR resolution of private data elements.
    * A profile only tightens or annotates: it never makes the default
    * lenient parse throw outside the four Tier-3 fatals, and a private
@@ -430,7 +439,7 @@ export interface ParseContext {
   /**
    * Active source/vendor {@link Profile}. Threaded from
    * `ParseOptions.profile`. When absent the parse is unprofiled, which is the
-   * baseline. Consulted by the emitter (escalations / suppressions) and by
+   * baseline. Consulted by the emitter (escalations / expectations) and by
    * Implicit-VR private-tag resolution (private-dictionary overlay).
    */
   readonly profile?: Profile;

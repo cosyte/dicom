@@ -1054,9 +1054,7 @@ function emptyUndefinedVrElement(
  * bytes. **Exactly one route in this parser reaches it**: a defined-length
  * Implicit VR LE value whose dictionary-resolved `SQ` was not a valid item
  * stream, which raises `DICOM_SQ_NOT_DESCENDED`. Do not promote that to "it is
- * always announced on `Dataset.warnings`" - a {@link Profile} carrying
- * `suppress: ["DICOM_SQ_NOT_DESCENDED"]` leaves `ds.warnings` empty while the
- * element still arrives here, and `Element` is publicly constructible, so this
+ * always announced on `Dataset.warnings`" - `Element` is publicly constructible, so this
  * is a statement about the parser and not about every `Dataset`. The
  * de-identify channel reports it either way. `items: []` is a *materialized empty* sequence and
  * is deliberately not this: nothing is hidden in zero items.

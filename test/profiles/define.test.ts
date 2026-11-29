@@ -58,31 +58,50 @@ describe("defineProfile: warning-code validation", () => {
     ).toThrow(/escalate lists unknown warning code "NOPE"/);
   });
 
-  it("throws on an unknown suppress code", () => {
+  it("throws on an unknown expect code", () => {
+    expect(() =>
+      // @ts-expect-error - not a member of the WarningCode union.
+      defineProfile({ name: "x", expect: ["ALSO_NOPE"] }),
+    ).toThrow(/expect lists unknown warning code "ALSO_NOPE"/);
+  });
+
+  it("throws on an unknown code under the deprecated suppress name", () => {
     expect(() =>
       // @ts-expect-error - not a member of the WarningCode union.
       defineProfile({ name: "x", suppress: ["ALSO_NOPE"] }),
     ).toThrow(/suppress lists unknown warning code "ALSO_NOPE"/);
   });
 
-  it("throws when a code is both escalated and suppressed", () => {
+  it("throws when a code is both escalated and expected", () => {
     expect(() =>
       defineProfile({
         name: "x",
         escalate: [WARNING_CODES.DICOM_VR_MISMATCH],
-        suppress: [WARNING_CODES.DICOM_VR_MISMATCH],
+        expect: [WARNING_CODES.DICOM_VR_MISMATCH],
       }),
-    ).toThrow(/both escalates and suppresses/);
+    ).toThrow(/both escalates and expects/);
   });
 
-  it("accepts disjoint escalate / suppress sets", () => {
+  it("accepts disjoint escalate / expect sets", () => {
     const p = defineProfile({
       name: "x",
       escalate: [WARNING_CODES.DICOM_VR_MISMATCH],
-      suppress: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
+      expect: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
     });
     expect(p.escalations.has(WARNING_CODES.DICOM_VR_MISMATCH)).toBe(true);
-    expect(p.suppressions.has(WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED)).toBe(true);
+    expect(p.expectations.has(WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED)).toBe(true);
+  });
+
+  it("merges the deprecated suppress list into expectations, and suppressions is the same set", () => {
+    const p = defineProfile({
+      name: "x",
+      expect: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
+      suppress: [WARNING_CODES.DICOM_MISSING_PREAMBLE],
+    });
+    expect([...p.expectations].sort()).toStrictEqual(
+      [WARNING_CODES.DICOM_MISSING_PREAMBLE, WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED].sort(),
+    );
+    expect(p.suppressions).toBe(p.expectations);
   });
 });
 
@@ -140,7 +159,7 @@ describe("defineProfile: extends composition", () => {
     name: "base",
     description: "base desc",
     escalate: [WARNING_CODES.DICOM_VR_MISMATCH],
-    suppress: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
+    expect: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
     privateTags: { ACME: { "0019XX10": { vr: "DS", keyword: "base", name: "base" } } },
   });
 
@@ -148,7 +167,7 @@ describe("defineProfile: extends composition", () => {
     const child = defineProfile({ name: "child", extends: base });
     expect(child.lineage).toEqual(["base", "child"]);
     expect(child.escalations.has(WARNING_CODES.DICOM_VR_MISMATCH)).toBe(true);
-    expect(child.suppressions.has(WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED)).toBe(true);
+    expect(child.expectations.has(WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED)).toBe(true);
     expect(child.privateDictionary.get("ACME")?.get("0019XX10")?.keyword).toBe("base");
   });
 
@@ -192,14 +211,14 @@ describe("defineProfile: extends composition", () => {
     expect(child.description).toBe("base desc");
   });
 
-  it("detects a contradiction introduced by composition (parent escalates, child suppresses)", () => {
+  it("detects a contradiction introduced by composition (parent escalates, child expects)", () => {
     expect(() =>
       defineProfile({
         name: "child",
         extends: base,
-        suppress: [WARNING_CODES.DICOM_VR_MISMATCH],
+        expect: [WARNING_CODES.DICOM_VR_MISMATCH],
       }),
-    ).toThrow(/both escalates and suppresses/);
+    ).toThrow(/both escalates and expects/);
   });
 });
 
@@ -211,7 +230,7 @@ describe("defineProfile: immutability + describe()", () => {
     });
     expect(Object.isFrozen(p)).toBe(true);
     expect(Object.isFrozen(p.escalations)).toBe(true);
-    expect(Object.isFrozen(p.suppressions)).toBe(true);
+    expect(Object.isFrozen(p.expectations)).toBe(true);
     expect(Object.isFrozen(p.privateDictionary)).toBe(true);
     expect(Object.isFrozen(p.privateDictionary.get("ACME"))).toBe(true);
   });
@@ -220,7 +239,7 @@ describe("defineProfile: immutability + describe()", () => {
     const p = defineProfile({
       name: "demo",
       escalate: [WARNING_CODES.DICOM_VR_MISMATCH],
-      suppress: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
+      expect: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
       privateTags: {
         ACME: {
           "0019XX10": { vr: "DS", keyword: "a", name: "a" },
@@ -229,7 +248,7 @@ describe("defineProfile: immutability + describe()", () => {
       },
     });
     expect(p.describe?.()).toBe(
-      'profile "demo"; lineage [demo]; escalations 1; suppressions 1; private 2 tag(s) across 1 creator(s)',
+      'profile "demo"; lineage [demo]; escalations 1; expected 1; private 2 tag(s) across 1 creator(s)',
     );
   });
 });

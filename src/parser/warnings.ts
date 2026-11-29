@@ -154,6 +154,14 @@ export interface DicomParseWarning {
   readonly code: WarningCode;
   readonly message: string;
   readonly position: DicomPosition;
+  /**
+   * `true` when the active profile lists `code` as expected (`defineProfile`'s `expect`). The
+   * warning is still recorded and still passed to `onWarning`; a profile never removes one.
+   * Absent on a warning no profile expected.
+   */
+  readonly expected?: boolean;
+  /** The name of the profile that expected this warning. Present exactly when `expected` is. */
+  readonly profile?: string;
 }
 
 /**
@@ -1129,8 +1137,8 @@ export function emptyItemInSequence(position: DicomPosition, tag: Tag): DicomPar
  * @remarks
  * This is the parse doing what it was asked, not a deviation in the file, so it
  * is the one code that is never escalated: `{ strict: true }` and a profile's
- * `escalations` both leave it a warning. A profile may still suppress it; the
- * parse stops either way.
+ * `escalations` both leave it a warning. A profile may still mark it expected;
+ * the parse stops either way.
  *
  * The `{tag}` slot is the tag of the element the parse stopped before, read off
  * the wire and rendered through `renderTag`: a tag PS3.6 carries a literal row
@@ -2461,7 +2469,7 @@ export function unsupportedCharset(position: DicomPosition, valueIndex: number):
  * @remarks
  * This is the parse doing what it was asked, so like `DICOM_PARSE_STOPPED_BEFORE_TAG` it is never
  * escalated: `{ strict: true }` and a profile's `escalations` both leave it a warning. A profile
- * may still suppress it.
+ * may still mark it expected.
  *
  * Takes a position and the tag only: the `{tag}` slot goes through `renderTag`, and no byte of the
  * value, and not the set the caller named, can reach the message.

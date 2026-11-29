@@ -8,7 +8,7 @@
  *   2. Selecting a profile NEVER changes a correct decode - unprofiled and
  *      profiled parses of the same valid file agree on every standard element.
  *   3. A posture preset reshapes warning emission: `strict` escalates an
- *      integrity-relevant warning to a thrown error; `lenient` suppresses a
+ *      integrity-relevant warning to a thrown error; `lenient` marks expected a
  *      cosmetic one.
  *   4. A creator the active profile does not recognize degrades to generic UN
  *      plus `DICOM_PRIVATE_CREATOR_UNKNOWN` - never a wrong decode.
@@ -28,6 +28,7 @@ import {
   parseDicom,
   profiles,
   WARNING_CODES,
+  type DicomParseWarning,
   type Element,
 } from "../../src/index.js";
 import { type Tag } from "../../src/dictionary/types.js";
@@ -148,7 +149,7 @@ describe("profile pillar 3: posture presets reshape warning emission", () => {
     }
   });
 
-  it("lenient suppresses a cosmetic warning (missing preamble)", () => {
+  it("lenient marks a cosmetic warning expected and keeps it (missing preamble)", () => {
     const buf = buildDicom({
       transferSyntax: TS_EXPLICIT_LE,
       skipPreamble: true,
@@ -157,11 +158,38 @@ describe("profile pillar 3: posture presets reshape warning emission", () => {
     expect(
       parseDicom(buf).warnings.some((w) => w.code === WARNING_CODES.DICOM_MISSING_PREAMBLE),
     ).toBe(true);
-    expect(
-      parseDicom(buf, { profile: profiles.lenient }).warnings.some(
-        (w) => w.code === WARNING_CODES.DICOM_MISSING_PREAMBLE,
-      ),
-    ).toBe(false);
+    const plain = parseDicom(buf).warnings.find(
+      (w) => w.code === WARNING_CODES.DICOM_MISSING_PREAMBLE,
+    );
+    expect(plain?.expected).toBeUndefined();
+    expect(plain?.profile).toBeUndefined();
+    const seen: DicomParseWarning[] = [];
+    const ds = parseDicom(buf, { profile: profiles.lenient, onWarning: (w) => seen.push(w) });
+    const marked = ds.warnings.filter((w) => w.code === WARNING_CODES.DICOM_MISSING_PREAMBLE);
+    // A profile never removes a warning: it is recorded and handed to the callback, flagged.
+    expect(marked).toHaveLength(1);
+    expect(marked[0]?.expected).toBe(true);
+    expect(marked[0]?.profile).toBe("lenient");
+    expect(seen.filter((w) => w.code === WARNING_CODES.DICOM_MISSING_PREAMBLE)).toStrictEqual(
+      marked,
+    );
+    // The same warning count as the unprofiled read: nothing was dropped.
+    expect(ds.warnings).toHaveLength(parseDicom(buf).warnings.length);
+  });
+
+  it("strict still escalates a code the profile expects", () => {
+    const buf = buildDicom({
+      transferSyntax: TS_EXPLICIT_LE,
+      skipPreamble: true,
+      elements: [{ tag: "00100010", vr: "PN", value: Buffer.from("DOE^JANE", "ascii") }],
+    });
+    try {
+      parseDicom(buf, { profile: profiles.lenient, strict: true });
+      expect.unreachable("strict should have escalated DICOM_MISSING_PREAMBLE");
+    } catch (err) {
+      expect(err).toBeInstanceOf(DicomParseError);
+      expect((err as DicomParseError).code).toBe(WARNING_CODES.DICOM_MISSING_PREAMBLE);
+    }
   });
 });
 

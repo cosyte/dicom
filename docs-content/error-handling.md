@@ -163,10 +163,10 @@ What sits behind the table:
 **A warning**, `DicomParseWarning`, on `ds.warnings`, through `onWarning`, and on a decoded value's
 own `warnings`:
 
-| Type                | Safe to log                                                                                                 | File content |
-| ------------------- | ----------------------------------------------------------------------------------------------------------- | ------------ |
-| `DicomParseWarning` | `DicomParseWarning.code`, `DicomParseWarning.message`, `DicomParseWarning.position`                         | none         |
-| `DicomPosition`     | `DicomPosition.byteOffset`, `DicomPosition.fileMeta`, `DicomPosition.deflated`, `DicomPosition.contextPath` | none         |
+| Type                | Safe to log                                                                                                                                    | File content |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `DicomParseWarning` | `DicomParseWarning.code`, `DicomParseWarning.message`, `DicomParseWarning.position`, `DicomParseWarning.expected`, `DicomParseWarning.profile` | none         |
+| `DicomPosition`     | `DicomPosition.byteOffset`, `DicomPosition.fileMeta`, `DicomPosition.deflated`, `DicomPosition.contextPath`                                    | none         |
 
 - `DicomParseWarning.code`: safe to log, a member of `WARNING_CODES`.
 - `DicomParseWarning.message`: safe to log. It comes from a frozen registry, and the only things
@@ -174,6 +174,8 @@ own `warnings`:
   The one exception is named in the `WARNING_MESSAGES` docblock in
   [`src/parser/warnings.ts`](https://github.com/cosyte/dicom/blob/main/src/parser/warnings.ts): the
   File Meta group length a sender declared.
+- `DicomParseWarning.expected` and `DicomParseWarning.profile`: safe to log. A flag, and the name
+  of the profile that expected the warning, which is the name you gave the profile, never the file.
 - `DicomParseWarning.position.byteOffset`: safe to log, an offset the parser counted.
 - `DicomParseWarning.position.fileMeta` and `DicomParseWarning.position.deflated`: safe to log,
   flags the parser sets when the offset is inside the File Meta group or into the inflated data set.

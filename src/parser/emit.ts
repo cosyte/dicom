@@ -63,24 +63,28 @@ export function makeEmitter(ctx: ParseContext): (w: DicomParseWarning) => void {
     // `DICOM_PARSE_STOPPED_BEFORE_TAG` and `DICOM_CHARSET_ASSUMED` are the
     // parse doing what the caller asked, not a deviation in the file, so
     // neither strict mode nor a profile escalates them. A profile may still
-    // suppress them.
+    // mark them expected.
     const escalable =
       w.code !== WARNING_CODES.DICOM_PARSE_STOPPED_BEFORE_TAG &&
       w.code !== WARNING_CODES.DICOM_CHARSET_ASSUMED;
     // Global strict mode escalates every other Tier-2 code, overriding any
     // profile posture.
     if (ctx.strict && escalable) escalate(w);
-    // Profile posture: suppress drops a tolerated warning entirely;
-    // escalate promotes it to a thrown error. `defineProfile` guarantees a
-    // code is never in both sets, so the order between them is immaterial.
+    // Profile posture: expect marks a tolerated warning, which is still
+    // recorded; escalate promotes it to a thrown error. A profile never removes
+    // a warning. `defineProfile` guarantees a code is never in both sets, so the
+    // order between them is immaterial.
+    let recorded = w;
     if (ctx.profile !== undefined) {
-      if (ctx.profile.suppressions.has(w.code)) return;
       if (escalable && ctx.profile.escalations.has(w.code)) escalate(w);
+      if (ctx.profile.expectations.has(w.code)) {
+        recorded = { ...w, expected: true, profile: ctx.profile.name };
+      }
     }
-    ctx.warnings.push(w);
+    ctx.warnings.push(recorded);
     if (ctx.onWarning !== undefined) {
       try {
-        ctx.onWarning(w);
+        ctx.onWarning(recorded);
       } catch {
         // Silent swallow: a noisy handler must not corrupt parser
         // state. Mirrors @cosyte/hl7 sibling.

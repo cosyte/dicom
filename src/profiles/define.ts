@@ -7,9 +7,9 @@
  *
  * A profile composes via `extends` (single parent or an array). Merge rules:
  *   - `lineage` = parents' lineages then this name, de-duplicated in order.
- *   - `escalations` / `suppressions` = set union of parents' and this
+ *   - `escalations` / `expectations` = set union of parents' and this
  *     profile's, with the contradiction guard (a code may not be both
- *     escalated and suppressed) applied to the *merged* result.
+ *     escalated and expected) applied to the *merged* result.
  *   - `privateDictionary` = parents merged left-to-right, then this profile's
  *     entries layered on top (child wins on a `(creator, key)` collision).
  *   - `description` = this profile's, else the first parent that declares one.
@@ -71,6 +71,7 @@ const KNOWN_OPTION_KEYS: ReadonlySet<string> = new Set([
   "name",
   "description",
   "escalate",
+  "expect",
   "suppress",
   "privateTags",
   "extends",
@@ -105,14 +106,27 @@ export type ProfilePrivateTags = Readonly<Record<string, PrivateTagDefinition>>;
  * const lenientCd = defineProfile({
  *   name: "lenient-cd",
  *   description: "Tolerant of conformance-loose archive CDs",
- *   suppress: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
+ *   expect: [WARNING_CODES.DICOM_ODD_LENGTH_VALUE_PADDED],
  * });
  * ```
  */
 export interface DefineProfileOptions {
   readonly name: string;
   readonly description?: string;
+  /** Warning codes the profile throws as a `DicomParseError` instead of recording. */
   readonly escalate?: readonly WarningCode[];
+  /**
+   * Warning codes the profile marks as expected. Such a warning is still recorded on
+   * `ds.warnings` and passed to `onWarning`, with `expected: true` and the profile's name, so
+   * a caller can filter known noise from novel deviations. A profile never removes a warning.
+   */
+  readonly expect?: readonly WarningCode[];
+  /**
+   * The codes to mark as expected, under the name this option had before it stopped removing
+   * warnings. It now does exactly what `expect` does, and the two lists are merged.
+   *
+   * @deprecated Use `expect`. Removed in the next minor release.
+   */
   readonly suppress?: readonly WarningCode[];
   readonly privateTags?: Readonly<Record<string, ProfilePrivateTags>>;
   readonly extends?: Profile | readonly Profile[];
@@ -144,7 +158,10 @@ export function defineProfile(opts: DefineProfileOptions): Profile {
   const parents = normalizeParents(opts.extends);
 
   const selfEscalations = validateCodes(opts.escalate ?? [], "escalate", opts.name);
-  const selfSuppressions = validateCodes(opts.suppress ?? [], "suppress", opts.name);
+  const selfExpectations = unionCodes(
+    [validateCodes(opts.expect ?? [], "expect", opts.name)],
+    validateCodes(opts.suppress ?? [], "suppress", opts.name),
+  );
   const selfDictionary = buildSelfDictionary(opts.privateTags ?? {}, opts.name);
 
   const lineage = mergeLineage(parents, opts.name);
@@ -152,11 +169,11 @@ export function defineProfile(opts: DefineProfileOptions): Profile {
     parents.map((p) => p.escalations),
     selfEscalations,
   );
-  const suppressions = unionCodes(
-    parents.map((p) => p.suppressions),
-    selfSuppressions,
+  const expectations = unionCodes(
+    parents.map((p) => p.expectations),
+    selfExpectations,
   );
-  assertNoContradiction(escalations, suppressions, opts.name);
+  assertNoContradiction(escalations, expectations, opts.name);
   const privateDictionary = mergeDictionaries(parents, selfDictionary);
   const description = resolveDescription(parents, opts.description);
 
@@ -165,7 +182,8 @@ export function defineProfile(opts: DefineProfileOptions): Profile {
     name: opts.name,
     lineage: Object.freeze(lineage),
     escalations,
-    suppressions,
+    expectations,
+    suppressions: expectations,
     privateDictionary,
   };
   if (description !== undefined) profile.description = description;
@@ -199,7 +217,7 @@ function validateOptionKeys(opts: DefineProfileOptions): void {
 
 function validateCodes(
   codes: readonly WarningCode[],
-  field: "escalate" | "suppress",
+  field: "escalate" | "expect" | "suppress",
   name: string,
 ): ReadonlySet<WarningCode> {
   const out = new Set<WarningCode>();
@@ -254,13 +272,13 @@ function buildSelfDictionary(
 
 function assertNoContradiction(
   escalations: ReadonlySet<WarningCode>,
-  suppressions: ReadonlySet<WarningCode>,
+  expectations: ReadonlySet<WarningCode>,
   name: string,
 ): void {
   for (const code of escalations) {
-    if (suppressions.has(code)) {
+    if (expectations.has(code)) {
       throw new ProfileDefinitionError(
-        `Profile "${name}" both escalates and suppresses "${code}"; a warning code can be one or the other, not both.`,
+        `Profile "${name}" both escalates and expects "${code}"; a warning code can be one or the other, not both.`,
         name,
       );
     }
@@ -351,7 +369,7 @@ function describeProfile(profile: Profile): string {
     `profile "${profile.name}"`,
     `lineage [${profile.lineage.join(" → ")}]`,
     `escalations ${String(profile.escalations.size)}`,
-    `suppressions ${String(profile.suppressions.size)}`,
+    `expected ${String(profile.expectations.size)}`,
     `private ${String(entryCount)} tag(s) across ${String(creatorCount)} creator(s)`,
   ];
   return parts.join("; ");

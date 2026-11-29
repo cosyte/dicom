@@ -228,8 +228,9 @@ See [Troubleshooting](./troubleshooting.md) for the full symptom table and the l
 ## Escalate when you want strictness
 
 The tolerance posture is not fixed. A [source profile](./spec-notes-profiles.md) can **escalate** chosen
-warning codes to a thrown error (a stricter gate for a trusted sender) or **suppress** benign,
-high-volume codes for a known-quirky source, without ever loosening a correct decode. The built-in
+warning codes to a thrown error (a stricter gate for a trusted sender) or mark benign,
+high-volume codes **expected** for a known-quirky source, without ever loosening a correct decode
+or removing a warning. The built-in
 `profiles.strict` and `profiles.lenient` are the two ends of that dial.
 
 `ParseOptions` is the per-call form of the same dial, and every field is optional:

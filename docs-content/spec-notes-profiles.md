@@ -52,13 +52,16 @@ default:
 
 - **Escalations**: chosen Tier-2 warning codes promoted to a thrown `DicomParseError`, a stricter
   posture for a trusted sender.
-- **Suppressions**: benign, high-volume warning codes silenced for a known-quirky source.
+- **Expectations**: benign, high-volume warning codes a known-quirky source is expected to raise.
+  A profile never removes a warning: an expected one stays on `ds.warnings` and still reaches
+  `onWarning`, with `expected: true` and the profile's `name`, so you can filter known noise from
+  novel deviations with `ds.warnings.filter((w) => w.expected !== true)`.
 
 ## The five built-ins
 
 Five profiles ship under the frozen `profiles` namespace: `ge`, `siemens`, `philips` (vendor
 overlays) and `strict` / `lenient` (posture presets). They are the [tolerance dial](./spec-notes-tolerance.md)
-made concrete: `strict` escalates, `lenient` suppresses.
+made concrete: `strict` escalates, `lenient` marks cosmetic codes expected.
 
 ## Build your own
 
@@ -87,14 +90,14 @@ never turn a right answer into a wrong one.
 
 ## The exported shapes
 
-| Export                   | What it is                                                                                                                                                        |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Profile`                | The frozen profile itself, as `parseDicom` and `deidentify` accept it.                                                                                            |
-| `defineProfile`          | Builds one from a validated options object.                                                                                                                       |
-| `DefineProfileOptions`   | Those options: `name` (the only required field), `description`, `escalate`, `suppress`, `privateTags`, and `extends` (one profile or several, composed in order). |
-| `ProfilePrivateTags`     | The per-creator overlay: a map of canonical `"GGGGxxLL"` key to `PrivateTagDefinition`, keyed under the private-creator string it belongs to.                     |
-| `PrivateTagDefinition`   | One private element's declaration: its `vr`, `keyword` and human-readable `name`.                                                                                 |
-| `ProfileDefinitionError` | Thrown by `defineProfile` for an invalid definition (an unknown warning code to escalate, a malformed private-tag key). An author-time error, never a file error. |
+| Export                   | What it is                                                                                                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Profile`                | The frozen profile itself, as `parseDicom` and `deidentify` accept it.                                                                                                                                        |
+| `defineProfile`          | Builds one from a validated options object.                                                                                                                                                                   |
+| `DefineProfileOptions`   | Those options: `name` (the only required field), `description`, `escalate`, `expect`, `privateTags`, and `extends` (one profile or several, composed in order). `suppress` is a deprecated name for `expect`. |
+| `ProfilePrivateTags`     | The per-creator overlay: a map of canonical `"GGGGxxLL"` key to `PrivateTagDefinition`, keyed under the private-creator string it belongs to.                                                                 |
+| `PrivateTagDefinition`   | One private element's declaration: its `vr`, `keyword` and human-readable `name`.                                                                                                                             |
+| `ProfileDefinitionError` | Thrown by `defineProfile` for an invalid definition (an unknown warning code to escalate, a malformed private-tag key). An author-time error, never a file error.                                             |
 
 **A profile's declared VR is a second authority, and it is not a license over what a value nests.**
 PS3.15 §E.3.10 lets a de-identifier retain a private _Attribute_ it knows to be safe; it does not let

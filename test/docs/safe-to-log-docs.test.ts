@@ -538,6 +538,8 @@ const SAFE_TEXT = new Set([
   "Element.privateCreator",
   // Built by code from a frozen registry.
   "DicomParseWarning.message",
+  // The name the caller gave the profile that expected the warning.
+  "DicomParseWarning.profile",
   "PatientIssue.message",
   // The view's own tag constant.
   "PatientIssue.tag",

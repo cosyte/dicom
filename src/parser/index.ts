@@ -17,7 +17,7 @@
  *   8. The result is assembled into a structural {@link Dataset}.
  *
  * A source/vendor `Profile` is wired in through `ParseOptions.profile`:
- * its `escalations` / `suppressions` reshape Tier-2 emission at the
+ * its `escalations` / `expectations` reshape Tier-2 emission at the
  * {@link makeEmitter} chokepoint, and its private-dictionary overlay resolves
  * the Implicit VR of vendor private data elements.
  *
