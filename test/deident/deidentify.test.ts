@@ -288,7 +288,7 @@ describe("deidentify - Retain / Clean options", () => {
       expect.unreachable("an unknown option must be rejected");
     } catch (e) {
       expect(e).toBeInstanceOf(DeidentifyError);
-      expect((e as DeidentifyError).code).toBe("INVALID_OPTIONS");
+      expect((e as DeidentifyError).code).toBe("DICOM_DEIDENT_INVALID_OPTIONS");
     }
   });
 
@@ -325,7 +325,7 @@ describe("PS3.15 E.3.6: the two Retain Longitudinal Temporal Options are mutuall
       expect.unreachable("both temporal options in one call must be rejected");
     } catch (e) {
       expect(e).toBeInstanceOf(DeidentifyError);
-      expect((e as DeidentifyError).code).toBe("INVALID_OPTIONS");
+      expect((e as DeidentifyError).code).toBe("DICOM_DEIDENT_INVALID_OPTIONS");
     }
   });
 

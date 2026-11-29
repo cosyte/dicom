@@ -372,7 +372,7 @@ describe("serializeDicom - Implicit-LE defined-length SQ reconstruction", () => 
     // value-only slice (only undefined-length SQ keeps a full span), so the
     // writer must reconstruct the group+element+length header - a verbatim
     // blit would drop it and the re-parse would hit the SQ item bytes as the
-    // dataset root, throwing INVALID_FILE_META. See element.ts isFullSpanElement.
+    // dataset root, throwing DICOM_INVALID_FILE_META. See element.ts isFullSpanElement.
     const buf = buildDicom({
       transferSyntax: TS_IMPLICIT_LE,
       elements: [
@@ -621,20 +621,20 @@ describe("serializeDicom - non-modeled File Meta round-trip (lossless)", () => {
 });
 
 describe("serializeDicom - error taxonomy", () => {
-  it("throws MISSING_TRANSFER_SYNTAX when the dataset has no File Meta", () => {
+  it("throws DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX when the dataset has no File Meta", () => {
     const ds = new Dataset({ warnings: [], elements: new Map() });
     expect(() => serializeDicom(ds)).toThrow(DicomSerializeError);
     try {
       serializeDicom(ds);
     } catch (err) {
-      expect((err as DicomSerializeError).code).toBe("MISSING_TRANSFER_SYNTAX");
+      expect((err as DicomSerializeError).code).toBe("DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX");
     }
   });
 
   // The JPIP Referenced syntaxes are read, never written: outside both the
   // native and the section A.4 sets the writer accepts.
   it.each(JPIP_SET)(
-    "throws UNSUPPORTED_TRANSFER_SYNTAX and returns no bytes for a Dataset parsed under JPIP %s",
+    "throws DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX and returns no bytes for a Dataset parsed under JPIP %s",
     (uid) => {
       const ds = parseDicom(jpipObject({ transferSyntax: uid }));
       expect(ds.fileMeta?.transferSyntaxUID).toBe(uid);
@@ -647,7 +647,9 @@ describe("serializeDicom - error taxonomy", () => {
       }
       expect(out).toBeUndefined();
       expect(thrown).toBeInstanceOf(DicomSerializeError);
-      expect((thrown as DicomSerializeError).code).toBe("UNSUPPORTED_TRANSFER_SYNTAX");
+      expect((thrown as DicomSerializeError).code).toBe(
+        "DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX",
+      );
     },
   );
 });

@@ -2,8 +2,9 @@
  * Fatal error taxonomy for the `@cosyte/dicom` parser pipeline.
  *
  * Two rules hold the taxonomy in place:
- *   - `FATAL_CODES` is a frozen `as const` registry with EXACTLY four codes;
- *     anything less severe MUST be a Tier-2 warning.
+ *   - `FATAL_CODES` is a frozen `as const` registry: four structural codes
+ *     (anything less severe MUST be a Tier-2 warning) and three for a caller
+ *     mistake refused before or while reading (an option, a source, a limit).
  *   - `DicomParseError` carries `code` (a `FatalCode`, or the `WarningCode`
  *     of an escalated warning), `byteOffset`, `offsetFrame`, and an optional
  *     `contextPath`. It carries no byte of the input. The thrown `Error.message` is formatted
@@ -30,17 +31,23 @@ import { type WarningCode } from "./warnings.js";
  * try {
  *   parseDicom(Buffer.alloc(0));
  * } catch (err) {
- *   if (err instanceof DicomParseError && err.code === FATAL_CODES.EMPTY_INPUT) {
+ *   if (err instanceof DicomParseError && err.code === FATAL_CODES.DICOM_EMPTY_INPUT) {
  *     // handle empty input
  *   }
  * }
  * ```
  */
 export const FATAL_CODES = {
-  NOT_DICOM_PART_10: "NOT_DICOM_PART_10",
-  INVALID_FILE_META: "INVALID_FILE_META",
-  UNSUPPORTED_TRANSFER_SYNTAX: "UNSUPPORTED_TRANSFER_SYNTAX",
-  EMPTY_INPUT: "EMPTY_INPUT",
+  DICOM_NOT_PART_10: "DICOM_NOT_PART_10",
+  DICOM_INVALID_FILE_META: "DICOM_INVALID_FILE_META",
+  DICOM_UNSUPPORTED_TRANSFER_SYNTAX: "DICOM_UNSUPPORTED_TRANSFER_SYNTAX",
+  DICOM_EMPTY_INPUT: "DICOM_EMPTY_INPUT",
+  /** An option the call does not take, refused before a byte is read. */
+  DICOM_INVALID_OPTION: "DICOM_INVALID_OPTION",
+  /** A `readDicomHeader` source, or a chunk of one, that is not bytes. */
+  DICOM_INVALID_SOURCE: "DICOM_INVALID_SOURCE",
+  /** `readDicomHeader` read `maxBytes` without reaching the tag it stops before. */
+  DICOM_HEADER_LIMIT_REACHED: "DICOM_HEADER_LIMIT_REACHED",
 } as const;
 
 /**
@@ -63,9 +70,9 @@ export const FATAL_CODES = {
  * import type { FatalCode } from "@cosyte/dicom";
  * function describe(code: FatalCode): string {
  *   switch (code) {
- *     case "EMPTY_INPUT":
+ *     case "DICOM_EMPTY_INPUT":
  *       return "input was empty";
- *     case "NOT_DICOM_PART_10":
+ *     case "DICOM_NOT_PART_10":
  *       return "input is not a DICOM Part 10 file";
  *     default:
  *       return `cannot read: ${code}`;
@@ -275,7 +282,7 @@ export function fileOffsetIn(frame: ParseFrame, offset: number): number | undefi
  * try {
  *   parseDicom(buffer);
  * } catch (err) {
- *   if (err instanceof DicomParseError && err.code === "NOT_DICOM_PART_10") {
+ *   if (err instanceof DicomParseError && err.code === "DICOM_NOT_PART_10") {
  *     // err.byteOffset, err.offsetFrame, err.contextPath
  *     if (err.offsetFrame !== OFFSET_FRAMES.INPUT) {
  *       // `byteOffset` counts from somewhere inside the file, not from its start.
@@ -292,10 +299,10 @@ export function fileOffsetIn(frame: ParseFrame, offset: number): number | undefi
  * } catch (err) {
  *   if (err instanceof DicomParseError) {
  *     switch (err.code) {
- *       case "EMPTY_INPUT":
- *       case "NOT_DICOM_PART_10":
- *       case "INVALID_FILE_META":
- *       case "UNSUPPORTED_TRANSFER_SYNTAX":
+ *       case "DICOM_EMPTY_INPUT":
+ *       case "DICOM_NOT_PART_10":
+ *       case "DICOM_INVALID_FILE_META":
+ *       case "DICOM_UNSUPPORTED_TRANSFER_SYNTAX":
  *         // a Tier-3 fatal: the input could not be read
  *         break;
  *       default:

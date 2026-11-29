@@ -212,9 +212,11 @@ describe("parseDicom with stopBeforeTag", () => {
   it("refuses a stop tag that is not eight hexadecimal digits, without echoing it", () => {
     expect(() =>
       parseDicom(file(EXPLICIT_LE), { stopBeforeTag: 0x7fe00010 as unknown as string }),
-    ).toThrow(TypeError);
+    ).toThrow(/^\[DICOM_INVALID_OPTION\]/u);
     for (const bad of ["7FE0001", "7FE0,0010", "(7FE0,0010)", "", "7FE00010 ", "GGGGGGGG"]) {
-      expect(() => parseDicom(file(EXPLICIT_LE), { stopBeforeTag: bad })).toThrow(TypeError);
+      expect(() => parseDicom(file(EXPLICIT_LE), { stopBeforeTag: bad })).toThrow(
+        /^\[DICOM_INVALID_OPTION\]/u,
+      );
     }
     try {
       parseDicom(file(EXPLICIT_LE), { stopBeforeTag: "NOT-A-TAG-TOKEN" });

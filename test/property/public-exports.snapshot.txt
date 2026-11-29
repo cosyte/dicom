@@ -20,6 +20,7 @@ DEIDENTIFICATION_METHOD_CODES
 DEIDENTIFY_ERROR_CODES
 DEIDENTIFY_OPTIONS
 DICOM_JSON_ERROR_CODES
+DICOM_PROFILE_ERROR_CODES
 Dataset
 DateParts
 DefineProfileOptions
@@ -45,6 +46,7 @@ DicomJsonValue
 DicomParseError
 DicomParseWarning
 DicomPosition
+DicomProfileErrorCode
 DicomSerializeError
 DicomTime
 DicomValue

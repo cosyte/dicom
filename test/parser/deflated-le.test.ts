@@ -11,7 +11,7 @@
  *   - Decompression-bomb mitigation (256 MiB cap; tested
  *     against a 1 KiB cap via `parseDeflatedLEWithCap` for tractability).
  *   - Stream-corruption mitigation (random non-deflate bytes
- *     throw `INVALID_FILE_META`, NOT a raw zlib `RangeError`).
+ *     throw `DICOM_INVALID_FILE_META`, NOT a raw zlib `RangeError`).
  *   - `inflateRawSync` invariant (NOT `inflateSync`) - verified by the
  *     symmetry of the round-trip test (encoder uses `deflateRawSync`,
  *     parser must use `inflateRawSync` for the round-trip to succeed) +
@@ -156,7 +156,7 @@ describe("parseDeflatedLE - strict-mode escalation through inner emit", () => {
 });
 
 describe("parseDeflatedLE - decompression-bomb cap", () => {
-  it("throws INVALID_FILE_META when inflated output exceeds the cap", () => {
+  it("throws DICOM_INVALID_FILE_META when inflated output exceeds the cap", () => {
     // Build a payload whose inflation exceeds a 1 KiB cap. ~2 KiB of
     // identical bytes deflates to a tiny buffer (the classic deflate-bomb
     // shape).
@@ -174,7 +174,7 @@ describe("parseDeflatedLE - decompression-bomb cap", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(DicomParseError);
       const e = err as DicomParseError;
-      expect(e.code).toBe(FATAL_CODES.INVALID_FILE_META);
+      expect(e.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
       expect(e.message).toMatch(/exceeds/i);
       expect(e.message).toMatch(/1024/);
       expect(e.byteOffset).toBe(64);
@@ -183,7 +183,7 @@ describe("parseDeflatedLE - decompression-bomb cap", () => {
 });
 
 describe("parseDeflatedLE - stream corruption", () => {
-  it("throws INVALID_FILE_META on random non-deflate bytes (NOT a raw zlib error)", () => {
+  it("throws DICOM_INVALID_FILE_META on random non-deflate bytes (NOT a raw zlib error)", () => {
     const garbage = Buffer.from([
       0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
       0x0f,
@@ -200,12 +200,12 @@ describe("parseDeflatedLE - stream corruption", () => {
     }
     expect(caught).toBeInstanceOf(DicomParseError);
     const e = caught as DicomParseError;
-    expect(e.code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect(e.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
     expect(e.message).toMatch(/inflate/i);
     expect(e.byteOffset).toBe(32);
   });
 
-  it("throws INVALID_FILE_META end-to-end through parseDicom for corrupted deflated payload", () => {
+  it("throws DICOM_INVALID_FILE_META end-to-end through parseDicom for corrupted deflated payload", () => {
     // Build a valid Part 10 + File Meta header pointing at Deflated Explicit VR LE, but
     // append non-deflate gibberish as the dataset payload.
     const valid = buildDicom({

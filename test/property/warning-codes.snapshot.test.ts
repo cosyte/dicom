@@ -93,16 +93,19 @@ describe("dicom public API: FATAL_CODES surface is stable", () => {
   it("the sorted set of Tier-3 fatal codes matches the locked snapshot", () => {
     expect(sortedCodeSet(FATAL_CODES)).toMatchInlineSnapshot(`
       [
-        "EMPTY_INPUT",
-        "INVALID_FILE_META",
-        "NOT_DICOM_PART_10",
-        "UNSUPPORTED_TRANSFER_SYNTAX",
+        "DICOM_EMPTY_INPUT",
+        "DICOM_HEADER_LIMIT_REACHED",
+        "DICOM_INVALID_FILE_META",
+        "DICOM_INVALID_OPTION",
+        "DICOM_INVALID_SOURCE",
+        "DICOM_NOT_PART_10",
+        "DICOM_UNSUPPORTED_TRANSFER_SYNTAX",
       ]
     `);
   });
 
-  it("there are exactly 4 Tier-3 fatal codes (locked per PROJECT.md)", () => {
-    expect(Object.keys(FATAL_CODES)).toHaveLength(4);
+  it("there are exactly 7 fatal codes", () => {
+    expect(Object.keys(FATAL_CODES)).toHaveLength(7);
   });
 
   it("FATAL_CODES keys equal their values (registry self-consistency)", () => {

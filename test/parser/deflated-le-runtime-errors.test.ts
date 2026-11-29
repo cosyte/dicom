@@ -83,7 +83,7 @@ describe("parseDeflatedLE - inflate failures from other runtimes", () => {
     const err = fatalWhenInflateThrows(
       new RangeError('The value of "maxOutputLength" is out of range: SECRET-NAME'),
     );
-    expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
     expect(err.message).toContain("Inflated Deflated TS payload exceeds 1024-byte cap.");
     expect(err.message).not.toContain("SECRET-NAME");
     expect(err.byteOffset).toBe(64);
@@ -102,7 +102,7 @@ describe("parseDeflatedLE - inflate failures from other runtimes", () => {
 
   it("a thrown value with no message is an inflate failure naming only a known zlib code", () => {
     const err = fatalWhenInflateThrows({ code: "Z_DATA_ERROR" });
-    expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
     expect(err.message).toContain("(zlib error code: Z_DATA_ERROR)");
   });
 

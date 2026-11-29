@@ -23,7 +23,7 @@
  * old short-form read took the carrier's length from the two bytes section 7.1.2
  * reserves, got `0`, and resumed inside the 32-bit VL field - so what happened
  * next depended on the payload's own bytes. Sometimes a whole-object
- * `INVALID_FILE_META`; sometimes a **clean parse into a tree the sender did not
+ * `DICOM_INVALID_FILE_META`; sometimes a **clean parse into a tree the sender did not
  * write**, with a zero-length carrier plus an element manufactured out of the
  * payload and, under Explicit VR BE, **no warning on either channel**
  * (`long-payload-tiles` in `scripts/measure-unrecognized-vr.ts`).
@@ -263,7 +263,10 @@ describe("PS3.5 2026c section 6.2 - an unrecognized Explicit VR is long-form", (
       expect(() =>
         parseDicom(fixture(ts, { vr: FUTURE_VR, form: "long", value: ABCD, declared: 0x10_0000 })),
       ).toThrow(
-        expect.objectContaining({ code: "INVALID_FILE_META", byteOffset: carrierAt }) as Error,
+        expect.objectContaining({
+          code: "DICOM_INVALID_FILE_META",
+          byteOffset: carrierAt,
+        }) as Error,
       );
     });
 
@@ -278,7 +281,10 @@ describe("PS3.5 2026c section 6.2 - an unrecognized Explicit VR is long-form", (
           fixture(ts, { vr: FUTURE_VR, form: "long", value: ABCD, declared: 0xffff_ffff }),
         ),
       ).toThrow(
-        expect.objectContaining({ code: "INVALID_FILE_META", byteOffset: carrierAt }) as Error,
+        expect.objectContaining({
+          code: "DICOM_INVALID_FILE_META",
+          byteOffset: carrierAt,
+        }) as Error,
       );
     });
 

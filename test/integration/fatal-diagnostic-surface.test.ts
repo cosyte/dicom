@@ -290,7 +290,7 @@ const REGISTRY_PATTERNS: readonly RegExp[] = Object.values(FATAL_MESSAGES).map((
     .replace(/\\\{zlib\\\}/gu, "(?:[A-Z0-9_]+|<withheld>)")
     .replace(/\\\{ts\\\}/gu, "(?:Transfer Syntax .+|The Transfer Syntax UID)")
     .replace(/\\\{n\\\}/gu, "\\d+");
-  // `NOT_DICOM_PART_10` carries digits, so the code class is not `[A-Z_]+`.
+  // `DICOM_NOT_PART_10` carries digits, so the code class is not `[A-Z_]+`.
   // The suffix carries the frame now (the tenth instance): an offset with no
   // coordinate system is not a locator, so `offsetFrame` is published beside it
   // in the message as well as on the class. The frame class is the closed
@@ -1059,7 +1059,7 @@ describe("PHI: Tier-3 fatal messages carry no document bytes", () => {
     // THE CLOSURE. Three positions inside the Item, three different shifts.
     for (const lead of [0, 24, 40]) {
       const err = fatalFrom(overDeclareInsideAnItem(lead).raw);
-      expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
+      expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
       expect(err.byteOffset, `lead ${String(lead)}`).toBe(lead);
       expect(recovered(err.message, err.byteOffset), `lead ${String(lead)}`).toStrictEqual([]);
       expect(leaksIn(err.message, overDeclareInsideAnItem(lead).payload)).toStrictEqual([]);
@@ -1287,7 +1287,7 @@ describe("PHI: Tier-3 fatal messages carry no document bytes", () => {
 
     for (const cut of [2, 4, 6, 8, 10]) {
       const err = fatalFrom(whole.subarray(0, whole.length - cut));
-      expect(err.code, `cut ${String(cut)}`).toBe(FATAL_CODES.INVALID_FILE_META);
+      expect(err.code, `cut ${String(cut)}`).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
       expect(err.message, `cut ${String(cut)}`).toContain(
         FATAL_MESSAGES.ELEMENT_LENGTH_EXCEEDS_BUFFER.message,
       );
@@ -1527,7 +1527,7 @@ describe("PHI: a byteOffset names the frame it is counted in", () => {
     expect(digitRuns(wouldPublish).map(Number)).toContain(ITEM_SLICE_STARTS_AT);
   });
 
-  it("no fatal carries a byte of the input, UNSUPPORTED_TRANSFER_SYNTAX included", () => {
+  it("no fatal carries a byte of the input, DICOM_UNSUPPORTED_TRANSFER_SYNTAX included", () => {
     // `unsupportedTransferSyntax` once put PS3.6's own NAME for the UID in the
     // snippet slot, and every other fatal 16 bytes of the input. The slot is
     // now empty on both, and the name is in the message.
@@ -1545,7 +1545,7 @@ describe("PHI: a byteOffset names the frame it is counted in", () => {
     expect(unsupported.includes(Buffer.from(NAME, "latin1"))).toBe(true);
 
     const err = fatalFrom(unsupported);
-    expect(err.code).toBe(FATAL_CODES.UNSUPPORTED_TRANSFER_SYNTAX);
+    expect(err.code).toBe(FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX);
     expect(err.offsetFrame).toBe(OFFSET_FRAMES.INPUT);
     expect(err.snippet).toBe("");
     expect(err.message).toContain("SMPTE ST 2110-20 Uncompressed Progressive Active Video");

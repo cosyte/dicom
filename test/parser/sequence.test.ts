@@ -166,7 +166,7 @@ describe("parseSequence - nesting-depth cap", () => {
     expect(ctx.nestingDepth).toBe(63);
   });
 
-  it("throws INVALID_FILE_META at depth 65", () => {
+  it("throws DICOM_INVALID_FILE_META at depth 65", () => {
     const ctx = makeContext(Buffer.alloc(0));
     ctx.nestingDepth = 64; // After the next push, depth = 65 → exceeds limit.
     const emit = makeEmit(ctx);
@@ -182,7 +182,7 @@ describe("parseSequence - nesting-depth cap", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(DicomParseError);
       if (err instanceof DicomParseError) {
-        expect(err.code).toBe("INVALID_FILE_META");
+        expect(err.code).toBe("DICOM_INVALID_FILE_META");
         expect(err.message).toContain("depth exceeds 64");
       }
     }
@@ -391,7 +391,7 @@ describe("parseSequence - encapsulated pixel data", () => {
     ]);
   });
 
-  it("throws INVALID_FILE_META when a fragment declares more bytes than remain", () => {
+  it("throws DICOM_INVALID_FILE_META when a fragment declares more bytes than remain", () => {
     // A fragment item header claims 64 bytes of pixel data but only a few
     // follow - the bounds check must reject it rather than
     // over-reading past the buffer.
@@ -421,7 +421,7 @@ describe("parseSequence - encapsulated pixel data", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(DicomParseError);
       if (err instanceof DicomParseError) {
-        expect(err.code).toBe("INVALID_FILE_META");
+        expect(err.code).toBe("DICOM_INVALID_FILE_META");
         expect(err.message).toMatch(/fragment/);
       }
     }
@@ -429,7 +429,7 @@ describe("parseSequence - encapsulated pixel data", () => {
 });
 
 describe("parseSequence - truncated input", () => {
-  it("throws DicomParseError(INVALID_FILE_META) on truncated item header", () => {
+  it("throws DicomParseError(DICOM_INVALID_FILE_META) on truncated item header", () => {
     // Just half of an item header - 4 bytes instead of 8.
     const buffer = Buffer.from([0xfe, 0xff, 0x00, 0xe0]);
     const ctx = makeContext(buffer);
@@ -442,7 +442,7 @@ describe("parseSequence - truncated input", () => {
     expect(() => parseSequence(buffer, 0, ctx, emit, opts)).toThrow(DicomParseError);
   });
 
-  it("throws INVALID_FILE_META when defined-length item exceeds buffer", () => {
+  it("throws DICOM_INVALID_FILE_META when defined-length item exceeds buffer", () => {
     // Item header declares 999 bytes but only 0 bytes follow.
     const buffer = buildItemHeader(999, true);
     const ctx = makeContext(buffer);
@@ -458,7 +458,7 @@ describe("parseSequence - truncated input", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(DicomParseError);
       if (err instanceof DicomParseError) {
-        expect(err.code).toBe("INVALID_FILE_META");
+        expect(err.code).toBe("DICOM_INVALID_FILE_META");
       }
     }
   });

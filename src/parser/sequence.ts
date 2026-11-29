@@ -32,11 +32,11 @@
  * Threat model:
  *   - Buffer over-read on truncated input. All `cursor.slice(N)`
  *     and `cursor.position + N > buffer.length` paths throw
- *     `DicomParseError(INVALID_FILE_META)` with the header offset.
+ *     `DicomParseError(DICOM_INVALID_FILE_META)` with the header offset.
  *     RangeError-from-cursor is caught and re-thrown.
  *   - Stack overflow via deeply-nested SQ. `ctx.nestingDepth`
  *     increments on entry and decrements on exit; on exceed 64, throws
- *     `DicomParseError(INVALID_FILE_META, 'SQ nesting depth exceeds 64',
+ *     `DicomParseError(DICOM_INVALID_FILE_META, 'SQ nesting depth exceeds 64',
  *     ...)`.
  *   - CPU DoS via pathological CP-246. tryParseUnAsSQ caps
  *     attempts at the same nesting-depth limit; on parse failure, state
@@ -102,7 +102,7 @@ const TO_ITEM_DELIMITER = Object.freeze({ stopOnItemDelim: true });
 
 /**
  * Hard cap on SQ nesting depth. Exceeding this throws
- * `DicomParseError(INVALID_FILE_META, 'SQ nesting depth exceeds 64', ...)`.
+ * `DicomParseError(DICOM_INVALID_FILE_META, 'SQ nesting depth exceeds 64', ...)`.
  *
  * @internal
  */

@@ -119,8 +119,9 @@ describe("makeEmitter", () => {
   });
 
   it("FATAL_CODES are not subject to chokepoint - emit only operates on DicomParseWarning", () => {
-    // Type-level check: FatalCode and WarningCode are disjoint string literal
-    // unions. Runtime smoke: registry has exactly 4 fatal codes.
-    expect(Object.keys(FATAL_CODES)).toHaveLength(4);
+    // FatalCode and WarningCode are disjoint string literal unions: no code
+    // string sits in both registries.
+    const warnings = new Set<string>(Object.values(WARNING_CODES));
+    for (const code of Object.values(FATAL_CODES)) expect(warnings.has(code)).toBe(false);
   });
 });

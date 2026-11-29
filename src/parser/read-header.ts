@@ -10,6 +10,7 @@ import { Buffer } from "node:buffer";
 
 import { fsPromisesModule } from "../builtins.js";
 import { type Dataset } from "../dataset/dataset.js";
+import { callerMistake } from "./fatals.js";
 import { parseDicom, parseDicomStopping } from "./index.js";
 import { stopTagNumber } from "./stop.js";
 import { type ParseOptions } from "./types.js";
@@ -82,7 +83,7 @@ export interface ReadDicomHeaderOptions extends ParseOptions {
   /**
    * The most bytes of the source read into memory, a positive whole number. When the stop is not
    * found within them and the source goes on past them, the read ends and `readDicomHeader` throws
-   * a `RangeError`; a source no longer than the limit is read as without one. One byte past the
+   * a `DicomParseError` coded `DICOM_HEADER_LIMIT_REACHED`; a source no longer than the limit is read as without one. One byte past the
    * limit is read from a file, to learn whether it goes on; a stream's chunk that crosses the limit
    * is cut there, though the stream itself made the whole chunk.
    *
@@ -129,7 +130,7 @@ interface ByteReader {
  * file in memory.
  *
  * `options.maxBytes` bounds what is read: past it, with the stop not found, the read ends with a
- * `RangeError`. Set it for a source you do not trust.
+ * `DicomParseError` coded `DICOM_HEADER_LIMIT_REACHED`. Set it for a source you do not trust.
  *
  * @example
  * ```ts
@@ -214,9 +215,7 @@ export async function readHeaderFrom(
       if (total >= limit) {
         // At the limit without the stop: a source that ends here is parsed whole, as without one.
         if (!past && (await reader.next(1)) === undefined) return parseDicom(bytes, parseOptions);
-        throw new RangeError(
-          `readDicomHeader read maxBytes (${String(limit)}) bytes of the source without reaching the tag it stops before.`,
-        );
+        throw callerMistake("HEADER_LIMIT_REACHED", limit);
       }
       want = total * 2;
     }
@@ -229,9 +228,7 @@ export async function readHeaderFrom(
 function byteLimit(maxBytes: unknown): number {
   if (maxBytes === undefined) return Number.POSITIVE_INFINITY;
   if (typeof maxBytes !== "number" || !Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
-    throw new TypeError(
-      "ReadDicomHeaderOptions.maxBytes must be a positive whole number of bytes.",
-    );
+    throw callerMistake("MAX_BYTES_INVALID");
   }
   return maxBytes;
 }
@@ -291,9 +288,7 @@ async function open(source: DicomByteSource): Promise<ByteReader> {
   }
   if (isAsyncIterable(source)) return streamReader(source);
   if (isFileHandle(source)) return handleReader(source, () => Promise.resolve());
-  throw new TypeError(
-    "readDicomHeader reads from a file path, a file URL, a file handle or an async iterable of bytes.",
-  );
+  throw callerMistake("SOURCE_INVALID");
 }
 
 function handleReader(handle: DicomFileHandle, close: () => Promise<void>): ByteReader {
@@ -324,7 +319,7 @@ function streamReader(source: AsyncIterable<Uint8Array>): ByteReader {
         // An empty chunk says nothing about the end; a chunk that is not bytes is refused.
         const chunk: unknown = step.value;
         if (!(chunk instanceof Uint8Array)) {
-          throw new TypeError("readDicomHeader reads a stream of Uint8Array or Buffer chunks.");
+          throw callerMistake("STREAM_CHUNK_INVALID");
         }
         if (chunk.length > 0) return chunk;
       }

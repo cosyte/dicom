@@ -307,7 +307,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
         fileMetaExtraElements: [{ tag: "00020010", vr: "UI", value: val(m) }],
         elements: [],
       }),
-    expectCode: "UNSUPPORTED_TRANSFER_SYNTAX",
+    expectCode: "DICOM_UNSUPPORTED_TRANSFER_SYNTAX",
   },
   {
     name: "(0008,0005) SpecificCharacterSet [CS], sole value",
@@ -715,7 +715,7 @@ const PARSE_SLOTS: readonly DiagnosticSlot<Buffer>[] = [
       // element outright in one case and the whole file in the other.
       return whole.subarray(0, whole.length - 6);
     },
-    expectCode: "INVALID_FILE_META",
+    expectCode: "DICOM_INVALID_FILE_META",
   },
   // ---------------------------------------------------------------------
   // File Meta typed fields. All four reach no diagnostic at all: File Meta is

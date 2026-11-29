@@ -88,7 +88,9 @@ describe("Specific Character Set: one value, no code extensions", () => {
       { tag: "00100010", vr: "PN", value: pn },
       { tag: "00100020", vr: "LO", value: lo },
     ]);
-    expect(refusal(() => toDicomJson(ds))).toBe(DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET);
+    expect(refusal(() => toDicomJson(ds))).toBe(
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET,
+    );
   });
 
   it("refuses an ISO 2022 term, a GB set, or two values, in a Data Set with no text at all", () => {
@@ -109,7 +111,7 @@ describe("Specific Character Set: one value, no code extensions", () => {
       expect(
         refusal(() => toDicomJson(ds)),
         terms,
-      ).toBe(DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET);
+      ).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET);
     }
   });
 
@@ -128,7 +130,9 @@ describe("Specific Character Set: one value, no code extensions", () => {
         ],
       },
     ]);
-    expect(refusal(() => toDicomJson(ds))).toBe(DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET);
+    expect(refusal(() => toDicomJson(ds))).toBe(
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET,
+    );
   });
 
   it("refuses text an Element carries under a set of several values, however it was built", () => {
@@ -143,7 +147,9 @@ describe("Specific Character Set: one value, no code extensions", () => {
       specificCharacterSet: ["", "ISO 2022 IR 87"],
     });
     const ds = new Dataset({ warnings: [], elements: new Map([["00100020", el]]) });
-    expect(refusal(() => toDicomJson(ds))).toBe(DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET);
+    expect(refusal(() => toDicomJson(ds))).toBe(
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET,
+    );
   });
 
   it("keeps the sets it carries: none, empty, ISO_IR 6, each single-byte ISO_IR set and ISO_IR 192", () => {
@@ -208,7 +214,7 @@ describe("Specific Character Set: one value, no code extensions", () => {
         const lost = text?.includes(String.fromCharCode(0xfffd)) === true;
         if (lost) refused += 1;
         expect(code, `${terms} ${byte}`).toBe(
-          lost ? DICOM_JSON_ERROR_CODES.MALFORMED_VALUE : undefined,
+          lost ? DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE : undefined,
         );
         if (!lost) expect(json?.["00104000"]?.Value, `${terms} ${byte}`).toEqual([text]);
       }
@@ -233,10 +239,12 @@ describe("Specific Character Set: one value, no code extensions", () => {
       [0xef, 0x41, 0xbf, 0x41],
       [0xef, 0xbb, 0x41, 0x41],
     ]) {
-      expect(lo(bytes), String(bytes)).toBe(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE);
+      expect(lo(bytes), String(bytes)).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE);
     }
     // UTF-8 decoding drops a byte order mark after the one set aside: refused, never lost.
-    expect(lo([0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf])).toBe(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE);
+    expect(lo([0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf])).toBe(
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE,
+    );
     expect(lo([0xef, 0xbb, 0xbf, 0x41])).toBeUndefined();
   });
 
@@ -256,7 +264,7 @@ describe("Specific Character Set: one value, no code extensions", () => {
       expect(
         refusal(() => fromDicomJson(json, LE)),
         String(value),
-      ).toBe(DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET);
+      ).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET);
     }
     const nested: DicomJsonDataset = {
       "0040A730": {
@@ -265,7 +273,7 @@ describe("Specific Character Set: one value, no code extensions", () => {
       },
     };
     expect(refusal(() => fromDicomJson(nested, LE))).toBe(
-      DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET,
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET,
     );
   });
 });
@@ -281,9 +289,11 @@ describe("control characters: none a VR does not allow", () => {
       expect(
         refusal(() => fromDicomJson(json, LE)),
         String(charset),
-      ).toBe(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE);
+      ).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE);
       const lo: DicomJsonDataset = { "00100020": { vr: "LO", Value: ["\u001b$B;3ED\u001b(B"] } };
-      expect(refusal(() => fromDicomJson(lo, LE))).toBe(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE);
+      expect(refusal(() => fromDicomJson(lo, LE))).toBe(
+        DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE,
+      );
     }
   });
 
@@ -303,7 +313,7 @@ describe("control characters: none a VR does not allow", () => {
         expect(
           refusal(() => fromDicomJson(json as DicomJsonDataset, LE)),
           `${vr} ${c}`,
-        ).toBe(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE);
+        ).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE);
       }
     }
   });
@@ -323,7 +333,7 @@ describe("control characters: none a VR does not allow", () => {
           expect(code, `${vr} ${c}`).toBeUndefined();
           expect(toDicomJson(fromDicomJson(json, LE))[tag]).toEqual({ vr, Value: [text] });
         } else {
-          expect(code, `${vr} ${c}`).toBe(DICOM_JSON_ERROR_CODES.MALFORMED_VALUE);
+          expect(code, `${vr} ${c}`).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE);
         }
       }
     }
@@ -345,7 +355,7 @@ describe("FL and FD negative zero", () => {
       expect(
         refusal(() => toDicomJson(ds)),
         vr,
-      ).toBe(DICOM_JSON_ERROR_CODES.UNREPRESENTABLE_NUMBER);
+      ).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNREPRESENTABLE_NUMBER);
     }
   });
 
@@ -374,7 +384,7 @@ describe("nesting depth and uncoded errors", () => {
         expect(
           refusal(() => fromDicomJson(nested(levels), { ...LE, sequenceLength })),
           `${levels} ${sequenceLength}`,
-        ).toBe(DICOM_JSON_ERROR_CODES.NESTING_TOO_DEEP);
+        ).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_NESTING_TOO_DEEP);
       }
     }
   });
@@ -387,7 +397,7 @@ describe("nesting depth and uncoded errors", () => {
       throw new TypeError("synthetic");
     };
     expect(refusal(() => fromDicomJson(json, { ...LE, resolveBulkData }))).toBe(
-      DICOM_JSON_ERROR_CODES.CONVERSION_FAILED,
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_CONVERSION_FAILED,
     );
   });
 
@@ -397,7 +407,7 @@ describe("nesting depth and uncoded errors", () => {
       throw new RangeError("synthetic");
     };
     expect(refusal(() => toDicomJson(ds, { bulkDataUri }))).toBe(
-      DICOM_JSON_ERROR_CODES.CONVERSION_FAILED,
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_CONVERSION_FAILED,
     );
   });
 
@@ -407,7 +417,9 @@ describe("nesting depth and uncoded errors", () => {
         throw new Error("synthetic");
       },
     } as unknown as DicomJsonDataset;
-    expect(refusal(() => fromDicomJson(json, LE))).toBe(DICOM_JSON_ERROR_CODES.CONVERSION_FAILED);
+    expect(refusal(() => fromDicomJson(json, LE))).toBe(
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_CONVERSION_FAILED,
+    );
     let caught: unknown;
     try {
       fromDicomJson({ "00100020": { vr: "LO", Value: [5] } }, LE);
@@ -415,7 +427,7 @@ describe("nesting depth and uncoded errors", () => {
       caught = err;
     }
     expect(caught).toBeInstanceOf(DicomJsonError);
-    expect((caught as DicomJsonError).code).toBe("INVALID_JSON");
+    expect((caught as DicomJsonError).code).toBe("DICOM_JSON_INVALID_JSON");
     expect((caught as DicomJsonError).tag).toBe("00100020");
   });
 });

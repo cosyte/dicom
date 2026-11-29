@@ -14,6 +14,33 @@
  */
 
 /**
+ * Stable codes for {@link ProfileDefinitionError}: one today,
+ * `DICOM_PROFILE_INVALID_DEFINITION`, for every way a profile definition can be
+ * malformed. The message says which. Treat the set as open.
+ *
+ * @example
+ * ```ts
+ * import { DICOM_PROFILE_ERROR_CODES } from "@cosyte/dicom";
+ * DICOM_PROFILE_ERROR_CODES.DICOM_PROFILE_INVALID_DEFINITION; // "DICOM_PROFILE_INVALID_DEFINITION"
+ * ```
+ */
+export const DICOM_PROFILE_ERROR_CODES = Object.freeze({
+  DICOM_PROFILE_INVALID_DEFINITION: "DICOM_PROFILE_INVALID_DEFINITION",
+} as const);
+
+/**
+ * One of the {@link DICOM_PROFILE_ERROR_CODES} values.
+ *
+ * @example
+ * ```ts
+ * import type { DicomProfileErrorCode } from "@cosyte/dicom";
+ * const code: DicomProfileErrorCode = "DICOM_PROFILE_INVALID_DEFINITION";
+ * ```
+ */
+export type DicomProfileErrorCode =
+  (typeof DICOM_PROFILE_ERROR_CODES)[keyof typeof DICOM_PROFILE_ERROR_CODES];
+
+/**
  * Thrown by `defineProfile()` when the supplied options are invalid.
  *
  * @example
@@ -23,12 +50,15 @@
  *   defineProfile({ name: "" });
  * } catch (err) {
  *   if (err instanceof ProfileDefinitionError) {
+ *     console.error(err.code); // "DICOM_PROFILE_INVALID_DEFINITION"
  *     console.error(err.message); // "Profile name must be a non-empty string."
  *   }
  * }
  * ```
  */
 export class ProfileDefinitionError extends Error {
+  /** Always `DICOM_PROFILE_INVALID_DEFINITION` today; the message says what was malformed. */
+  readonly code: DicomProfileErrorCode = DICOM_PROFILE_ERROR_CODES.DICOM_PROFILE_INVALID_DEFINITION;
   /**
    * The offending profile's `name` when known (`undefined` when the failure
    * is the name itself). Lets callers attribute a composed-lineage failure to

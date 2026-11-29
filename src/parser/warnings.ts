@@ -682,7 +682,7 @@ export function fileMetaGroupLengthMismatch(
  * section 7.1.2 allows ("Undefined Lengths may be used for Data Elements having
  * the Value Representation (VR) Sequence of Items (SQ) and Unknown (UN)"), so
  * every one was a false report. An undefined length the standard does not allow
- * under Explicit VR is refused with a thrown `INVALID_FILE_META`, as before.
+ * under Explicit VR is refused with a thrown `DICOM_INVALID_FILE_META`, as before.
  *
  * @example
  * ```ts
@@ -1172,7 +1172,7 @@ export function parseStoppedBeforeTag(position: DicomPosition, tag: Tag): DicomP
  * read is on the element. What the caller is told is that the fragment list may
  * be short, because nothing in the stream says where the sender meant it to end.
  * A fragment that is itself cut short is not this code: it is the Tier-3
- * `INVALID_FILE_META` for a fragment declaring more bytes than remain.
+ * `DICOM_INVALID_FILE_META` for a fragment declaring more bytes than remain.
  *
  * **The factory takes a position and nothing else.** The fragments are the
  * sender's encoded pixels, their lengths are 32-bit wire reads and the number of

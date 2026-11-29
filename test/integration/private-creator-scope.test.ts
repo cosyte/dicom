@@ -312,7 +312,7 @@ describe("degrading to UN must not cost the whole file", () => {
   // `parseImplicitLE` treated any other resolved VR at 0xFFFFFFFF as a Tier-3
   // fatal. Scoping the reservation turns a private element that a profile
   // resolved to `SQ` off an enclosing block into a `UN`, so the same bytes that
-  // parsed before would have thrown `INVALID_FILE_META` and taken the patient,
+  // parsed before would have thrown `DICOM_INVALID_FILE_META` and taken the patient,
   // the study and every other element with them. PS3.5 section 7.5.1 requires
   // decoders to support both item encodings; losing vendor context is not
   // structural corruption.

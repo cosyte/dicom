@@ -129,7 +129,13 @@ export type {
 
 // === Source/vendor profile surface ===
 
-export { defineProfile, profiles, ProfileDefinitionError } from "./profiles/index.js";
+export {
+  defineProfile,
+  profiles,
+  ProfileDefinitionError,
+  DICOM_PROFILE_ERROR_CODES,
+  type DicomProfileErrorCode,
+} from "./profiles/index.js";
 export type {
   Profile,
   PrivateTagDefinition,

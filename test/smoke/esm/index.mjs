@@ -83,13 +83,13 @@ assert.ok(remap.map("1.2.3").startsWith("2.25."), "UID remap not rooted at 2.25"
 // De-identify options + error taxonomy.
 assert.ok(DEIDENTIFY_OPTIONS.includes("RetainUIDs"), "RetainUIDs option missing");
 assert.strictEqual(
-  DEIDENTIFY_ERROR_CODES.INVALID_OPTIONS,
-  "INVALID_OPTIONS",
+  DEIDENTIFY_ERROR_CODES.DICOM_DEIDENT_INVALID_OPTIONS,
+  "DICOM_DEIDENT_INVALID_OPTIONS",
   "error code mismatch",
 );
-const dErr = new DeidentifyError("smoke", "INVALID_OPTIONS");
+const dErr = new DeidentifyError("smoke", "DICOM_DEIDENT_INVALID_OPTIONS");
 assert.ok(dErr instanceof Error, "DeidentifyError not an Error");
-assert.strictEqual(dErr.code, "INVALID_OPTIONS", "DeidentifyError.code mismatch");
+assert.strictEqual(dErr.code, "DICOM_DEIDENT_INVALID_OPTIONS", "DeidentifyError.code mismatch");
 
 // Stable code registries present on the published surface.
 assert.strictEqual(
@@ -97,15 +97,15 @@ assert.strictEqual(
   "DICOM_MISSING_PREAMBLE",
   "warning code mismatch",
 );
-assert.strictEqual(FATAL_CODES.NOT_DICOM_PART_10, "NOT_DICOM_PART_10", "fatal code mismatch");
+assert.strictEqual(FATAL_CODES.DICOM_NOT_PART_10, "DICOM_NOT_PART_10", "fatal code mismatch");
 assert.strictEqual(
-  SERIALIZE_ERROR_CODES.MISSING_TRANSFER_SYNTAX,
-  "MISSING_TRANSFER_SYNTAX",
+  SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX,
+  "DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX",
   "serialize error code mismatch",
 );
 assert.strictEqual(
-  VALUE_ERROR_CODES.FRAME_INDEX_OUT_OF_RANGE,
-  "FRAME_INDEX_OUT_OF_RANGE",
+  VALUE_ERROR_CODES.DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE,
+  "DICOM_VALUE_FRAME_INDEX_OUT_OF_RANGE",
   "value error code mismatch",
 );
 

@@ -159,7 +159,7 @@ describe("parseFileMeta - group-length handling", () => {
 });
 
 describe("parseFileMeta - required TS UID", () => {
-  it("throws INVALID_FILE_META in lenient mode when (0002,0010) Transfer Syntax UID is missing", () => {
+  it("throws DICOM_INVALID_FILE_META in lenient mode when (0002,0010) Transfer Syntax UID is missing", () => {
     const buf = buildDicom({
       transferSyntax: "1.2.840.10008.1.2.1",
       elements: [],
@@ -172,7 +172,7 @@ describe("parseFileMeta - required TS UID", () => {
       parseFileMeta(buf, datasetStart, ctx, emitFor(ctx));
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("INVALID_FILE_META");
+      expect(err.code).toBe("DICOM_INVALID_FILE_META");
     }
   });
 
@@ -204,7 +204,7 @@ describe("parseFileMeta - UI trimming", () => {
 });
 
 describe("parseFileMeta - truncated input mitigation", () => {
-  it("throws INVALID_FILE_META when declared (0002,0000) exceeds remaining buffer", () => {
+  it("throws DICOM_INVALID_FILE_META when declared (0002,0000) exceeds remaining buffer", () => {
     // Build a Part 10 with a (0002,0000) that lies - claims 10000 bytes follow but only ~30 do.
     const buf = buildDicom({
       transferSyntax: "1.2.840.10008.1.2.1",
@@ -216,10 +216,10 @@ describe("parseFileMeta - truncated input mitigation", () => {
     expect(() => parseFileMeta(buf, datasetStart, ctx, emitFor(ctx))).toThrow(DicomParseError);
   });
 
-  it("throws INVALID_FILE_META when the buffer ends inside the very first FM element", () => {
+  it("throws DICOM_INVALID_FILE_META when the buffer ends inside the very first FM element", () => {
     // The first read after (0002,0000) is the group-length element itself.
     // Cut the buffer mid-first-element so readExplicitLeElement's cursor read
-    // overruns -> RangeError -> typed INVALID_FILE_META, not a raw RangeError.
+    // overruns -> RangeError -> typed DICOM_INVALID_FILE_META, not a raw RangeError.
     const full = buildDicom({ transferSyntax: "1.2.840.10008.1.2.1", elements: [] });
     const dicm = full.indexOf("DICM");
     // Keep preamble + DICM + 4 bytes into the first element header (a partial
@@ -233,7 +233,7 @@ describe("parseFileMeta - truncated input mitigation", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("INVALID_FILE_META");
+      expect(err.code).toBe("DICOM_INVALID_FILE_META");
     }
   });
 });
@@ -311,7 +311,7 @@ describe("parseFileMeta - (0002,0001) FileMetaInformationVersion (long-form OB)"
 });
 
 describe("parseFileMeta - Transfer Syntax UID with wrong VR", () => {
-  it("throws INVALID_FILE_META when (0002,0010) is present but its VR is not UI", () => {
+  it("throws DICOM_INVALID_FILE_META when (0002,0010) is present but its VR is not UI", () => {
     // Hand-build a File Meta where (0002,0010) carries VR=SH instead of UI.
     // The TS UID element must be UI; otherwise the file is fatal.
     const fmStart = (): Buffer => {
@@ -342,7 +342,7 @@ describe("parseFileMeta - Transfer Syntax UID with wrong VR", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("INVALID_FILE_META");
+      expect(err.code).toBe("DICOM_INVALID_FILE_META");
       expect(err.message).toMatch(/Transfer Syntax UID/);
     }
   });
@@ -372,7 +372,7 @@ describe("parseFileMeta - where the File Meta group stops", () => {
       dataSetBytes: Buffer.from([0x08]),
     });
     const err = fatalOf(buf);
-    expect(err.code).toBe("INVALID_FILE_META");
+    expect(err.code).toBe("DICOM_INVALID_FILE_META");
     expect(err.message).toContain("Truncated dataset (header read past buffer end)");
     expect(err.byteOffset).toBe(buf.length - 1);
   });
@@ -385,7 +385,7 @@ describe("parseFileMeta - where the File Meta group stops", () => {
       dataSetBytes: Buffer.from([0x08]),
     });
     const err = fatalOf(buf);
-    expect(err.code).toBe("INVALID_FILE_META");
+    expect(err.code).toBe("DICOM_INVALID_FILE_META");
     expect(err.message).toContain("Truncated dataset (header read past buffer end)");
     expect(err.byteOffset).toBe(buf.length - 1);
   });
@@ -399,7 +399,7 @@ describe("parseFileMeta - where the File Meta group stops", () => {
       dataSetBytes: Buffer.from([0x02, 0x00, 0x13, 0x00, 0x55]),
     });
     const err = fatalOf(buf);
-    expect(err.code).toBe("INVALID_FILE_META");
+    expect(err.code).toBe("DICOM_INVALID_FILE_META");
     expect(err.message).toContain("File Meta is truncated.");
     expect(err.byteOffset).toBe(132);
   });

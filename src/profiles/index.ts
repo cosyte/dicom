@@ -19,7 +19,11 @@ import { lenient } from "./lenient.js";
 
 export { defineProfile } from "./define.js";
 export type { DefineProfileOptions, ProfilePrivateTags } from "./define.js";
-export { ProfileDefinitionError } from "./errors.js";
+export {
+  DICOM_PROFILE_ERROR_CODES,
+  type DicomProfileErrorCode,
+  ProfileDefinitionError,
+} from "./errors.js";
 export type { Profile, PrivateTagDefinition } from "../parser/types.js";
 
 export { ge } from "./ge.js";

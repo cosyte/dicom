@@ -130,7 +130,7 @@ function write(
  * @param space - Indentation, as `JSON.stringify` takes it: a number of spaces up to 10, or a
  *   string of up to 10 characters.
  * @returns The JSON text.
- * @throws {DicomJsonError} with `CONVERSION_FAILED` for a value `JSON.stringify` cannot
+ * @throws {DicomJsonError} with `DICOM_JSON_CONVERSION_FAILED` for a value `JSON.stringify` cannot
  *   write, such as a `bigint` or a cycle, for an error a `toJSON` method throws, and where the
  *   Data Set's own `toJSON` leaves no text; the error it replaces is not kept.
  * @example
@@ -145,7 +145,7 @@ export function stringifyDicomJson(json: DicomJsonDataset, space?: string | numb
     const text = write(json, "", "dataset", "", gapOf(space));
     // Only a toJSON method in the Data Set's place can leave it no text.
     if (text === undefined)
-      throw new DicomJsonError(DICOM_JSON_ERROR_CODES.CONVERSION_FAILED, WITHHELD);
+      throw new DicomJsonError(DICOM_JSON_ERROR_CODES.DICOM_JSON_CONVERSION_FAILED, WITHHELD);
     return text;
   } catch (err) {
     throw codedError(err);

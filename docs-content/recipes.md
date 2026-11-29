@@ -75,9 +75,9 @@ instance, what kind of image.
 2. Wrap the parse of each file in a `try`/`catch`. A quirky object is tolerated rather than
    rejected, and a compressed or JPIP Referenced object indexes like any other (the syntaxes we
    read are listed in [Compatibility](./compatibility.md#supported-transfer-syntaxes)). But the
-   fatal conditions throw, and a real archive meets each of them: `UNSUPPORTED_TRANSFER_SYNTAX`
-   for a syntax we refuse, `INVALID_FILE_META` for a truncated or partly copied file,
-   `NOT_DICOM_PART_10` for a file that is not DICOM, and `EMPTY_INPUT` for a zero-byte one. All
+   fatal conditions throw, and a real archive meets each of them: `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`
+   for a syntax we refuse, `DICOM_INVALID_FILE_META` for a truncated or partly copied file,
+   `DICOM_NOT_PART_10` for a file that is not DICOM, and `DICOM_EMPTY_INPUT` for a zero-byte one. All
    throw `DicomParseError`, so catch that per file and skip.
 
    ```ts runnable
@@ -113,7 +113,7 @@ instance, what kind of image.
 
    ct.ok; // => true
    notes.ok; // => false
-   notes.ok === false && notes.code; // => "NOT_DICOM_PART_10"
+   notes.ok === false && notes.code; // => "DICOM_NOT_PART_10"
    ```
 
 3. Log `err.code`, `err.byteOffset` and `err.offsetFrame`. The error carries no byte of the input.
@@ -175,7 +175,8 @@ holds the whole study in memory to read a few hundred bytes of patient and study
 
 2. For a file you do not trust, set `maxBytes`, the one field `ReadDicomHeaderOptions` adds to
    `ParseOptions`. It bounds what the read takes from the source: when the stop is not within that
-   many bytes and the source goes on, the read ends with a `RangeError` instead of reading on. There
+   many bytes and the source goes on, the read ends with a `DicomParseError` coded
+   `DICOM_HEADER_LIMIT_REACHED` instead of reading on. There
    is no default, since any number we picked would refuse some legitimate file (a large Deflated
    study, a long structured report). Without it, three kinds of file are read to the end, and so
    held in memory whole: one with no top-level element at or after the stop tag; a Deflated
@@ -194,7 +195,7 @@ holds the whole study in memory to read a few hundred bytes of patient and study
    import { mkdtemp, rm, writeFile } from "node:fs/promises";
    import { tmpdir } from "node:os";
    import { join } from "node:path";
-   import { readDicomHeader } from "@cosyte/dicom";
+   import { DicomParseError, readDicomHeader } from "@cosyte/dicom";
 
    const dir = await mkdtemp(join(tmpdir(), "dicom-upload-"));
    const path = join(dir, "upload.dcm");
@@ -211,7 +212,7 @@ holds the whole study in memory to read a few hundred bytes of patient and study
    try {
      await readDicomHeader(path, { maxBytes: 256 });
    } catch (err) {
-     refused = err instanceof RangeError;
+     refused = err instanceof DicomParseError && err.code === "DICOM_HEADER_LIMIT_REACHED";
    }
    await rm(dir, { recursive: true });
 
@@ -426,7 +427,7 @@ You need the pixel bytes, to hand to an imaging pipeline, to hash or to forward,
 
 What this does not do: no pixel is decompressed, no frame is assembled from fragments, and neither
 the Basic Offset Table nor an Extended Offset Table `(7FE0,0001)` is interpreted. `serializeDicom` writes a compressed object back under its own UID,
-fragments byte for byte, and refuses with `INVALID_ENCAPSULATED_PIXEL_DATA` a stream PS3.5 2026c
+fragments byte for byte, and refuses with `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA` a stream PS3.5 2026c
 section A.4 does not allow rather than repairing it. A JPIP Referenced object carries a Pixel Data
 Provider URL instead of fragments; we return it as written and never fetch it. The full list of
 syntaxes and what each supports is in [Compatibility](./compatibility.md#supported-transfer-syntaxes),

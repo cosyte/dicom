@@ -7,11 +7,11 @@
  *   - `(0002,0000)` group-length missing / present-but-wrong handling
  *     emits `DICOM_FILE_META_GROUP_LENGTH_{MISSING,MISMATCH}`.
  *   - `(0002,0010)` Transfer Syntax UID is the ONLY parser-blocking
- *     element; missing throws `INVALID_FILE_META` regardless of strict mode.
+ *     element; missing throws `DICOM_INVALID_FILE_META` regardless of strict mode.
  *     All other File Meta Type-1 elements are projected when present, NOT
  *     enforced (`validate()` is what enforces them).
  *   - Truncated File Meta (declared length > remaining buffer)
- *     throws `INVALID_FILE_META` rather than over-reading.
+ *     throws `DICOM_INVALID_FILE_META` rather than over-reading.
  *
  * A repeated `(0002,xxxx)` tag is lossy here without being an overwrite. The
  * eight tags in `MODELED_FM_TAGS` are answered by a first-match search and are
@@ -104,7 +104,7 @@ export function parseFileMeta(
   const cursor = new ByteCursor(buffer, true, datasetStart);
   const fmStart = cursor.position;
 
-  // Step 1: Try to read the first element. Truncated input → INVALID_FILE_META.
+  // Step 1: Try to read the first element. Truncated input → DICOM_INVALID_FILE_META.
   let firstElement: FmRawElement;
   try {
     firstElement = readExplicitLeElement(cursor);

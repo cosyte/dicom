@@ -39,7 +39,10 @@ function accepts(uid: string): boolean {
     parseDicom(buildDicom({ transferSyntax: uid, elements: [] }));
     return true;
   } catch (err) {
-    if (err instanceof DicomParseError && err.code === FATAL_CODES.UNSUPPORTED_TRANSFER_SYNTAX) {
+    if (
+      err instanceof DicomParseError &&
+      err.code === FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX
+    ) {
       return false;
     }
     throw err;

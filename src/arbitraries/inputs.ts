@@ -98,9 +98,9 @@ function recoverable(): Arbitrary<Buffer> {
 
 /**
  * Input the reader refuses with a fatal `DicomParseError`, each with its code: no bytes
- * (`EMPTY_INPUT`), text that is not Part 10 (`NOT_DICOM_PART_10`), a File Meta group with no
- * Transfer Syntax UID (`INVALID_FILE_META`), and a transfer syntax the reader does not support
- * (`UNSUPPORTED_TRANSFER_SYNTAX`).
+ * (`DICOM_EMPTY_INPUT`), text that is not Part 10 (`DICOM_NOT_PART_10`), a File Meta group with no
+ * Transfer Syntax UID (`DICOM_INVALID_FILE_META`), and a transfer syntax the reader does not support
+ * (`DICOM_UNSUPPORTED_TRANSFER_SYNTAX`).
  *
  * @returns The generator.
  * @example

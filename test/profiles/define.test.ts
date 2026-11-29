@@ -13,7 +13,12 @@
 
 import { describe, expect, it } from "vitest";
 
-import { defineProfile, ProfileDefinitionError, WARNING_CODES } from "../../src/index.js";
+import {
+  defineProfile,
+  DICOM_PROFILE_ERROR_CODES,
+  ProfileDefinitionError,
+  WARNING_CODES,
+} from "../../src/index.js";
 import { canonicalPrivateKey, resolvePrivateTag } from "../../src/profiles/lookup.js";
 
 describe("defineProfile: name + option-key validation", () => {
@@ -56,6 +61,18 @@ describe("defineProfile: warning-code validation", () => {
       // @ts-expect-error - not a member of the WarningCode union.
       defineProfile({ name: "x", escalate: ["NOPE"] }),
     ).toThrow(/escalate lists unknown warning code "NOPE"/);
+  });
+
+  it("throws a coded ProfileDefinitionError", () => {
+    try {
+      defineProfile({ name: "" });
+      expect.unreachable("an empty name is refused");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ProfileDefinitionError);
+      expect((err as ProfileDefinitionError).code).toBe(
+        DICOM_PROFILE_ERROR_CODES.DICOM_PROFILE_INVALID_DEFINITION,
+      );
+    }
   });
 
   it("throws on an unknown expect code", () => {

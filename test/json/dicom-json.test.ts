@@ -354,7 +354,7 @@ describe("Part 10 to JSON to Part 10 is byte-identical", () => {
       serializeDicom(back, { normalize: true }).equals(serializeDicom(ds, { normalize: true })),
     ).toBe(true);
     expect(refusalOf(() => fromDicomJson(json, { fileMeta: ds.fileMeta as FileMeta }))).toBe(
-      DICOM_JSON_ERROR_CODES.BULK_DATA_UNRESOLVED,
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_BULK_DATA_UNRESOLVED,
     );
   });
 });
@@ -368,25 +368,25 @@ describe("Part 10 to JSON to Part 10 is byte-identical", () => {
 const SEED_OUTCOMES: Readonly<Record<string, string>> = {
   // A UV and an SV with values: refused until their JSON form is confirmed. The same content
   // without them is held byte-identical above.
-  "rich-implicit-le": "refused:UNSUPPORTED_VR",
-  "rich-explicit-le": "refused:UNSUPPORTED_VR",
-  "rich-explicit-be": "refused:UNSUPPORTED_VR",
-  "rich-deflated-le": "refused:UNSUPPORTED_VR",
+  "rich-implicit-le": "refused:DICOM_JSON_UNSUPPORTED_VR",
+  "rich-explicit-le": "refused:DICOM_JSON_UNSUPPORTED_VR",
+  "rich-explicit-be": "refused:DICOM_JSON_UNSUPPORTED_VR",
+  "rich-deflated-le": "refused:DICOM_JSON_UNSUPPORTED_VR",
   "first-use-ct": "identical",
   "first-use-ct-no-preamble": "identical",
   "charset-utf8": "identical",
   "charset-latin1": "identical",
   // ISO 2022 and GB18030 text is decoded, but fromDicomJson does not encode it.
-  "charset-iso2022-jp": "refused:UNSUPPORTED_CHARACTER_SET",
-  "charset-iso2022-kr": "refused:UNSUPPORTED_CHARACTER_SET",
-  "charset-gb18030": "refused:UNSUPPORTED_CHARACTER_SET",
+  "charset-iso2022-jp": "refused:DICOM_JSON_UNSUPPORTED_CHARACTER_SET",
+  "charset-iso2022-kr": "refused:DICOM_JSON_UNSUPPORTED_CHARACTER_SET",
+  "charset-gb18030": "refused:DICOM_JSON_UNSUPPORTED_CHARACTER_SET",
   // DS "1.0" comes back as "1", and Sequences mix defined and undefined lengths.
   "enhanced-multiframe": "same-json",
   // The Directory Record offsets name bytes of the source file the JSON Model does not carry.
-  "dicomdir-explicit-le": "refused:serialize:DIRECTORY_OFFSET_UNRESOLVED",
-  "dicomdir-implicit-le": "refused:serialize:DIRECTORY_OFFSET_UNRESOLVED",
-  "encapsulated-jpeg-2000": "refused:UNSUPPORTED_ELEMENT",
-  "encapsulated-rle": "refused:UNSUPPORTED_ELEMENT",
+  "dicomdir-explicit-le": "refused:serialize:DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED",
+  "dicomdir-implicit-le": "refused:serialize:DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED",
+  "encapsulated-jpeg-2000": "refused:DICOM_JSON_UNSUPPORTED_ELEMENT",
+  "encapsulated-rle": "refused:DICOM_JSON_UNSUPPORTED_ELEMENT",
   // serializeDicom does not write the JPIP Referenced syntaxes, so there is nothing to compare.
   "jpip-referenced": "not-written",
   "jpip-referenced-deflate": "not-written",
@@ -396,7 +396,7 @@ const SEED_OUTCOMES: Readonly<Record<string, string>> = {
   "private-siemens-explicit-le": "identical",
   // A private Sequence under Implicit VR, written with defined lengths, reads back as UN: nothing
   // on the wire names it a Sequence, so the changed VR is refused.
-  "private-sequence-implicit-le": "refused:VR_MISMATCH",
+  "private-sequence-implicit-le": "refused:DICOM_JSON_VR_MISMATCH",
   // Each mixes an undefined-length Sequence with defined-length Items, or the reverse.
   "nested-explicit-le": "same-json",
   "nested-implicit-le": "same-json",
@@ -472,10 +472,10 @@ describe("refusals", () => {
         transferSyntax: TS_EXPLICIT_LE,
         elements: [{ tag: vr === "SV" ? "00720082" : "0008040C", vr, value: Buffer.alloc(8) }],
       });
-      expect(refusalOf(() => toDicomJson(parseDicom(bytes)))).toBe("UNSUPPORTED_VR");
+      expect(refusalOf(() => toDicomJson(parseDicom(bytes)))).toBe("DICOM_JSON_UNSUPPORTED_VR");
       expect(
         refusalOf(() => fromDicomJson({ "00720082": { vr, Value: [1] } }, { fileMeta: meta })),
-      ).toBe("UNSUPPORTED_VR");
+      ).toBe("DICOM_JSON_UNSUPPORTED_VR");
     }
   });
 
@@ -492,7 +492,7 @@ describe("refusals", () => {
         },
       ],
     });
-    expect(refusalOf(() => toDicomJson(parseDicom(bytes)))).toBe("UNSUPPORTED_ELEMENT");
+    expect(refusalOf(() => toDicomJson(parseDicom(bytes)))).toBe("DICOM_JSON_UNSUPPORTED_ELEMENT");
   });
 
   it("refuses OW, OF, OD, OL and OV under Explicit VR Big Endian", () => {
@@ -500,7 +500,9 @@ describe("refusals", () => {
       transferSyntax: TS_EXPLICIT_BE,
       elements: [{ tag: "7FE00010", vr: "OW", value: u16(1, 2) }],
     });
-    expect(refusalOf(() => toDicomJson(parseDicom(bytes)))).toBe("UNSUPPORTED_BYTE_ORDER");
+    expect(refusalOf(() => toDicomJson(parseDicom(bytes)))).toBe(
+      "DICOM_JSON_UNSUPPORTED_BYTE_ORDER",
+    );
     expect(
       refusalOf(() =>
         fromDicomJson(
@@ -508,7 +510,7 @@ describe("refusals", () => {
           { fileMeta: { transferSyntaxUID: TS_EXPLICIT_BE } },
         ),
       ),
-    ).toBe("UNSUPPORTED_BYTE_ORDER");
+    ).toBe("DICOM_JSON_UNSUPPORTED_BYTE_ORDER");
   });
 
   it("refuses a DS value that is not a number, NaN and an out-of-range number", () => {
@@ -516,27 +518,29 @@ describe("refusals", () => {
       transferSyntax: TS_EXPLICIT_LE,
       elements: [{ tag: "00101020", vr: "DS", value: text("TALL") }],
     });
-    expect(refusalOf(() => toDicomJson(parseDicom(bytes)))).toBe("UNREPRESENTABLE_NUMBER");
+    expect(refusalOf(() => toDicomJson(parseDicom(bytes)))).toBe(
+      "DICOM_JSON_UNREPRESENTABLE_NUMBER",
+    );
     const nan = buildDicom({
       transferSyntax: TS_EXPLICIT_LE,
       elements: [{ tag: "00189089", vr: "FD", value: f64(Number.NaN) }],
     });
-    expect(refusalOf(() => toDicomJson(parseDicom(nan)))).toBe("UNREPRESENTABLE_NUMBER");
+    expect(refusalOf(() => toDicomJson(parseDicom(nan)))).toBe("DICOM_JSON_UNREPRESENTABLE_NUMBER");
     expect(
       refusalOf(() =>
         fromDicomJson({ "00280010": { vr: "US", Value: [70000] } }, { fileMeta: meta }),
       ),
-    ).toBe("UNREPRESENTABLE_NUMBER");
+    ).toBe("DICOM_JSON_UNREPRESENTABLE_NUMBER");
     expect(
       refusalOf(() =>
         fromDicomJson({ "00200013": { vr: "IS", Value: [1.5] } }, { fileMeta: meta }),
       ),
-    ).toBe("UNREPRESENTABLE_NUMBER");
+    ).toBe("DICOM_JSON_UNREPRESENTABLE_NUMBER");
     expect(
       refusalOf(() =>
         fromDicomJson({ "00101020": { vr: "DS", Value: [0.1 + 0.2] } }, { fileMeta: meta }),
       ),
-    ).toBe("UNREPRESENTABLE_NUMBER");
+    ).toBe("DICOM_JSON_UNREPRESENTABLE_NUMBER");
   });
 
   it("refuses a binary value whose length is not a whole number of values", () => {
@@ -544,7 +548,7 @@ describe("refusals", () => {
       transferSyntax: TS_EXPLICIT_LE,
       elements: [{ tag: "00081161", vr: "UL", value: Buffer.alloc(6) }],
     });
-    expect(refusalOf(() => toDicomJson(parseDicom(bytes)))).toBe("MALFORMED_VALUE");
+    expect(refusalOf(() => toDicomJson(parseDicom(bytes)))).toBe("DICOM_JSON_MALFORMED_VALUE");
   });
 
   it("refuses JSON of another shape", () => {
@@ -573,7 +577,7 @@ describe("refusals", () => {
     ];
     for (const shape of shapes) {
       expect(refusalOf(() => fromDicomJson(shape as DicomJsonDataset, { fileMeta: meta }))).toBe(
-        "INVALID_JSON",
+        "DICOM_JSON_INVALID_JSON",
       );
     }
   });
@@ -581,7 +585,7 @@ describe("refusals", () => {
   it("refuses a Transfer Syntax it does not write", () => {
     expect(
       refusalOf(() => fromDicomJson({}, { fileMeta: { transferSyntaxUID: TS_JPEG_2000 } })),
-    ).toBe("UNSUPPORTED_TRANSFER_SYNTAX");
+    ).toBe("DICOM_JSON_UNSUPPORTED_TRANSFER_SYNTAX");
   });
 
   it("refuses text its Specific Character Set is not encoded under here", () => {
@@ -590,11 +594,11 @@ describe("refusals", () => {
       "00100010": { vr: "PN", Value: [{ Alphabetic: "DOE^ŁUKASZ" }] },
     };
     expect(refusalOf(() => fromDicomJson(json, { fileMeta: meta }))).toBe(
-      "UNSUPPORTED_CHARACTER_SET",
+      "DICOM_JSON_UNSUPPORTED_CHARACTER_SET",
     );
     const latin1 = { ...json, "00080005": { vr: "CS", Value: ["ISO_IR 100"] } };
     expect(refusalOf(() => fromDicomJson(latin1, { fileMeta: meta }))).toBe(
-      "UNSUPPORTED_CHARACTER_SET",
+      "DICOM_JSON_UNSUPPORTED_CHARACTER_SET",
     );
     const utf8 = { ...json, "00080005": { vr: "CS", Value: ["ISO_IR 192"] } };
     const back = fromDicomJson(utf8, { fileMeta: meta });
@@ -607,7 +611,7 @@ describe("refusals", () => {
       refusalOf(() =>
         fromDicomJson({ "00100020": { vr: "LO", Value: [long] } }, { fileMeta: meta }),
       ),
-    ).toBe("VALUE_TOO_LONG");
+    ).toBe("DICOM_JSON_VALUE_TOO_LONG");
   });
 
   it("puts no value and no unregistered tag in the message", () => {
@@ -622,7 +626,7 @@ describe("refusals", () => {
       }
       return undefined;
     })();
-    expect(err?.code).toBe("INVALID_JSON");
+    expect(err?.code).toBe("DICOM_JSON_INVALID_JSON");
     expect(err?.tag).toBe("<withheld>");
     expect(err?.message).not.toContain("SMITHSON");
     expect(err?.message).not.toContain("00091001");

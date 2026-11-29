@@ -1,6 +1,6 @@
 /**
  * `serializeDicom` under every PS3.5 2026c section A.4 encapsulation Transfer Syntax: what it
- * writes, and every top-level Data Set it refuses with `INVALID_ENCAPSULATED_PIXEL_DATA`.
+ * writes, and every top-level Data Set it refuses with `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA`.
  *
  * Every object here is synthetic: the `encapsulatedObject` fixture (declared synthetic in its own
  * header) and, where the parser would never produce the shape under test, a Dataset built from
@@ -46,13 +46,13 @@ function attempt(ds: Dataset): { out: Buffer | undefined; err: unknown } {
   }
 }
 
-/** Assert the writer refused `ds` with `INVALID_ENCAPSULATED_PIXEL_DATA` and returned nothing. */
+/** Assert the writer refused `ds` with `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA` and returned nothing. */
 function expectRefused(ds: Dataset): DicomSerializeError {
   const { out, err } = attempt(ds);
   expect(out).toBeUndefined();
   expect(err).toBeInstanceOf(DicomSerializeError);
   const error = err as DicomSerializeError;
-  expect(error.code).toBe(SERIALIZE_ERROR_CODES.INVALID_ENCAPSULATED_PIXEL_DATA);
+  expect(error.code).toBe(SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA);
   return error;
 }
 
@@ -247,7 +247,7 @@ function refusesUnderEveryUid(refusal: Refusal): void {
 }
 
 describe("native top-level Pixel Data is refused", () => {
-  it("a defined Value Length (Native Format) throws INVALID_ENCAPSULATED_PIXEL_DATA", () => {
+  it("a defined Value Length (Native Format) throws DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA", () => {
     const native = parsed({
       pixelDataElements: [{ tag: PIXEL_DATA, vr: "OB", value: Buffer.alloc(16, 0x5a) }],
     });
@@ -396,9 +396,9 @@ describe("absent top-level Pixel Data, or Float / Double Float Pixel Data, is re
 describe("a refusal's message is built from structural constants only", () => {
   const uid = "1.2.840.10008.1.2.4.90";
 
-  it("INVALID_ENCAPSULATED_PIXEL_DATA is a member of SERIALIZE_ERROR_CODES", () => {
-    expect(SERIALIZE_ERROR_CODES.INVALID_ENCAPSULATED_PIXEL_DATA).toBe(
-      "INVALID_ENCAPSULATED_PIXEL_DATA",
+  it("DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA is a member of SERIALIZE_ERROR_CODES", () => {
+    expect(SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA).toBe(
+      "DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA",
     );
   });
 
@@ -434,25 +434,27 @@ describe("UIDs outside the native and A.4 sets keep their published codes", () =
   }
 
   it.each(["1.2.840.10008.1.2.4.94", "1.2.840.10008.1.2.4.52"])(
-    "%s throws UNSUPPORTED_TRANSFER_SYNTAX",
+    "%s throws DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX",
     (outside) => {
       expect(ENCAPSULATION_SET).not.toContain(outside);
       const { out, err } = attempt(under(outside));
       expect(out).toBeUndefined();
       expect(err).toBeInstanceOf(DicomSerializeError);
       expect((err as DicomSerializeError).code).toBe(
-        SERIALIZE_ERROR_CODES.UNSUPPORTED_TRANSFER_SYNTAX,
+        SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX,
       );
     },
   );
 
   it.each([undefined, ""])(
-    "a missing Transfer Syntax UID (%j) throws MISSING_TRANSFER_SYNTAX",
+    "a missing Transfer Syntax UID (%j) throws DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX",
     (missing) => {
       const { out, err } = attempt(under(missing));
       expect(out).toBeUndefined();
       expect(err).toBeInstanceOf(DicomSerializeError);
-      expect((err as DicomSerializeError).code).toBe(SERIALIZE_ERROR_CODES.MISSING_TRANSFER_SYNTAX);
+      expect((err as DicomSerializeError).code).toBe(
+        SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX,
+      );
     },
   );
 });

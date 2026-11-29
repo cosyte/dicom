@@ -51,15 +51,15 @@ function rootFrame(size: number): ParseFrame {
 }
 
 describe("the Tier-3 fatal registry", () => {
-  it("names only the four locked Tier-3 codes", () => {
+  it("names only codes of the fatal registry, and every one of them", () => {
     // The taxonomy is locked at four. A key is not a code - several keys share
-    // `INVALID_FILE_META` - so this asserts the mapping stays inside the lock
+    // `DICOM_INVALID_FILE_META` - so this asserts the mapping stays inside the lock
     // rather than asserting a one-to-one relation that was never intended.
     const codes = new Set(Object.values(FATAL_MESSAGES).map((entry) => entry.code));
     for (const code of codes) {
       expect(Object.values(FATAL_CODES)).toContain(code);
     }
-    expect(codes.size).toBe(4);
+    expect(codes.size).toBe(Object.keys(FATAL_CODES).length);
   });
 
   it("has no entry carrying a tag slot", () => {
@@ -230,7 +230,7 @@ describe("the Tier-3 fatal registry", () => {
     const buf = rootFrame(0);
     // A UID PS3.6 publishes a name for: the name reads, the UID does not.
     const known = unsupportedTransferSyntax(buf, 0, "1.2.840.10008.1.2.4.50");
-    expect(known.message).toMatch(/^\[UNSUPPORTED_TRANSFER_SYNTAX\] Transfer Syntax /u);
+    expect(known.message).toMatch(/^\[DICOM_UNSUPPORTED_TRANSFER_SYNTAX\] Transfer Syntax /u);
     expect(known.message).not.toContain("1.2.840.10008.1.2.4.50");
     // A UID it does not: a fixed phrase, and still no echo. The probe is a
     // syntactically valid UID carrying a marker, because a malformed one might

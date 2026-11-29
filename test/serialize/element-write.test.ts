@@ -182,7 +182,9 @@ describe("writeDatasetElement", () => {
     try {
       measure();
     } catch (error) {
-      expect((error as DicomSerializeError).code).toBe(SERIALIZE_ERROR_CODES.VALUE_TOO_LONG_FOR_VR);
+      expect((error as DicomSerializeError).code).toBe(
+        SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR,
+      );
     }
   });
 

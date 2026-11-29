@@ -140,7 +140,7 @@
  * refused earlier drafts:
  *
  *  - **0 new lenient fatals.** A bound that converts a file the parser reads
- *    today into a whole-object `INVALID_FILE_META` is the `#49` fail-safe-degrade
+ *    today into a whole-object `DICOM_INVALID_FILE_META` is the `#49` fail-safe-degrade
  *    trap. A bounded undefined-length-item branch was measured at 64 such files.
  *  - **0 PHI regressions and 0 reports that lose an attribute.** A source value
  *    appearing in de-identified output, or an attribute vanishing from the

@@ -15,7 +15,7 @@
  *     used for Data Elements having the Value Representation (VR) Sequence of
  *     Items (SQ) and Unknown (UN)", and Table 7.5-2 is an Explicit VR example of
  *     one. Undefined length on any other VR, outside the two cases below, is
- *     still refused with a thrown `INVALID_FILE_META`.
+ *     still refused with a thrown `DICOM_INVALID_FILE_META`.
  *   - CP-246 fallback: when `VR=UN` AND `length=0xFFFFFFFF`, attempt
  *     SQ descent using **Implicit VR LE inner encoding**. On success →
  *     promote element to `VR=SQ` + emit `DICOM_UN_PARSED_AS_SQ` + set

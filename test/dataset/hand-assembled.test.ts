@@ -118,7 +118,7 @@ describe("readPixelDataFragments on a hand-assembled Data Set", () => {
 
     const err = fatalFrom(() => readPixelDataFragments(pixelDataSet(raw, true)));
 
-    expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
     expect(err.message).toContain("Truncated dataset (SQ item header read past buffer end).");
     expect(err.byteOffset).toBe(20);
   });
@@ -130,7 +130,7 @@ describe("readPixelDataFragments on a hand-assembled Data Set", () => {
 
     const err = fatalFrom(() => readPixelDataFragments(pixelDataSet(raw, true)));
 
-    expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
     expect(err.message).toContain("neither (FFFE,E000) Item nor (FFFE,E0DD)");
     expect(err.byteOffset).toBe(20);
     expect(err.message).not.toContain("0010,0010");
@@ -146,7 +146,7 @@ describe("readPixelDataFragments on a hand-assembled Data Set", () => {
 
     const err = fatalFrom(() => readPixelDataFragments(pixelDataSet(raw, true)));
 
-    expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
     expect(err.message).toContain("declares a length reaching past the end");
     expect(err.message).not.toContain("64");
     expect(err.byteOffset).toBe(20);

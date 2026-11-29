@@ -309,18 +309,18 @@ not perform is the worse half of every residual on the limitations page.
 
 ## Errors
 
-| Export                   | What it is                                                                                                                                                                                                                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `DEIDENTIFY_ERROR_CODES` | The frozen registry of codes this layer throws: `INVALID_OPTIONS` for an author-time misconfiguration of the call, and `UNSUPPORTED_TRANSFER_SYNTAX` for a `Dataset` under one of the four JPIP Referenced syntaxes, which is refused whatever the options (see Scope limits below). |
-| `DeidentifyErrorCode`    | The discriminant type over that registry.                                                                                                                                                                                                                                            |
-| `DeidentifyError`        | The thrown class, distinct from `DicomParseError`, `DicomValueError` and `DicomSerializeError`. Its message carries only option names and the UID root, or a fixed string for `UNSUPPORTED_TRANSFER_SYNTAX`, never a decoded value.                                                  |
+| Export                   | What it is                                                                                                                                                                                                                                                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DEIDENTIFY_ERROR_CODES` | The frozen registry of codes this layer throws: `DICOM_DEIDENT_INVALID_OPTIONS` for an author-time misconfiguration of the call, and `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX` for a `Dataset` under one of the four JPIP Referenced syntaxes, which is refused whatever the options (see Scope limits below). |
+| `DeidentifyErrorCode`    | The discriminant type over that registry.                                                                                                                                                                                                                                                                        |
+| `DeidentifyError`        | The thrown class, distinct from `DicomParseError`, `DicomValueError` and `DicomSerializeError`. Its message carries only option names and the UID root, or a fixed string for `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`, never a decoded value.                                                                |
 
 ```ts runnable throws
 import { makeUidRemapper } from "@cosyte/dicom";
 
 // A UID root that is not a dotted-decimal OID prefix is an author error, not a file error.
 makeUidRemapper("not-an-oid");
-// throws DeidentifyError (INVALID_OPTIONS)
+// throws DeidentifyError (DICOM_DEIDENT_INVALID_OPTIONS)
 ```
 
 ## Scope limits on this page's subject
@@ -331,7 +331,7 @@ These are boundaries, not defects; the full list is on [Known limitations](./lim
   `@cosyte/dicom-pixel`.
 - **A JPIP Referenced object is refused, not de-identified.** When `ds.fileMeta.transferSyntaxUID`
   is one of the four JPIP Referenced syntaxes (PS3.5 2026c sections A.6, A.7, A.11 and A.12),
-  `deidentify()` throws a `DeidentifyError` with code `UNSUPPORTED_TRANSFER_SYNTAX` before it reads
+  `deidentify()` throws a `DeidentifyError` with code `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX` before it reads
   your options or the Data Set, and returns no dataset or report. Such an object's Pixel Data
   Provider URL `(0028,7FE0)` has no Table E.1-1 row, so a de-identified copy would keep it by
   omission. **The refusal keys on the File Meta Transfer Syntax alone**: a non-JPIP object that

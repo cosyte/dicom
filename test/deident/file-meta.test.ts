@@ -296,7 +296,7 @@ describe("AC8: a source with no File Meta group is given none", () => {
    *
    * It is built rather than parsed, and that is the only route there is:
    * `parseDicom` either projects a File Meta group or throws
-   * `INVALID_FILE_META`/`NOT_DICOM_PART_10`, so `Dataset.fileMeta === undefined`
+   * `DICOM_INVALID_FILE_META`/`DICOM_NOT_PART_10`, so `Dataset.fileMeta === undefined`
    * is reachable exactly through the public `Dataset` constructor - which
    * `deidentify()` accepts, and which is how a caller assembling a Data Set in
    * memory reaches this function.

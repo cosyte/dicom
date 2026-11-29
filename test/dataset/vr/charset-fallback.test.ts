@@ -423,7 +423,7 @@ describe("toDicomJson", () => {
 
   it("refuses the undeclared Latin-1 name by default", () => {
     expect(() => toDicomJson(parseDicom(buf))).toThrow(
-      expect.objectContaining({ code: DICOM_JSON_ERROR_CODES.MALFORMED_VALUE }),
+      expect.objectContaining({ code: DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE }),
     );
   });
 
@@ -444,7 +444,9 @@ describe("toDicomJson", () => {
     expect(empty["00100010"]).toEqual({ vr: "PN", Value: [{ Alphabetic: NAME }] });
     const unknown = parseDicom(file([cs("ISO_IR 9999"), PATIENT_NAME]));
     expect(() => toDicomJson(unknown, LATIN1)).toThrow(
-      expect.objectContaining({ code: DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET }),
+      expect.objectContaining({
+        code: DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET,
+      }),
     );
     const json = toDicomJson(unknown, { ...LATIN1, fallbackCharacterSetForUnknown: true });
     expect(json["00100010"]).toEqual({ vr: "PN", Value: [{ Alphabetic: NAME }] });
@@ -459,7 +461,7 @@ describe("toDicomJson", () => {
     const item = (json["00081115"]?.Value as Record<string, { Value?: unknown[] }>[])[0];
     expect(item?.["00104000"]?.Value).toEqual([COMMENT]);
     expect(() => toDicomJson(parseDicom(file([cs("ISO_IR 6"), COMMENTS])), LATIN1)).toThrow(
-      expect.objectContaining({ code: DICOM_JSON_ERROR_CODES.MALFORMED_VALUE }),
+      expect.objectContaining({ code: DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE }),
     );
   });
 });
@@ -478,7 +480,7 @@ describe("an invalid option is refused with a coded error", () => {
     { fallbackCharacterSetForUnknown: true },
   ];
 
-  it("parseDicom throws a TypeError whose code is DICOM_INVALID_OPTION, echoing no value", () => {
+  it("parseDicom throws a DicomParseError whose code is DICOM_INVALID_OPTION, echoing no value", () => {
     for (const options of invalid) {
       let thrown: unknown;
       try {
@@ -486,8 +488,8 @@ describe("an invalid option is refused with a coded error", () => {
       } catch (err) {
         thrown = err;
       }
-      expect(thrown, JSON.stringify(options)).toBeInstanceOf(TypeError);
-      expect(thrown).not.toBeInstanceOf(DicomParseError);
+      expect(thrown, JSON.stringify(options)).toBeInstanceOf(DicomParseError);
+      expect(thrown).not.toBeInstanceOf(TypeError);
       expect((thrown as { code?: string }).code).toBe("DICOM_INVALID_OPTION");
       expect((thrown as Error).message).not.toContain("9999");
       expect((thrown as Error).message).toContain(
@@ -496,7 +498,7 @@ describe("an invalid option is refused with a coded error", () => {
     }
   });
 
-  it("toDicomJson throws INVALID_OPTION", () => {
+  it("toDicomJson throws DICOM_JSON_INVALID_OPTION", () => {
     const ds = parseDicom(buf);
     for (const options of invalid) {
       let thrown: unknown;
@@ -506,7 +508,9 @@ describe("an invalid option is refused with a coded error", () => {
         thrown = err;
       }
       expect(thrown, JSON.stringify(options)).toBeInstanceOf(DicomJsonError);
-      expect((thrown as DicomJsonError).code).toBe(DICOM_JSON_ERROR_CODES.INVALID_OPTION);
+      expect((thrown as DicomJsonError).code).toBe(
+        DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_OPTION,
+      );
       expect((thrown as DicomJsonError).tag).toBe("<withheld>");
     }
   });

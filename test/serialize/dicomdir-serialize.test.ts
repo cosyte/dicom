@@ -163,9 +163,11 @@ describe("an offset the writer cannot tie to a Directory Record is refused", () 
       WARNING_CODES.DICOM_DIRECTORY_OFFSET_UNRESOLVED,
     );
     const offending = readUl(ds.get("00041220")?.items?.[8]?.get("00041400")) ?? 0;
-    expectRefused(() => serializeDicom(ds), SERIALIZE_ERROR_CODES.DIRECTORY_OFFSET_UNRESOLVED, [
-      offending,
-    ]);
+    expectRefused(
+      () => serializeDicom(ds),
+      SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED,
+      [offending],
+    );
   });
 
   it("a Dataset whose Directory Record Sequence was removed while offsets remain", () => {
@@ -180,7 +182,7 @@ describe("an offset the writer cannot tie to a Directory Record is refused", () 
     const removed = new Dataset({ fileMeta: fileMetaOf(ds), warnings: [], elements });
     expectRefused(
       () => serializeDicom(removed),
-      SERIALIZE_ERROR_CODES.DIRECTORY_OFFSET_UNRESOLVED,
+      SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED,
       [readUl(ds.get("00041200")) ?? 0, readUl(ds.get("00041202")) ?? 0],
     );
   });
@@ -209,7 +211,7 @@ describe("an offset the writer cannot tie to a Directory Record is refused", () 
     const emptiedDs = new Dataset({ fileMeta: fileMetaOf(ds), warnings: [], elements });
     expectRefused(
       () => serializeDicom(emptiedDs),
-      SERIALIZE_ERROR_CODES.DIRECTORY_OFFSET_UNRESOLVED,
+      SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED,
       [readUl(ds.get("00041200")) ?? 0],
     );
   });
@@ -238,7 +240,7 @@ describe("an offset the writer cannot tie to a Directory Record is refused", () 
     const mismatched = new Dataset({ fileMeta: fileMetaOf(ds), warnings: [], elements });
     expectRefused(
       () => serializeDicom(mismatched),
-      SERIALIZE_ERROR_CODES.DIRECTORY_OFFSET_UNRESOLVED,
+      SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED,
       built.recordOffsets,
     );
   });
@@ -262,7 +264,7 @@ describe("an offset the writer cannot tie to a Directory Record is refused", () 
     });
     expectRefused(
       () => serializeDicom(ds),
-      SERIALIZE_ERROR_CODES.DIRECTORY_OFFSET_UNRESOLVED,
+      SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED,
       [4242],
     );
   });
@@ -274,7 +276,7 @@ describe("an offset the writer cannot tie to a Directory Record is refused", () 
     });
     expectRefused(
       () => serializeDicom(parseDicom(built.bytes)),
-      SERIALIZE_ERROR_CODES.DIRECTORY_OFFSET_UNRESOLVED,
+      SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED,
       [],
     );
   });
@@ -299,7 +301,11 @@ describe("a Deflated DICOMDIR carrying a non-zero offset", () => {
     expect(ds.directory?.root).toEqual([]);
     expect(ds.directory?.records.every((r) => r.lowerLevel.length === 0)).toBe(true);
 
-    expectRefused(() => serializeDicom(ds), SERIALIZE_ERROR_CODES.DIRECTORY_OFFSET_DEFLATED, []);
+    expectRefused(
+      () => serializeDicom(ds),
+      SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_DIRECTORY_OFFSET_DEFLATED,
+      [],
+    );
   });
 
   it("a Deflated DICOMDIR whose offsets are all zero (an empty root) still writes", () => {

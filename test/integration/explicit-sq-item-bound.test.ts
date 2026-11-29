@@ -103,7 +103,7 @@
  * ## The fixture precision is the trap, and it is why this file exists
  *
  * An item over-declaring **past the end of the buffer** already threw
- * `INVALID_FILE_META` before this change, so a test written that way is green
+ * `DICOM_INVALID_FILE_META` before this change, so a test written that way is green
  * against the defect. The item must over-declare by **exactly** the on-wire size
  * of the element that follows the sequence, so the over-read lands on an element
  * boundary and the parse quietly succeeds with the wrong structure. That size is
@@ -1060,7 +1060,7 @@ describe("where it deliberately says nothing", () => {
     // to take. On the in-place path that means the `SQ` ends the Data Set and
     // its declared length is honest, so an item overrunning it also overruns the
     // buffer and the pre-existing truncation guard is the whole story - the same
-    // `INVALID_FILE_META` base gives, and no Tier-2 code promoted into a
+    // `DICOM_INVALID_FILE_META` base gives, and no Tier-2 code promoted into a
     // `{ strict: true }` refusal for it. Be exact about the scope: the conjunct
     // is what keeps the slice-bounded callers silent, and that is the test below
     // and the Implicit VR LE one after it, not this one.

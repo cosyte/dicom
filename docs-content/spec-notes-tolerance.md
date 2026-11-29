@@ -23,8 +23,8 @@ recoverable quirk is **never** a silent change and never a throw.
   deleted. `WARNING_CODES` is the list, and the locked inline snapshot in
   `test/property/warning-codes.snapshot.test.ts` measures it on every run.
 - **Unrecoverable structural corruption → a throw.** A Tier-3 condition throws a typed
-  `DicomParseError`, and the whole set is `NOT_DICOM_PART_10`, `INVALID_FILE_META`,
-  `UNSUPPORTED_TRANSFER_SYNTAX`, and `EMPTY_INPUT`. **No count is written here either**, for the same
+  `DicomParseError`, and the whole set is `DICOM_NOT_PART_10`, `DICOM_INVALID_FILE_META`,
+  `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`, and `DICOM_EMPTY_INPUT`. **No count is written here either**, for the same
   reason as above: `FATAL_CODES` is the registry and enumerating it is the honest form. Everything
   short of "these bytes are not a readable Part 10 object" is a warning.
 
@@ -64,8 +64,8 @@ try {
   if (err instanceof DicomParseError) code = err.code;
 }
 
-code; // => "EMPTY_INPUT"
-code === FATAL_CODES.EMPTY_INPUT; // => true
+code; // => "DICOM_EMPTY_INPUT"
+code === FATAL_CODES.DICOM_EMPTY_INPUT; // => true
 ```
 
 ## What a diagnostic carries, and what it does not
@@ -137,9 +137,9 @@ text says which reason, and the key itself appears nowhere on the error. Until t
 of those messages were assembled at the throw site out of template literals and printed the element's tag, its declared length, or both. That reads as
 harmless and is not. **The reason is NOT that such a fatal fires only when a length field is lying.**
 It fires on an honestly truncated file too, where every declared length is correct and the transport
-simply lost bytes: a spec-clean object cut short by two bytes throws `INVALID_FILE_META` for an
+simply lost bytes: a spec-clean object cut short by two bytes throws `DICOM_INVALID_FILE_META` for an
 element whose Value Length reaches past the end of the input, and a file cut short inside its File
-Meta group throws `INVALID_FILE_META` for a `(0002,0000)` group length that does, both with nothing
+Meta group throws `DICOM_INVALID_FILE_META` for a `(0002,0000)` group length that does, both with nothing
 fabricated anywhere. Both readings are covered by the same bound because the withheld numbers are four bytes a sender wrote in either of them. What
 makes the desynchronized reading the sharp one is that those four bytes are then somebody's name:
 measured on a synthetic `"MR BRAIN SMITHSON "`, one such message printed
@@ -154,7 +154,7 @@ constant, or the caller's own cap, PS3.6's registry name for an unsupported Tran
 zlib error code checked against zlib's own nine-name table.
 
 **And a count of the bytes left in the buffer is not on that list any more, which is a change to two
-message texts in this release.** In an earlier release those same two `INVALID_FILE_META` messages,
+message texts in this release.** In an earlier release those same two `DICOM_INVALID_FILE_META` messages,
 for an element and for a `(0002,0000)` group length reaching past the end, each printed
 `buffer.length - cursor.position`, defended as bounded by bytes actually present. That bounds the number's magnitude. The parser reads a defined-length
 Sequence Item from a **slice**, so inside one the buffer is that Item and the subtraction publishes

@@ -19,7 +19,7 @@
  * absent or native top-level Pixel Data, odd or empty fragments, a stream that
  * ends before its delimiter). The writer is the conservative half: it checks
  * the whole shape before anything is emitted and refuses a departure with
- * `INVALID_ENCAPSULATED_PIXEL_DATA`, never repairing it. A delimiter appended
+ * `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA`, never repairing it. A delimiter appended
  * to a stream the reader flagged as possibly short would be a well-formed file
  * that may be missing frames.
  *
@@ -106,7 +106,7 @@ const MESSAGES = {
 
 function refuse(reason: keyof typeof MESSAGES): never {
   throw new DicomSerializeError(
-    SERIALIZE_ERROR_CODES.INVALID_ENCAPSULATED_PIXEL_DATA,
+    SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA,
     MESSAGES[reason],
   );
 }
@@ -146,7 +146,7 @@ function itemStreamEnd(raw: Buffer): number {
  * zero-length Sequence Delimitation Item. Reads `ds`, never changes it.
  *
  * @throws {DicomSerializeError} with code
- *   `INVALID_ENCAPSULATED_PIXEL_DATA` when the top-level Data Set is not one a
+ *   `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA` when the top-level Data Set is not one a
  *   section A.4 Transfer Syntax may carry (see the module doc).
  *
  * @internal

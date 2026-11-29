@@ -1285,10 +1285,10 @@ export interface DeidentifyResult<TDataset> {
 /**
  * Stable codes for {@link DeidentifyError}.
  *
- * - `INVALID_OPTIONS`: an author-time misconfiguration of the call itself (an
+ * - `DICOM_DEIDENT_INVALID_OPTIONS`: an author-time misconfiguration of the call itself (an
  *   unknown Retain option, both PS3.15 §E.3.6 temporal Options at once, a
  *   malformed `uidRoot`).
- * - `UNSUPPORTED_TRANSFER_SYNTAX`: the Dataset's File Meta Transfer Syntax UID
+ * - `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`: the Dataset's File Meta Transfer Syntax UID
  *   is one this de-identifier refuses to act on, whatever the options. Today
  *   that is exactly the four JPIP Referenced syntaxes of PS3.5 2026c sections
  *   A.6, A.7, A.11 and A.12: such an object references its pixels through
@@ -1299,13 +1299,13 @@ export interface DeidentifyResult<TDataset> {
  * @example
  * ```ts
  * import { DEIDENTIFY_ERROR_CODES } from "@cosyte/dicom";
- * DEIDENTIFY_ERROR_CODES.INVALID_OPTIONS; // "INVALID_OPTIONS"
- * DEIDENTIFY_ERROR_CODES.UNSUPPORTED_TRANSFER_SYNTAX; // "UNSUPPORTED_TRANSFER_SYNTAX"
+ * DEIDENTIFY_ERROR_CODES.DICOM_DEIDENT_INVALID_OPTIONS; // "DICOM_DEIDENT_INVALID_OPTIONS"
+ * DEIDENTIFY_ERROR_CODES.DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX; // "DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX"
  * ```
  */
 export const DEIDENTIFY_ERROR_CODES = Object.freeze({
-  INVALID_OPTIONS: "INVALID_OPTIONS",
-  UNSUPPORTED_TRANSFER_SYNTAX: "UNSUPPORTED_TRANSFER_SYNTAX",
+  DICOM_DEIDENT_INVALID_OPTIONS: "DICOM_DEIDENT_INVALID_OPTIONS",
+  DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX: "DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX",
 } as const);
 
 /**
@@ -1314,7 +1314,7 @@ export const DEIDENTIFY_ERROR_CODES = Object.freeze({
  * @example
  * ```ts
  * import { DeidentifyError, type DeidentifyErrorCode } from "@cosyte/dicom";
- * const code: DeidentifyErrorCode = "INVALID_OPTIONS";
+ * const code: DeidentifyErrorCode = "DICOM_DEIDENT_INVALID_OPTIONS";
  * throw new DeidentifyError("unknown retain option", code);
  * ```
  */
@@ -1324,13 +1324,13 @@ export type DeidentifyErrorCode =
 /**
  * Thrown by {@link deidentify} when it will not de-identify, for one of two
  * reasons a caller tells apart by `code` (see {@link DEIDENTIFY_ERROR_CODES}):
- * an author-time misconfiguration of the call (`INVALID_OPTIONS`: an unknown
+ * an author-time misconfiguration of the call (`DICOM_DEIDENT_INVALID_OPTIONS`: an unknown
  * Retain option, a malformed UID root), or a Dataset under a Transfer Syntax this
- * de-identifier refuses (`UNSUPPORTED_TRANSFER_SYNTAX`: the four JPIP Referenced
+ * de-identifier refuses (`DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`: the four JPIP Referenced
  * syntaxes). Distinct from the parser's fatal codes, the value layer's
  * `DicomValueError`, and the serializer's `DicomSerializeError`. The message
  * carries only structural facts (option names, the UID root) or a fixed string -
- * never a decoded value, and for `UNSUPPORTED_TRANSFER_SYNTAX` nothing read from
+ * never a decoded value, and for `DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX` nothing read from
  * the Dataset at all.
  *
  * @example
@@ -1340,7 +1340,7 @@ export type DeidentifyErrorCode =
  *   // @ts-expect-error - not a valid option
  *   deidentify(ds, { retain: ["RetainEverything"] });
  * } catch (e) {
- *   if (e instanceof DeidentifyError) console.error(e.code); // "INVALID_OPTIONS"
+ *   if (e instanceof DeidentifyError) console.error(e.code); // "DICOM_DEIDENT_INVALID_OPTIONS"
  * }
  * ```
  */

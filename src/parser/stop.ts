@@ -13,6 +13,7 @@
 
 import { type Buffer } from "node:buffer";
 
+import { callerMistake } from "./fatals.js";
 import { type ParseContext } from "./types.js";
 import { parseStoppedBeforeTag, type DicomParseWarning } from "./warnings.js";
 import { tagOf } from "./wire-tokens.js";
@@ -22,15 +23,14 @@ const TAG_SHAPE = /^[0-9A-Fa-f]{8}$/u;
 
 /**
  * `ParseOptions.stopBeforeTag` as the number the loops compare against. A value that is not eight
- * hexadecimal digits is refused with a `TypeError` whose message does not echo it.
+ * hexadecimal digits is refused with a `DicomParseError` coded `DICOM_INVALID_OPTION` whose message
+ * does not echo it.
  *
  * @internal
  */
 export function stopTagNumber(stopBeforeTag: unknown): number {
   if (typeof stopBeforeTag !== "string" || !TAG_SHAPE.test(stopBeforeTag)) {
-    throw new TypeError(
-      'ParseOptions.stopBeforeTag must be a tag of eight hexadecimal digits, such as "7FE00010" for Pixel Data.',
-    );
+    throw callerMistake("STOP_BEFORE_TAG_INVALID");
   }
   return Number.parseInt(stopBeforeTag, 16);
 }

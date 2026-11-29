@@ -244,8 +244,8 @@ what a source writes, name the set with the `fallbackCharacterSet` option of `pa
 - Nothing written changes. `Element.rawBytes` keeps the bytes as read, `serializeDicom` writes them
   back, and no `(0008,0005)` is added. To declare the set in the output, add the element yourself.
 - A value outside the list is refused before anything is read: `parseDicom` and `readDicomHeader`
-  throw a `TypeError` whose `code` is `"DICOM_INVALID_OPTION"`, and `toDicomJson` throws a
-  `DicomJsonError` with the code `INVALID_OPTION`. Neither message echoes the value.
+  throw a `DicomParseError` whose `code` is `"DICOM_INVALID_OPTION"`, and `toDicomJson` throws a
+  `DicomJsonError` with the code `DICOM_JSON_INVALID_OPTION`. Neither message echoes the value.
 
 ```ts runnable
 import { FALLBACK_CHARACTER_SETS, parseDicom, toDicomJson } from "@cosyte/dicom";

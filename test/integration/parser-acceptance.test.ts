@@ -240,7 +240,7 @@ describe("deviations produce stable-coded warnings with byte offsets", () => {
 // ===========================================================================
 
 describe("4 fatal codes throw with a byteOffset and no input bytes", () => {
-  it("EMPTY_INPUT", () => {
+  it("DICOM_EMPTY_INPUT", () => {
     let thrown: unknown;
     try {
       parseDicom(Buffer.alloc(0));
@@ -249,12 +249,12 @@ describe("4 fatal codes throw with a byteOffset and no input bytes", () => {
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
     const e = thrown as DicomParseError;
-    expect(e.code).toBe(FATAL_CODES.EMPTY_INPUT);
+    expect(e.code).toBe(FATAL_CODES.DICOM_EMPTY_INPUT);
     expect(e.byteOffset).toBe(0);
     expect(typeof e.snippet).toBe("string");
   });
 
-  it("NOT_DICOM_PART_10", () => {
+  it("DICOM_NOT_PART_10", () => {
     let thrown: unknown;
     try {
       parseDicom(Buffer.from("not a dicom file at all".repeat(10), "ascii"));
@@ -263,12 +263,12 @@ describe("4 fatal codes throw with a byteOffset and no input bytes", () => {
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
     const e = thrown as DicomParseError;
-    expect(e.code).toBe(FATAL_CODES.NOT_DICOM_PART_10);
+    expect(e.code).toBe(FATAL_CODES.DICOM_NOT_PART_10);
     expect(typeof e.byteOffset).toBe("number");
     expect(e.snippet).toBe("");
   });
 
-  it("INVALID_FILE_META - missing Transfer Syntax UID", () => {
+  it("DICOM_INVALID_FILE_META - missing Transfer Syntax UID", () => {
     const buf = buildDicom({
       transferSyntax: TS_EXPLICIT_LE,
       elements: [],
@@ -281,10 +281,10 @@ describe("4 fatal codes throw with a byteOffset and no input bytes", () => {
       thrown = err;
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
-    expect((thrown as DicomParseError).code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect((thrown as DicomParseError).code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
   });
 
-  it("UNSUPPORTED_TRANSFER_SYNTAX - SMPTE ST 2110-20 Uncompressed Progressive Active Video (1.2.840.10008.1.2.7.1)", () => {
+  it("DICOM_UNSUPPORTED_TRANSFER_SYNTAX - SMPTE ST 2110-20 Uncompressed Progressive Active Video (1.2.840.10008.1.2.7.1)", () => {
     const buf = buildDicom({
       transferSyntax: "1.2.840.10008.1.2.7.1",
       elements: [],
@@ -297,7 +297,7 @@ describe("4 fatal codes throw with a byteOffset and no input bytes", () => {
     }
     expect(thrown).toBeInstanceOf(DicomParseError);
     const e = thrown as DicomParseError;
-    expect(e.code).toBe(FATAL_CODES.UNSUPPORTED_TRANSFER_SYNTAX);
+    expect(e.code).toBe(FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX);
     // The human-readable TS name from Dictionary.uid is in the message; the
     // deprecated `snippet` is empty.
     const expectedName = Dictionary.uid("1.2.840.10008.1.2.7.1")?.name ?? "";
@@ -389,7 +389,7 @@ describe("ds.fileMeta exposes fields; FM is Explicit-LE; Dictionary.uid resolves
   });
 
   it("ds.fileMeta is undefined when File Meta cannot be parsed - never present (no half-parsed shape)", () => {
-    // Negative case: missing TS UID throws INVALID_FILE_META - there is no
+    // Negative case: missing TS UID throws DICOM_INVALID_FILE_META - there is no
     // Dataset returned at all. Fatal-code throw means no half-parsed
     // fileMeta surfaces to the caller.
     const buf = buildDicom({

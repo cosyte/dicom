@@ -288,7 +288,7 @@ describe("parseImplicitLE - undefined-length SQ descent (parseSequence)", () => 
 });
 
 describe("parseImplicitLE - undefined length on a non-SQ VR is fatal", () => {
-  it("throws INVALID_FILE_META for a non-SQ tag carrying length 0xFFFFFFFF", () => {
+  it("throws DICOM_INVALID_FILE_META for a non-SQ tag carrying length 0xFFFFFFFF", () => {
     // (0010,0010) PatientName resolves to PN, not SQ. Under Implicit VR LE
     // there is no way to encode an explicit UN, so undefined length here is
     // structurally invalid and must not be mistaken for a sequence.
@@ -303,7 +303,7 @@ describe("parseImplicitLE - undefined length on a non-SQ VR is fatal", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("INVALID_FILE_META");
+      expect(err.code).toBe("DICOM_INVALID_FILE_META");
       // The tag is NOT in the message and must not come back; see
       // `src/parser/fatals.ts`. Under Implicit VR LE the VR was resolved by this
       // parser rather than read off the wire, and the message says so.
@@ -315,7 +315,7 @@ describe("parseImplicitLE - undefined length on a non-SQ VR is fatal", () => {
 });
 
 describe("parseImplicitLE - threat model mitigations", () => {
-  it("truncated dataset throws DicomParseError(INVALID_FILE_META) not RangeError", () => {
+  it("truncated dataset throws DicomParseError(DICOM_INVALID_FILE_META) not RangeError", () => {
     const buf = buildDicom({
       transferSyntax: "1.2.840.10008.1.2",
       elements: [{ tag: "00100010", vr: "PN", value: Buffer.from("DOE^JANE", "ascii") }],
@@ -328,11 +328,11 @@ describe("parseImplicitLE - threat model mitigations", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("INVALID_FILE_META");
+      expect(err.code).toBe("DICOM_INVALID_FILE_META");
     }
   });
 
-  it("buffer ending INSIDE an element header (not its value) → INVALID_FILE_META", () => {
+  it("buffer ending INSIDE an element header (not its value) → DICOM_INVALID_FILE_META", () => {
     // Distinct from the value-overflow case: here the 8-byte element header
     // itself is truncated, so the group/element/length cursor reads overrun
     // and the RangeError is caught and re-thrown as a typed fatal.
@@ -344,11 +344,11 @@ describe("parseImplicitLE - threat model mitigations", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("INVALID_FILE_META");
+      expect(err.code).toBe("DICOM_INVALID_FILE_META");
     }
   });
 
-  it("declared element length exceeds remaining buffer → INVALID_FILE_META", () => {
+  it("declared element length exceeds remaining buffer → DICOM_INVALID_FILE_META", () => {
     // Manually craft a buffer: valid Part 10 + File Meta from buildDicom,
     // then a single Implicit-LE header declaring length 999_999 with no
     // value bytes following.
@@ -366,11 +366,11 @@ describe("parseImplicitLE - threat model mitigations", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("INVALID_FILE_META");
+      expect(err.code).toBe("DICOM_INVALID_FILE_META");
     }
   });
 
-  it("unexpected FFFE marker at root throws INVALID_FILE_META", () => {
+  it("unexpected FFFE marker at root throws DICOM_INVALID_FILE_META", () => {
     const headerBuf = buildDicom({
       transferSyntax: "1.2.840.10008.1.2",
       elements: [],
@@ -387,7 +387,7 @@ describe("parseImplicitLE - threat model mitigations", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("INVALID_FILE_META");
+      expect(err.code).toBe("DICOM_INVALID_FILE_META");
       expect(err.message).toContain("FFFE");
     }
   });

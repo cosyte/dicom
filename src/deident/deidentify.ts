@@ -684,7 +684,7 @@ function validateRetain(
     if (!valid.has(opt)) {
       throw new DeidentifyError(
         `Unknown de-identify option "${String(opt)}"; expected one of ${DEIDENTIFY_OPTIONS.join(", ")}.`,
-        "INVALID_OPTIONS",
+        "DICOM_DEIDENT_INVALID_OPTIONS",
       );
     }
     active.add(opt);
@@ -693,7 +693,7 @@ function validateRetain(
     throw new DeidentifyError(
       `The PS3.15 E.3.6 Retain Longitudinal Temporal Information Options are mutually exclusive; ` +
         `${TEMPORAL_OPTIONS.join(" and ")} cannot both be active in one call. Pass at most one.`,
-      "INVALID_OPTIONS",
+      "DICOM_DEIDENT_INVALID_OPTIONS",
     );
   }
   return active;
@@ -3337,15 +3337,15 @@ function hasUncleanedBurnedIn(ds: Dataset): boolean {
  * by omission. The refusal keys on the File Meta alone: a non-JPIP object that
  * carries `(0028,7FE0)` is de-identified like any other, and keeps it.
  *
- * @throws {DeidentifyError} (`UNSUPPORTED_TRANSFER_SYNTAX`) for a `Dataset`
+ * @throws {DeidentifyError} (`DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`) for a `Dataset`
  *   whose File Meta Transfer Syntax UID is one of the four JPIP Referenced
  *   syntaxes, whatever the options; its message is a fixed string. Checked
  *   first, so it is the code such a call gets even when its options are
  *   invalid too.
- * @throws {DeidentifyError} (`INVALID_OPTIONS`) for an unknown Retain option,
+ * @throws {DeidentifyError} (`DICOM_DEIDENT_INVALID_OPTIONS`) for an unknown Retain option,
  *   for both PS3.15 §E.3.6 temporal Options in one call, or for a malformed
  *   `uidRoot`.
- * @throws {DicomSerializeError} (`VALUE_TOO_LONG_FOR_VR`) when the run
+ * @throws {DicomSerializeError} (`DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR`) when the run
  *   re-encodes a Sequence Item, under an Explicit VR syntax, that keeps a Private
  *   Creator Data Element whose value is longer than 65,534 bytes. Only a
  *   `RetainSafePrivate` run whose `Profile` names a creator that long keeps one;
@@ -3370,7 +3370,7 @@ export function deidentify(
   if (isRefusedTransferSyntax(ds.fileMeta?.transferSyntaxUID)) {
     throw new DeidentifyError(
       REFUSED_TRANSFER_SYNTAX_MESSAGE,
-      DEIDENTIFY_ERROR_CODES.UNSUPPORTED_TRANSFER_SYNTAX,
+      DEIDENTIFY_ERROR_CODES.DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX,
     );
   }
   const active = validateRetain(options.retain);

@@ -50,7 +50,7 @@ function refusal(fn: () => unknown): string | undefined {
  */
 function c1Code(cp: number): string | undefined {
   expect(decodeText(Buffer.from([cp]), ["ISO_IR 100"])).toBe("�");
-  return DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET;
+  return DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET;
 }
 
 function withCharset(charset: string | undefined, attrs: DicomJsonDataset): DicomJsonDataset {
@@ -84,7 +84,7 @@ describe("text that does not read back as it was sent", () => {
       expect(
         refusal(() => fromDicomJson(json, LE)),
         String(charset),
-      ).toBe(DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET);
+      ).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET);
     }
     const latin = withCharset("ISO_IR 100", { "00100020": { vr: "LO", Value: ["SYNéID"] } });
     expect(toDicomJson(fromDicomJson(latin, LE))).toEqual(latin);
@@ -102,14 +102,14 @@ describe("text that does not read back as it was sent", () => {
     // The bytes S Y N 5C 7E, written as Part 10 under ISO_IR 13 and read back.
     const raw = withCharset("ISO_IR 13", { "00104000": { vr: "LT", Value: ["SYN\\~"] } });
     expect(refusal(() => fromDicomJson(raw, LE))).toBe(
-      DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET,
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET,
     );
   });
 
   it("refuses a tilde in an LT under ISO_IR 13, where 0x7E is OVERLINE", () => {
     const json = withCharset("ISO_IR 13", { "00104000": { vr: "LT", Value: ["SYN~ID"] } });
     expect(refusal(() => fromDicomJson(json, LE))).toBe(
-      DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET,
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET,
     );
   });
 
@@ -150,14 +150,14 @@ describe("text that does not read back as it was sent", () => {
         expect(
           refusal(() => fromDicomJson(json, LE)),
           `${vr} ${JSON.stringify(text)}`,
-        ).toBe(DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET);
+        ).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET);
       }
     }
     const pn = withCharset("ISO_IR 192", {
       "00100010": { vr: "PN", Value: [{ Alphabetic: "FAKE^\ud800" }] },
     });
     expect(refusal(() => fromDicomJson(pn, LE))).toBe(
-      DICOM_JSON_ERROR_CODES.UNSUPPORTED_CHARACTER_SET,
+      DICOM_JSON_ERROR_CODES.DICOM_JSON_UNSUPPORTED_CHARACTER_SET,
     );
     const pair = withCharset("ISO_IR 192", {
       "00100020": { vr: "LO", Value: ["A😀B"] },
@@ -192,7 +192,7 @@ describe("odd groups below 0008", () => {
         expect(
           refusal(() => fromDicomJson(json, LE)),
           group,
-        ).toBe(DICOM_JSON_ERROR_CODES.INVALID_JSON);
+        ).toBe(DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON);
       }
     }
   });
@@ -203,7 +203,9 @@ describe("odd groups below 0008", () => {
       "0040A730": { vr: "SQ", Value: [{ FFFF1001: { vr: "UN", InlineBinary: "AAA=" } }] },
     };
     for (const json of [top, nested]) {
-      expect(refusal(() => fromDicomJson(json, LE))).toBe(DICOM_JSON_ERROR_CODES.INVALID_JSON);
+      expect(refusal(() => fromDicomJson(json, LE))).toBe(
+        DICOM_JSON_ERROR_CODES.DICOM_JSON_INVALID_JSON,
+      );
     }
   });
 

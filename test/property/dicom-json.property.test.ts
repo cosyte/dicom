@@ -233,7 +233,7 @@ describe("dicom conformance: DICOM JSON Model round trip", () => {
         });
         // An FL or FD -0 is refused on the way back, and nothing else is.
         if (refused !== undefined || hasNegativeZero(json)) {
-          return refused === "UNREPRESENTABLE_NUMBER" && hasNegativeZero(json);
+          return refused === "DICOM_JSON_UNREPRESENTABLE_NUMBER" && hasNegativeZero(json);
         }
         if (JSON.stringify(back) !== JSON.stringify(json)) return false;
         const again = serializeDicom(fromDicomJson(back as DicomJsonDataset, options));
@@ -299,7 +299,7 @@ const implicitVrCase: fc.Arbitrary<JsonCase> = fc
       vr === "UN"
         ? { vr, InlineBinary: Buffer.from([n & 0xff, n >> 8]).toString("base64") }
         : { vr, Value: [n] };
-    return { json, transferSyntaxUID, code: "VR_MISMATCH" };
+    return { json, transferSyntaxUID, code: "DICOM_JSON_VR_MISMATCH" };
   });
 
 /** A string or Person Name value that may hold the delimiters its VR splits on. */
@@ -320,7 +320,11 @@ const delimiterCase: fc.Arbitrary<JsonCase> = fc
       LT: "00104000",
     };
     const tag = tags[vr] as string;
-    return { json: { [tag]: { vr, Value: values } }, transferSyntaxUID, code: "INVALID_JSON" };
+    return {
+      json: { [tag]: { vr, Value: values } },
+      transferSyntaxUID,
+      code: "DICOM_JSON_INVALID_JSON",
+    };
   });
 
 /** An FL or DS number: float32 values, and doubles past float32's range or below its normal one. */
@@ -345,7 +349,7 @@ const numberCase: fc.Arbitrary<JsonCase> = fc
   .map(({ vr, n, transferSyntaxUID }) => ({
     json: { [vr === "FL" ? "00089459" : "00101020"]: { vr, Value: [n] } },
     transferSyntaxUID,
-    code: "UNREPRESENTABLE_NUMBER",
+    code: "DICOM_JSON_UNREPRESENTABLE_NUMBER",
   }));
 
 /** Every Specific Character Set we carry; `null` is an `(0008,0005)` with no value. */
@@ -402,7 +406,7 @@ const textCase: fc.Arbitrary<JsonCase> = fc
     else if (charset !== undefined) json["00080005"] = { vr: "CS", Value: [charset] };
     if (nested) json["0040A730"] = { vr: "SQ", Value: [inner] };
     else Object.assign(json, inner);
-    return { json, transferSyntaxUID, code: "UNSUPPORTED_CHARACTER_SET" };
+    return { json, transferSyntaxUID, code: "DICOM_JSON_UNSUPPORTED_CHARACTER_SET" };
   });
 
 /** A decimal text as an exact rational: an integer and a power of ten, by BigInt arithmetic. */
@@ -459,7 +463,7 @@ const part10Case: fc.Arbitrary<Part10Case> = fc.oneof(
           value: Buffer.from(text.length % 2 === 1 ? `${text} ` : text),
         },
       ],
-      code: "MALFORMED_VALUE",
+      code: "DICOM_JSON_MALFORMED_VALUE",
       inline: false,
       exact: groups.length <= 3,
     };
@@ -479,7 +483,7 @@ const part10Case: fc.Arbitrary<Part10Case> = fc.oneof(
           { tag: "00080005", vr: "CS", value: Buffer.from("ISO_IR 192") },
           { tag: "00100020", vr: "LO", value },
         ],
-        code: "MALFORMED_VALUE",
+        code: "DICOM_JSON_MALFORMED_VALUE",
         inline: false,
         exact: valid && !control,
       };
@@ -508,7 +512,7 @@ const part10Case: fc.Arbitrary<Part10Case> = fc.oneof(
       const read = values.map((n) => (fd ? n : Math.fround(n)));
       return {
         elements: [{ tag: fd ? "00189087" : "00189089", vr: fd ? "FD" : "FL", value }],
-        code: "UNREPRESENTABLE_NUMBER",
+        code: "DICOM_JSON_UNREPRESENTABLE_NUMBER",
         inline: false,
         exact: read.every((n) => Number.isFinite(n) && !Object.is(n, -0)),
       };
@@ -520,7 +524,7 @@ const part10Case: fc.Arbitrary<Part10Case> = fc.oneof(
       const value = Buffer.concat([Buffer.from(bytes), Buffer.from(bytes)]);
       return {
         elements: [{ tag: "7FE00010", vr: "OW", value }],
-        code: "BULK_DATA_URI_REQUIRED",
+        code: "DICOM_JSON_BULK_DATA_URI_REQUIRED",
         inline,
         exact: inline,
       };
@@ -623,7 +627,7 @@ describe("dicom conformance: DICOM JSON Model, exact or refused", () => {
         const refused = refusalOf(() => {
           json = JSON.parse(JSON.stringify(toDicomJson(source))) as DicomJsonDataset;
         });
-        if (refused !== undefined) return refused === "UNREPRESENTABLE_NUMBER";
+        if (refused !== undefined) return refused === "DICOM_JSON_UNREPRESENTABLE_NUMBER";
         const written = (json as DicomJsonDataset)[tag]?.Value?.[0];
         if (typeof written !== "string") return true;
         // Only a DS is ever written as a string, and only within the 16 bytes PS3.5 allows it.

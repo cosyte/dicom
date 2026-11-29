@@ -58,18 +58,18 @@ const FILE_META_TOO_LONG_MESSAGE =
   "A File Meta Information element carries a value longer than 65,534 bytes in a VR whose Explicit VR Value Length Field is 16 bits. PS3.5 section 6.2.2 has such a value written with VR UN, but says UN shall not be used for a File Meta Information element, so the value has no encoding and nothing is written.";
 
 /**
- * Throw `VALUE_TOO_LONG_FOR_VR` for a value past {@link MAX_SHORT_FORM_LENGTH} in a 16-bit-length
+ * Throw `DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR` for a value past {@link MAX_SHORT_FORM_LENGTH} in a 16-bit-length
  * VR that PS3.5 2026c section 6.2.2 forbids writing as `UN`: a Private Creator Data Element, or a
  * File Meta Information element (any tag `(0002,xxxx)`). The message names which of the two, and
  * nothing else.
  *
- * @throws {DicomSerializeError} `VALUE_TOO_LONG_FOR_VR`, always.
+ * @throws {DicomSerializeError} `DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR`, always.
  *
  * @internal
  */
 export function refuseTooLongForVr(kind: "privateCreator" | "fileMeta"): never {
   throw new DicomSerializeError(
-    SERIALIZE_ERROR_CODES.VALUE_TOO_LONG_FOR_VR,
+    SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR,
     kind === "privateCreator" ? PRIVATE_CREATOR_TOO_LONG_MESSAGE : FILE_META_TOO_LONG_MESSAGE,
   );
 }

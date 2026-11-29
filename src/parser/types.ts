@@ -197,7 +197,7 @@ export interface ParseOptions {
    * Preamble policy:
    *   - `"tolerate"` (default): attempt to start at offset 0 if `DICM` magic
    *     is missing at offset 128; emit `DICOM_MISSING_PREAMBLE`.
-   *   - `"require"`: throw `DicomParseError(NOT_DICOM_PART_10)` when no
+   *   - `"require"`: throw `DicomParseError(DICOM_NOT_PART_10)` when no
    *     `DICM` magic is present.
    *
    * Omit to use the default.
@@ -257,7 +257,8 @@ export interface ParseOptions {
    * the whole file to check them.
    *
    * The stop is never escalated, under `strict` or by a profile. A value
-   * that is not eight hexadecimal digits throws a `TypeError` before anything
+   * that is not eight hexadecimal digits throws a `DicomParseError` coded
+   * `DICOM_INVALID_OPTION` before anything
    * is read. To read only the header of a large file without loading the rest
    * of it into memory, see `readDicomHeader`.
    *
@@ -290,7 +291,7 @@ export interface ParseOptions {
    * writes them back without adding a `(0008,0005)`. To declare the set in the output, add the
    * `(0008,0005)` element yourself.
    *
-   * A value that is not a term of `FALLBACK_CHARACTER_SETS` throws a `TypeError` whose `code` is
+   * A value that is not a term of `FALLBACK_CHARACTER_SETS` throws a `DicomParseError` whose `code` is
    * `"DICOM_INVALID_OPTION"` before anything is read; its message does not echo the value.
    *
    * Omit (do not pass `undefined`) to read under the default repertoire.

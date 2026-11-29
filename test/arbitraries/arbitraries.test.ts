@@ -51,6 +51,17 @@ import { checkPropertyAtDepth } from "../_helpers/property.js";
 
 const SEED = 20_261_111;
 
+/**
+ * The fatals a byte string can produce. The other codes of the registry refuse a caller's option,
+ * source or limit, which no input generator reaches.
+ */
+const STRUCTURAL_FATALS: ReadonlySet<string> = new Set([
+  FATAL_CODES.DICOM_EMPTY_INPUT,
+  FATAL_CODES.DICOM_INVALID_FILE_META,
+  FATAL_CODES.DICOM_NOT_PART_10,
+  FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX,
+]);
+
 function sample<T>(arbitrary: fc.Arbitrary<T>, numRuns: number): T[] {
   return fc.sample(arbitrary, { seed: SEED, numRuns });
 }
@@ -325,7 +336,7 @@ describe("recoverableInput", () => {
   });
 
   it("folds in every fatal the reader has", () => {
-    expect(fatals).toStrictEqual(new Set(Object.values(FATAL_CODES)));
+    expect(fatals).toStrictEqual(STRUCTURAL_FATALS);
   });
 
   it("holds a conformant sequence of one item that reads with no warning", () => {
@@ -352,7 +363,7 @@ describe("fatalInput", () => {
   it("is always refused, with each of the four fatal codes", () => {
     const reads = sample(fatalInput(), 400).map(read);
     expect(reads.every((r) => r.fatal !== undefined)).toBe(true);
-    expect(new Set(reads.map((r) => r.fatal))).toStrictEqual(new Set(Object.values(FATAL_CODES)));
+    expect(new Set(reads.map((r) => r.fatal))).toStrictEqual(STRUCTURAL_FATALS);
   });
 
   it("writes text that is not Part 10 behind a NOTDICOM- prefix, 25 to 73 characters long", () => {

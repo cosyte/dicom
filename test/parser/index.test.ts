@@ -40,34 +40,34 @@ describe("parseDicom - input variants", () => {
   });
 });
 
-describe("parseDicom - EMPTY_INPUT dual check", () => {
-  it("empty Buffer throws EMPTY_INPUT", () => {
+describe("parseDicom - DICOM_EMPTY_INPUT dual check", () => {
+  it("empty Buffer throws DICOM_EMPTY_INPUT", () => {
     expect(() => parseDicom(Buffer.alloc(0))).toThrow(DicomParseError);
     try {
       parseDicom(Buffer.alloc(0));
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("EMPTY_INPUT");
+      expect(err.code).toBe("DICOM_EMPTY_INPUT");
       expect(err.byteOffset).toBe(0);
       expect(err.snippet).toBe("");
     }
   });
 
-  it("empty Uint8Array throws EMPTY_INPUT", () => {
+  it("empty Uint8Array throws DICOM_EMPTY_INPUT", () => {
     expect(() => parseDicom(new Uint8Array(0))).toThrow(DicomParseError);
   });
 
-  it("empty ArrayBuffer throws EMPTY_INPUT (corner case)", () => {
+  it("empty ArrayBuffer throws DICOM_EMPTY_INPUT (corner case)", () => {
     expect(() => parseDicom(new ArrayBuffer(0))).toThrow(DicomParseError);
     try {
       parseDicom(new ArrayBuffer(0));
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("EMPTY_INPUT");
+      expect(err.code).toBe("DICOM_EMPTY_INPUT");
     }
   });
 
-  it("a non-empty view the types exclude, which normalizes to no bytes, throws EMPTY_INPUT", () => {
+  it("a non-empty view the types exclude, which normalizes to no bytes, throws DICOM_EMPTY_INPUT", () => {
     // A JavaScript caller can pass a DataView. It has a byteLength, so the raw check passes, but
     // `Buffer.from` reads no bytes out of it: the second half of the dual check refuses it rather
     // than letting an empty buffer be parsed.
@@ -77,7 +77,7 @@ describe("parseDicom - EMPTY_INPUT dual check", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("EMPTY_INPUT");
+      expect(err.code).toBe("DICOM_EMPTY_INPUT");
       expect(err.message).toContain("Input is empty after normalization.");
       expect(err.byteOffset).toBe(0);
       expect(err.snippet).toBe("");
@@ -85,8 +85,8 @@ describe("parseDicom - EMPTY_INPUT dual check", () => {
   });
 });
 
-describe("parseDicom - NOT_DICOM_PART_10", () => {
-  it("random binary blob throws NOT_DICOM_PART_10 with an empty snippet", () => {
+describe("parseDicom - DICOM_NOT_PART_10", () => {
+  it("random binary blob throws DICOM_NOT_PART_10 with an empty snippet", () => {
     const buf = Buffer.alloc(200);
     for (let i = 0; i < buf.length; i++) buf[i] = (i * 13 + 7) & 0xff;
     buf[0] = 0xff;
@@ -96,15 +96,15 @@ describe("parseDicom - NOT_DICOM_PART_10", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("NOT_DICOM_PART_10");
+      expect(err.code).toBe("DICOM_NOT_PART_10");
       expect(err.byteOffset).toBe(0);
       expect(err.snippet).toBe("");
     }
   });
 });
 
-describe("parseDicom - UNSUPPORTED_TRANSFER_SYNTAX", () => {
-  it("dispatch table miss for SMPTE ST 2110-20 → throws UNSUPPORTED_TRANSFER_SYNTAX with the registry name, never the UID, in the message", () => {
+describe("parseDicom - DICOM_UNSUPPORTED_TRANSFER_SYNTAX", () => {
+  it("dispatch table miss for SMPTE ST 2110-20 → throws DICOM_UNSUPPORTED_TRANSFER_SYNTAX with the registry name, never the UID, in the message", () => {
     const name = "SMPTE ST 2110-20 Uncompressed Progressive Active Video";
     const buf = buildDicom({
       // SMPTE ST 2110-20: PS3.5 section A.8, a DICOM Real-Time Video Metadata Flow syntax
@@ -117,7 +117,7 @@ describe("parseDicom - UNSUPPORTED_TRANSFER_SYNTAX", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("UNSUPPORTED_TRANSFER_SYNTAX");
+      expect(err.code).toBe("DICOM_UNSUPPORTED_TRANSFER_SYNTAX");
       // The UID is NOT echoed. It is a `UI` a sender authored and this branch is
       // reached precisely when it is not one this build knows, so the message
       // names it only from the closed set the parser controls: the dictionary's
@@ -131,7 +131,7 @@ describe("parseDicom - UNSUPPORTED_TRANSFER_SYNTAX", () => {
     }
   });
 
-  it("each of the 4 v1 TS UIDs dispatches without throwing UNSUPPORTED_TRANSFER_SYNTAX", () => {
+  it("each of the 4 v1 TS UIDs dispatches without throwing DICOM_UNSUPPORTED_TRANSFER_SYNTAX", () => {
     for (const ts of [
       "1.2.840.10008.1.2",
       "1.2.840.10008.1.2.1",
@@ -185,7 +185,7 @@ describe("parseDicom - warnings", () => {
     expect(ds.fileMeta?.transferSyntaxUID).toBe("1.2.840.10008.1.2.1");
   });
 
-  it("stripPreamble='require' on missing preamble throws NOT_DICOM_PART_10 (NOT INVALID_FILE_META)", () => {
+  it("stripPreamble='require' on missing preamble throws DICOM_NOT_PART_10 (NOT DICOM_INVALID_FILE_META)", () => {
     const buf = buildDicom({
       transferSyntax: "1.2.840.10008.1.2.1",
       elements: [],
@@ -196,7 +196,7 @@ describe("parseDicom - warnings", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("NOT_DICOM_PART_10");
+      expect(err.code).toBe("DICOM_NOT_PART_10");
     }
   });
 });
@@ -219,8 +219,8 @@ describe("parseDicom - strict mode escalation", () => {
   });
 });
 
-describe("parseDicom - INVALID_FILE_META", () => {
-  it("missing (0002,0010) Transfer Syntax UID throws INVALID_FILE_META even in lenient mode", () => {
+describe("parseDicom - DICOM_INVALID_FILE_META", () => {
+  it("missing (0002,0010) Transfer Syntax UID throws DICOM_INVALID_FILE_META even in lenient mode", () => {
     const buf = buildDicom({
       transferSyntax: "1.2.840.10008.1.2.1",
       elements: [],
@@ -231,7 +231,7 @@ describe("parseDicom - INVALID_FILE_META", () => {
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("INVALID_FILE_META");
+      expect(err.code).toBe("DICOM_INVALID_FILE_META");
     }
   });
 });

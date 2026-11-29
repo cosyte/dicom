@@ -4,8 +4,8 @@
  *
  * The contract (parser/index.ts + emit.ts + errors.ts): in lenient (default)
  * mode `parseDicom` may throw ONLY a `DicomParseError` carrying one of the four
- * Tier-3 fatal codes (`EMPTY_INPUT`, `NOT_DICOM_PART_10`, `INVALID_FILE_META`,
- * `UNSUPPORTED_TRANSFER_SYNTAX`). Every other deviation - missing preamble,
+ * Tier-3 fatal codes (`DICOM_EMPTY_INPUT`, `DICOM_NOT_PART_10`, `DICOM_INVALID_FILE_META`,
+ * `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`). Every other deviation - missing preamble,
  * group-length mismatch/missing, odd-length value, retired group-length,
  * non-zero reserved bytes, undefined-length under Explicit VR, empty SQ item,
  * trailing junk, even arbitrary bytes - must be recovered into `ds.warnings`,

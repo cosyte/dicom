@@ -382,7 +382,7 @@ export interface SerializeDicomOptions {
  * Delimitation Item. Nothing is decoded, transcoded or re-framed, and no offset
  * table is interpreted or rebuilt. The limit sits with it: a top-level Data Set
  * that section A.4 does not allow is refused with
- * `INVALID_ENCAPSULATED_PIXEL_DATA` rather than repaired, which includes a
+ * `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA` rather than repaired, which includes a
  * fragment stream `parseDicom` read with `DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED`,
  * an odd Item Length, an empty fragment, native or absent top-level Pixel Data,
  * and Float or Double Float Pixel Data. Pixel Data nested in a Sequence Item is
@@ -414,16 +414,16 @@ export interface SerializeDicomOptions {
  * both modes, and under `normalize` the Data Sets are ordered, odd-length values
  * are padded even, and retired `(gggg,0000)` group lengths are dropped.
  *
- * @throws {DicomSerializeError} with code `MISSING_TRANSFER_SYNTAX` when
+ * @throws {DicomSerializeError} with code `DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX` when
  *   the dataset has no File Meta Transfer Syntax UID,
- *   `UNSUPPORTED_TRANSFER_SYNTAX` when that UID is neither one of the four
- *   native syntaxes nor a section A.4 one, `INVALID_ENCAPSULATED_PIXEL_DATA`
+ *   `DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX` when that UID is neither one of the four
+ *   native syntaxes nor a section A.4 one, `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA`
  *   when it is a section A.4 one and the top-level Pixel Data is not a fragment
- *   stream section A.4 allows, `DIRECTORY_OFFSET_UNRESOLVED` when a DICOMDIR
+ *   stream section A.4 allows, `DICOM_SERIALIZE_DIRECTORY_OFFSET_UNRESOLVED` when a DICOMDIR
  *   carries an offset that is not zero and names no Directory Record the
  *   `Dataset` holds, or is not one 32-bit unsigned integer (never written stale
- *   or as zero), or `DIRECTORY_OFFSET_DEFLATED` when a DICOMDIR under Deflated
- *   Explicit VR LE carries a non-zero offset, or `VALUE_TOO_LONG_FOR_VR` when a
+ *   or as zero), or `DICOM_SERIALIZE_DIRECTORY_OFFSET_DEFLATED` when a DICOMDIR under Deflated
+ *   Explicit VR LE carries a non-zero offset, or `DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR` when a
  *   Private Creator Data Element under an Explicit VR syntax, or a File Meta
  *   Information element under any, has a value past 65,534 bytes in a VR with a
  *   16-bit Value Length Field (PS3.5 2026c section 6.2.2 forbids the `UN` such a
@@ -443,7 +443,7 @@ export function serializeDicom(ds: Dataset, options: SerializeDicomOptions = {})
   const tsUid = ds.fileMeta?.transferSyntaxUID;
   if (ds.fileMeta === undefined || tsUid === undefined || tsUid.length === 0) {
     throw new DicomSerializeError(
-      SERIALIZE_ERROR_CODES.MISSING_TRANSFER_SYNTAX,
+      SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX,
       "Dataset has no File Meta Transfer Syntax UID to serialize under.",
     );
   }
@@ -456,7 +456,7 @@ export function serializeDicom(ds: Dataset, options: SerializeDicomOptions = {})
     // consumer-controlled string on this path and this message is an
     // `err.message`.
     throw new DicomSerializeError(
-      SERIALIZE_ERROR_CODES.UNSUPPORTED_TRANSFER_SYNTAX,
+      SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX,
       `The Dataset's File Meta Transfer Syntax UID is not supported by the @cosyte/dicom writer (supported: ${Object.keys(BODY_ENCODING).join(", ")}, and every PS3.5 2026c section A.4 encapsulation syntax).`,
     );
   }

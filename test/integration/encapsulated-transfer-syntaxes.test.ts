@@ -118,7 +118,7 @@ describe("every registered Transfer Syntax outside the supported set is refused 
     expect(ds).toBeUndefined();
     expect(thrown).toBeInstanceOf(DicomParseError);
     const err = thrown as DicomParseError;
-    expect(err.code).toBe(FATAL_CODES.UNSUPPORTED_TRANSFER_SYNTAX);
+    expect(err.code).toBe(FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX);
     expect(err.message).toContain(name);
     expect(err.snippet).toBe("");
     for (const text of errorStrings(err)) {
@@ -130,10 +130,10 @@ describe("every registered Transfer Syntax outside the supported set is refused 
     const name = "SMPTE ST 2110-20 Uncompressed Progressive Active Video";
     try {
       parseDicom(encapsulatedObject({ transferSyntax: "1.2.840.10008.1.2.7.1" }));
-      expect.fail("expected UNSUPPORTED_TRANSFER_SYNTAX");
+      expect.fail("expected DICOM_UNSUPPORTED_TRANSFER_SYNTAX");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe(FATAL_CODES.UNSUPPORTED_TRANSFER_SYNTAX);
+      expect(err.code).toBe(FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX);
       expect(err.snippet).toBe("");
       expect(err.message).toContain(name);
     }

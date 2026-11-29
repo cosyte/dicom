@@ -2,14 +2,14 @@
  * Public parser entry: `parseDicom`.
  *
  * Pipeline:
- *   1. Dual EMPTY_INPUT check (raw input + post-normalize).
+ *   1. Dual DICOM_EMPTY_INPUT check (raw input + post-normalize).
  *   2. {@link normalizeInput} converts `Buffer | Uint8Array | ArrayBuffer`
  *      to a zero-copy `Buffer` view.
  *   3. {@link parsePart10Header} resolves preamble + DICM framing.
  *   4. {@link parseFileMeta} parses the (always Explicit VR LE) File Meta
  *      group.
  *   5. {@link TRANSFER_SYNTAX_PARSERS} dispatches on TS UID;
- *      unsupported UIDs throw `UNSUPPORTED_TRANSFER_SYNTAX`, whose message
+ *      unsupported UIDs throw `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`, whose message
  *      names the syntax by `Dictionary.uid(uid)?.name` where PS3.6 has one.
  *   6. The chosen strategy returns a `ReadonlyMap<Tag, Element>`.
  *   7. For a DICOMDIR, every Directory Record offset is resolved against the
@@ -60,12 +60,12 @@ const PREAMBLE_AND_PREFIX_LENGTH = 132;
  * `ds.warnings` with stable codes from `WARNING_CODES`. Four unrecoverable
  * structural failures throw `DicomParseError`:
  *
- *   - `EMPTY_INPUT`: empty `Buffer | Uint8Array | ArrayBuffer`.
- *   - `NOT_DICOM_PART_10`: input lacks both `DICM` magic at offset 128 and
+ *   - `DICOM_EMPTY_INPUT`: empty `Buffer | Uint8Array | ArrayBuffer`.
+ *   - `DICOM_NOT_PART_10`: input lacks both `DICM` magic at offset 128 and
  *     a recognizable `(0002,0000)` File Meta Group Length at offset 0.
- *   - `INVALID_FILE_META`: File Meta is truncated or `(0002,0010)`
+ *   - `DICOM_INVALID_FILE_META`: File Meta is truncated or `(0002,0010)`
  *     Transfer Syntax UID is missing.
- *   - `UNSUPPORTED_TRANSFER_SYNTAX`: Transfer Syntax UID is none of the
+ *   - `DICOM_UNSUPPORTED_TRANSFER_SYNTAX`: Transfer Syntax UID is none of the
  *     supported ones: the four native syntaxes (`1.2.840.10008.1.2`,
  *     `…1.2.1`, `…1.2.2`, `…1.2.1.99`), every encapsulated Pixel Data
  *     syntax PS3.5 2026c section A.4 names (JPEG, JPEG-LS, JPEG 2000, HTJ2K,
@@ -158,14 +158,14 @@ export function parseDicomStopping(
   // So is a fallback character set the option does not take.
   const fallback = fallbackStateOf(options);
 
-  // First EMPTY_INPUT check: raw input length (dual check, first half).
+  // First DICOM_EMPTY_INPUT check: raw input length (dual check, first half).
   if (rawInputIsEmpty(input)) {
     throw emptyInput();
   }
 
   const buffer = normalizeInput(input);
 
-  // Second EMPTY_INPUT check: after normalization (the corner case for views).
+  // Second DICOM_EMPTY_INPUT check: after normalization (the corner case for views).
   if (buffer.length === 0) {
     throw emptyInputAfterNormalization();
   }

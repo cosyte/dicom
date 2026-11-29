@@ -229,7 +229,7 @@ describe("an Item declaring a length past the bytes is a typed fatal that carrie
     expect(bytes.includes(NAME_FRAGMENT)).toBe(true);
 
     const err = fatalFrom(bytes);
-    expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
+    expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
     const text = errorText(err);
     for (const r of renderings()) {
       expect(text, r).not.toContain(r);
@@ -250,7 +250,7 @@ describe("an Item declaring a length past the bytes is a typed fatal that carrie
         fragmentDeclaredLengthDelta: { index: 0, delta: NAME_LENGTH - NAME_FRAGMENT.length },
       });
       const err = fatalFrom(bytes);
-      expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
+      expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
       const text = errorText(err);
       for (const r of renderings()) {
         expect(text, r).not.toContain(r);
@@ -277,7 +277,7 @@ describe("a foreign tag in the Item stream, or an input cut inside an Item heade
         trailingBytes: tail,
       });
       const err = fatalFrom(bytes);
-      expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
+      expect(err.code).toBe(FATAL_CODES.DICOM_INVALID_FILE_META);
     });
   }
 });

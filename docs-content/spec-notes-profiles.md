@@ -90,14 +90,16 @@ never turn a right answer into a wrong one.
 
 ## The exported shapes
 
-| Export                   | What it is                                                                                                                                                                                                    |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Profile`                | The frozen profile itself, as `parseDicom` and `deidentify` accept it.                                                                                                                                        |
-| `defineProfile`          | Builds one from a validated options object.                                                                                                                                                                   |
-| `DefineProfileOptions`   | Those options: `name` (the only required field), `description`, `escalate`, `expect`, `privateTags`, and `extends` (one profile or several, composed in order). `suppress` is a deprecated name for `expect`. |
-| `ProfilePrivateTags`     | The per-creator overlay: a map of canonical `"GGGGxxLL"` key to `PrivateTagDefinition`, keyed under the private-creator string it belongs to.                                                                 |
-| `PrivateTagDefinition`   | One private element's declaration: its `vr`, `keyword` and human-readable `name`.                                                                                                                             |
-| `ProfileDefinitionError` | Thrown by `defineProfile` for an invalid definition (an unknown warning code to escalate, a malformed private-tag key). An author-time error, never a file error.                                             |
+| Export                      | What it is                                                                                                                                                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Profile`                   | The frozen profile itself, as `parseDicom` and `deidentify` accept it.                                                                                                                                        |
+| `defineProfile`             | Builds one from a validated options object.                                                                                                                                                                   |
+| `DefineProfileOptions`      | Those options: `name` (the only required field), `description`, `escalate`, `expect`, `privateTags`, and `extends` (one profile or several, composed in order). `suppress` is a deprecated name for `expect`. |
+| `ProfilePrivateTags`        | The per-creator overlay: a map of canonical `"GGGGxxLL"` key to `PrivateTagDefinition`, keyed under the private-creator string it belongs to.                                                                 |
+| `PrivateTagDefinition`      | One private element's declaration: its `vr`, `keyword` and human-readable `name`.                                                                                                                             |
+| `ProfileDefinitionError`    | Thrown by `defineProfile` for an invalid definition (an unknown warning code to escalate, a malformed private-tag key). An author-time error, never a file error.                                             |
+| `DICOM_PROFILE_ERROR_CODES` | The frozen registry of `ProfileDefinitionError` codes: `DICOM_PROFILE_INVALID_DEFINITION` today.                                                                                                              |
+| `DicomProfileErrorCode`     | The discriminant type over that registry. Treat it as open.                                                                                                                                                   |
 
 **A profile's declared VR is a second authority, and it is not a license over what a value nests.**
 PS3.15 §E.3.10 lets a de-identifier retain a private _Attribute_ it knows to be safe; it does not let

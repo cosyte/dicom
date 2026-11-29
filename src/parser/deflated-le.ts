@@ -24,9 +24,9 @@
  *     {@link parseDeflatedLEWithCap}. On exceed, Node throws a `RangeError`
  *     carrying `code === 'ERR_BUFFER_TOO_LARGE'` (or analogous on older
  *     versions); the parser converts to
- *     `DicomParseError(INVALID_FILE_META, ...)`.
+ *     `DicomParseError(DICOM_INVALID_FILE_META, ...)`.
  *   - Stream corruption. Any inflate failure is wrapped in
- *     `DicomParseError(INVALID_FILE_META, 'Failed to inflate Deflated TS
+ *     `DicomParseError(DICOM_INVALID_FILE_META, 'Failed to inflate Deflated TS
  *     payload: <message>', ...)` - never a raw zlib `RangeError`.
  *   - Inflated buffer retention. Element `rawBytes` are subarrays of the
  *     inflated buffer; the inflated buffer is held in memory until every
@@ -76,7 +76,7 @@ export const DEFAULT_MAX_INFLATED_BYTES = 256 * 1024 * 1024;
  * the inflated buffer immediately after parse.
  *
  * Decompression-bomb mitigation: caps inflated output at 256 MiB. On
- * exceed, throws `DicomParseError(INVALID_FILE_META, '... exceeds cap')`.
+ * exceed, throws `DicomParseError(DICOM_INVALID_FILE_META, '... exceeds cap')`.
  *
  * @internal
  */

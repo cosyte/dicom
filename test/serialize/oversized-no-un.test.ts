@@ -8,7 +8,7 @@
  * Private Creator Data Elements" and "shall not be used for File Meta Information Data Elements
  * (any Tag (0002,xxxx))". For those two the value has no encoding at all, and the writer still put
  * its length through the 16-bit write and threw a `RangeError`, which `serializeDicom` documents
- * nowhere. It now throws `DicomSerializeError` with `VALUE_TOO_LONG_FOR_VR`.
+ * nowhere. It now throws `DicomSerializeError` with `DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR`.
  *
  * The nightly fuzz harness's long-value family, extended to place its value in a Private Creator or
  * the File Meta group, found it on base after 18 cases and shrank it to the first fixture here: a
@@ -100,8 +100,8 @@ function refusal(run: () => unknown): DicomSerializeError {
   }
   expect(caught).toBeInstanceOf(DicomSerializeError);
   const err = caught as DicomSerializeError;
-  expect(err.code).toBe(SERIALIZE_ERROR_CODES.VALUE_TOO_LONG_FOR_VR);
-  expect(err.message.startsWith("[VALUE_TOO_LONG_FOR_VR] ")).toBe(true);
+  expect(err.code).toBe(SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR);
+  expect(err.message.startsWith("[DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR] ")).toBe(true);
   expect(err.message).not.toContain("SYNTHETIC");
   expect(err.message).not.toContain("MARKER");
   expect(err.message).not.toContain("65,535");
@@ -109,9 +109,11 @@ function refusal(run: () => unknown): DicomSerializeError {
   return err;
 }
 
-describe("VALUE_TOO_LONG_FOR_VR: a value past 65,534 bytes where PS3.5 2026c §6.2.2 forbids UN", () => {
+describe("DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR: a value past 65,534 bytes where PS3.5 2026c §6.2.2 forbids UN", () => {
   it("is a registered code", () => {
-    expect(SERIALIZE_ERROR_CODES.VALUE_TOO_LONG_FOR_VR).toBe("VALUE_TOO_LONG_FOR_VR");
+    expect(SERIALIZE_ERROR_CODES.DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR).toBe(
+      "DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR",
+    );
   });
 
   for (const [name, ts] of ALL) {

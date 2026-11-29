@@ -71,7 +71,7 @@ describe("an escalated warning keeps its own code on DicomParseError", () => {
     } catch (err) {
       if (err instanceof DicomParseError) code = err.code;
     }
-    expect(code).toBe(FATAL_CODES.EMPTY_INPUT);
+    expect(code).toBe(FATAL_CODES.DICOM_EMPTY_INPUT);
   });
 
   it("the type of DicomParseError.code is FatalCode | WarningCode", () => {
@@ -95,10 +95,10 @@ describe("an escalated warning keeps its own code on DicomParseError", () => {
       // repo's lint rule does not count as exhaustive.
       // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
       switch (code) {
-        case FATAL_CODES.EMPTY_INPUT:
-        case FATAL_CODES.NOT_DICOM_PART_10:
-        case FATAL_CODES.INVALID_FILE_META:
-        case FATAL_CODES.UNSUPPORTED_TRANSFER_SYNTAX:
+        case FATAL_CODES.DICOM_EMPTY_INPUT:
+        case FATAL_CODES.DICOM_NOT_PART_10:
+        case FATAL_CODES.DICOM_INVALID_FILE_META:
+        case FATAL_CODES.DICOM_UNSUPPORTED_TRANSFER_SYNTAX:
           return "fatal";
         default:
           return `escalated ${code}`;

@@ -411,7 +411,7 @@ export interface ExplicitElementHeader {
  * regardless of the reserved-byte payload.
  *
  * Caller is responsible for catching `RangeError` from the cursor and
- * re-throwing as `DicomParseError(INVALID_FILE_META)` with positional
+ * re-throwing as `DicomParseError(DICOM_INVALID_FILE_META)` with positional
  * context (per the per-TS parser's truncation-mitigation pattern).
  *
  * @internal

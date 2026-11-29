@@ -164,7 +164,7 @@ describe("a File Meta group that carries one modeled (0002,xxxx) tag twice", () 
 
     expect(read(explicitFirst)).toBe(val(PATIENT).toString("latin1"));
     // Under the other UID the same bytes are not that attribute at all. Measured
-    // rather than asserted loosely: this file raises INVALID_FILE_META out of
+    // rather than asserted loosely: this file raises DICOM_INVALID_FILE_META out of
     // `parseImplicitLE`, because a length field read in the wrong encoding
     // declares 1,199,696 bytes. Losing the whole object is the far end of the
     // same defect.
