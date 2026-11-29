@@ -148,6 +148,7 @@
     "smoke": "tsx scripts/smoke.ts",
     "pack:docs": "cosyte-process pack-docs",
     "attw": "cosyte-attw",
+    "api-surface": "cosyte-api-surface",
     "version": "changeset version && cosyte-process sync-version && prettier --write package.json src/index.ts && cosyte-docs-reference",
     "release": "changeset publish",
     "prepublishOnly": "pnpm clean && pnpm generate:all && pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm attw",

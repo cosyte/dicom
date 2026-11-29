@@ -12,6 +12,9 @@ reports/
 # Generated, and compared byte for byte with what its generator writes
 docs-content/api/
 
+# Written by `pnpm api-surface --all --write`, and compared with a fresh build by its test
+release/public-api*.json
+
 # Names the synthetic violator values the PHI scan tests use; the scan leaves it out by this
 # path, and the commit hook would flag a rewrite of it, so it keeps its bytes.
 test/fixtures/phi-scan/README.md
