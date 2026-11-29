@@ -31,6 +31,7 @@
 
 import { type ParseContext } from "./types.js";
 import { WARNING_CODES, type DicomParseWarning } from "./warnings.js";
+import { deepFreeze } from "../dataset/freeze.js";
 import { DicomParseError } from "./errors.js";
 
 /**
@@ -81,6 +82,8 @@ export function makeEmitter(ctx: ParseContext): (w: DicomParseWarning) => void {
         recorded = { ...w, expected: true, profile: ctx.profile.name };
       }
     }
+    // Frozen before anyone sees it, the `onWarning` handler included.
+    deepFreeze(recorded);
     ctx.warnings.push(recorded);
     if (ctx.onWarning !== undefined) {
       try {

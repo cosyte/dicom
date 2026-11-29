@@ -7,9 +7,11 @@
  * are no edit methods: a changed object is a new `Dataset`, as `deidentify`
  * returns.
  *
- * The `warnings` array is frozen at the constructor boundary (mirrors
- * `@cosyte/hl7` sibling `model/message.ts`) so consumers receive
- * `readonly DicomParseWarning[]` and downstream mutation cannot escape.
+ * A `Dataset` is deep-frozen: the instance, its `fileMeta`, its `warnings`
+ * and each warning, every `Element` and `Item` it hands out, every decoded
+ * value and every domain view. The one exception is bytes: a `Uint8Array`
+ * cannot be frozen in JavaScript, so `Element.rawBytes` and the other byte
+ * fields stay writable views. Do not write to them.
  *
  * @module
  */
@@ -20,6 +22,7 @@ import { type CompactTable } from "./compact.js";
 import { analyzeDirectory, type DicomDirectory } from "./directory.js";
 import { type Element } from "./element.js";
 import { type FileMeta } from "./file-meta.js";
+import { deepFreeze } from "./freeze.js";
 import { buildImage } from "./helpers/image.js";
 import { buildPatient } from "./helpers/patient.js";
 import { buildSeries } from "./helpers/series.js";
@@ -45,6 +48,11 @@ export interface DatasetInit {
   readonly fileMeta?: FileMeta;
   readonly warnings: readonly DicomParseWarning[];
   readonly elements: ReadonlyMap<Tag, Element>;
+  /**
+   * `true` to leave the instance unfrozen until {@link setDatasetWarnings} sets its warnings and
+   * freezes it: the parser's root, whose DICOMDIR checks raise warnings over the Dataset itself.
+   */
+  readonly freezeWithWarnings?: boolean;
 }
 
 /**
@@ -89,25 +97,29 @@ export class Dataset {
   /** `_elements`, once a subclass has asked for it. */
   #elementMap: ReadonlyMap<Tag, Element> | undefined;
 
-  /** Memoized domain views (built once, on first access). */
-  private _patient?: PatientView;
-  private _study?: StudyView;
-  private _series?: SeriesView;
-  private _image?: ImageView;
+  /**
+   * Memoized domain views (built once, on first access). Private fields, so
+   * the frozen instance can still memoize.
+   */
+  #patient: PatientView | undefined;
+  #study: StudyView | undefined;
+  #series: SeriesView | undefined;
+  #image: ImageView | undefined;
   /** Boxed so a memoized "not a DICOMDIR" is told apart from "not read yet". */
-  private _directory?: { readonly value: DicomDirectory | undefined };
+  #directory: { readonly value: DicomDirectory | undefined } | undefined;
 
   /**
-   * Construct a new structural `Dataset`. The warnings array is frozen at
-   * the model boundary.
+   * Construct a new structural `Dataset`, deep-frozen. An `Item` freezes
+   * itself once its own fields are set.
    *
    * @internal
    */
   public constructor(init: DatasetInit) {
-    this.fileMeta = init.fileMeta;
-    this.warnings = Object.freeze([...init.warnings]);
+    this.fileMeta = deepFreeze(init.fileMeta);
+    this.warnings = frozenWarnings(init.warnings);
     this.#map = init.elements;
     this.#table = undefined;
+    if (new.target === Dataset && init.freezeWithWarnings !== true) Object.freeze(this);
   }
 
   static {
@@ -116,7 +128,8 @@ export class Dataset {
       ds.#set = set;
     };
     setWarnings = (ds, warnings): void => {
-      (ds as { warnings: readonly DicomParseWarning[] }).warnings = Object.freeze([...warnings]);
+      (ds as { warnings: readonly DicomParseWarning[] }).warnings = frozenWarnings(warnings);
+      Object.freeze(ds);
     };
   }
 
@@ -259,7 +272,7 @@ export class Dataset {
    * ```
    */
   public get patient(): PatientView {
-    return (this._patient ??= buildPatient(this));
+    return (this.#patient ??= deepFreeze(buildPatient(this)));
   }
 
   /**
@@ -274,7 +287,7 @@ export class Dataset {
    * ```
    */
   public get study(): StudyView {
-    return (this._study ??= buildStudy(this));
+    return (this.#study ??= deepFreeze(buildStudy(this)));
   }
 
   /**
@@ -290,7 +303,7 @@ export class Dataset {
    * ```
    */
   public get series(): SeriesView {
-    return (this._series ??= buildSeries(this));
+    return (this.#series ??= deepFreeze(buildSeries(this)));
   }
 
   /**
@@ -307,7 +320,7 @@ export class Dataset {
    * ```
    */
   public get image(): ImageView {
-    return (this._image ??= buildImage(this));
+    return (this.#image ??= deepFreeze(buildImage(this)));
   }
 
   /**
@@ -342,9 +355,14 @@ export class Dataset {
    * ```
    */
   public get directory(): DicomDirectory | undefined {
-    this._directory ??= { value: analyzeDirectory(this)?.directory };
-    return this._directory.value;
+    this.#directory ??= { value: deepFreeze(analyzeDirectory(this)?.directory) };
+    return this.#directory.value;
   }
+}
+
+/** A frozen copy of `warnings`, each warning frozen with its position. */
+function frozenWarnings(warnings: readonly DicomParseWarning[]): readonly DicomParseWarning[] {
+  return deepFreeze([...warnings]);
 }
 
 /**
@@ -357,7 +375,8 @@ export function datasetOverTable(ds: Dataset, table: CompactTable, set: number):
 }
 
 /**
- * Set the root Dataset's warnings, frozen, once the parse has raised the last of them.
+ * Set the root Dataset's warnings, frozen, once the parse has raised the last of them, and freeze
+ * the Dataset.
  *
  * @internal
  */

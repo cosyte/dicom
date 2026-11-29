@@ -196,8 +196,13 @@ Dictionary.uid("1.2.840.10008.1.2.2")?.retired; // => true
 
 ## Immutability
 
-A `Dataset` is read-only at the model boundary: `warnings` is frozen, and the element map is not
-exposed for mutation. It has no edit methods: it is read through `get`, `has`, `elements`, `getAll`
+A `Dataset` is deep-frozen at run time, not only `readonly` in its types: the `Dataset`, its
+`fileMeta`, `warnings` and each warning with its `position`, every `Element`, `Item` and `Sequence`,
+every decoded `value`, and the `patient`, `study`, `series`, `image` and `directory` views. A write to
+any of them throws a `TypeError` in strict-mode code and does nothing otherwise. The one exception is
+bytes: JavaScript cannot freeze a `Uint8Array` that holds data, so `Element.rawBytes`, the byte fields
+of `fileMeta` and a `bytes` value stay writable views over the parse's buffer. Do not write to them;
+copy first. The element map is not exposed for mutation. It has no edit methods: it is read through `get`, `has`, `elements`, `getAll`
 and the views. A changed object is made by a function that returns a new `Dataset` and leaves the
 one it read untouched, as `deidentify` and `fromDicomJson` do. The serializer relies on the same
 discipline. See [Serialization](./serialization.md).

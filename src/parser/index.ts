@@ -206,7 +206,12 @@ export function parseDicomStopping(
   // Under `{ copyValues: true }` no value may stay a view of the caller's buffer, so the table
   // reads from a copy of it instead; an inflated Data Set is the parse's own already.
   if (ctx.copyValues && table.source === buffer) table.source = copyValueBytes(buffer);
-  const ds = new Dataset({ fileMeta, warnings: NO_WARNINGS, elements: NO_ELEMENTS });
+  const ds = new Dataset({
+    fileMeta,
+    warnings: NO_WARNINGS,
+    elements: NO_ELEMENTS,
+    freezeWithWarnings: true,
+  });
   datasetOverTable(ds, table, root);
 
   // Step 5: a DICOMDIR's Directory Record offsets, resolved once here so every

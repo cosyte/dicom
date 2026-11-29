@@ -15,6 +15,7 @@ import { Buffer } from "node:buffer";
 
 import { type Tag, type VR } from "../dictionary/types.js";
 import { type Item } from "./item.js";
+import { freezeTree } from "./freeze.js";
 import { decodeElementValue } from "./vr/decode.js";
 import { type DicomValue } from "./vr/types.js";
 
@@ -128,7 +129,8 @@ export class Element {
   public readonly items: readonly Item[] | undefined;
 
   /** Lazily-decoded, memoized {@link DicomValue}. */
-  private _valueCache: DicomValue | undefined;
+  /** The decoded value, once read. A private field, so the frozen instance can still memoize. */
+  #valueCache: DicomValue | undefined;
 
   /**
    * The value's bytes once made: given at construction, or the view of
@@ -170,8 +172,12 @@ export class Element {
     this.privateCreator = init.privateCreator;
     this.cp246Promoted = init.cp246Promoted;
     this.littleEndian = init.littleEndian;
-    this.specificCharacterSet = init.specificCharacterSet;
-    this.items = init.items;
+    this.specificCharacterSet =
+      init.specificCharacterSet === undefined
+        ? undefined
+        : Object.freeze(init.specificCharacterSet);
+    this.items = init.items === undefined ? undefined : Object.freeze(init.items);
+    Object.freeze(this);
   }
 
   /**
@@ -206,7 +212,7 @@ export class Element {
    * ```
    */
   public get value(): DicomValue {
-    return (this._valueCache ??= decodeElementValue(this));
+    return (this.#valueCache ??= freezeTree(decodeElementValue(this)));
   }
 }
 

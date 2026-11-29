@@ -70,6 +70,7 @@ export class Item extends Dataset {
     super(init);
     this.index = init.index;
     this.fileOffset = init.fileOffset;
+    Object.freeze(this);
   }
 }
 
