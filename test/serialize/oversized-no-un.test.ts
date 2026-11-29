@@ -180,9 +180,12 @@ describe("VALUE_TOO_LONG_FOR_VR: a value past 65,534 bytes where PS3.5 2026c §6
   }
 
   it("Implicit VR Little Endian: a Private Creator past 65,534 bytes has a 32-bit length and is written", () => {
-    const back = parseDicom(serializeDicom(parseDicom(longCreator(TS_IMPLICIT_LE, 65_535))));
+    const read = parseDicom(longCreator(TS_IMPLICIT_LE, 65_535));
+    const back = parseDicom(serializeDicom(read, { normalize: true }));
     expect(back.get(PRIVATE_CREATOR)?.vr).toBe("LO");
     expect(back.get(PRIVATE_CREATOR)?.rawBytes.length).toBe(65_536);
+    // As read, the odd length the value was read with is the length written.
+    expect(parseDicom(serializeDicom(read)).get(PRIVATE_CREATOR)?.rawBytes.length).toBe(65_535);
   });
 
   it("a hand-built Dataset with a group 0002 element in its body is refused the same way", () => {

@@ -374,7 +374,7 @@ on the wire.
   nothing is guessed for the one it replaced; `DICOM_DUPLICATE_TAG_IN_DATA_SET` reports the loss. The
   File Meta group loses a repeat the **opposite** way round, first-match wins, reported by
   `DICOM_DUPLICATE_FILE_META_ELEMENT`. Neither can fire on a conformant file.
-- **The writer orders what it can walk, and only that.** A tag repeated inside an Item is written
+- **Under `normalize`, the writer orders what it can walk, and only that.** A tag repeated inside an Item is written
   twice, a Sequence that cannot be walked, is nested past `NESTING_DEPTH_LIMIT` or whose parsed
   `items` do not match its bytes and any `UN`-carried Sequence are written as read, an element whose
   own bytes do not show where a reader ends it is written after the ascending rest of its Data Set

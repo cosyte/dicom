@@ -112,7 +112,110 @@ describe("serializeDicom - framing", () => {
   });
 });
 
-describe("serializeDicom - even-length padding (PS3.5 §6.2)", () => {
+describe("serializeDicom - as read, the default", () => {
+  it("writes a parsed Data Set back byte for byte", () => {
+    const buf = buildDicom({
+      transferSyntax: TS_EXPLICIT_LE,
+      elements: [
+        // Out of order, an odd length, and a retired group length that holds.
+        { tag: "00100020", vr: "LO", value: Buffer.from("ODD", "ascii") },
+        { tag: "00080000", vr: "UL", value: Buffer.from([0x0a, 0x00, 0x00, 0x00]) },
+        { tag: "00080060", vr: "CS", value: Buffer.from("CT", "ascii") },
+      ],
+    });
+    const out = serializeDicom(parseDicom(buf));
+    // The File Meta group is rebuilt in both modes; the Data Set after it is not.
+    const body = (bytes: Buffer): Buffer => bytes.subarray(132 + 12 + bytes.readUInt32LE(140));
+    expect(body(out).equals(body(buf))).toBe(true);
+    expect(body(serializeDicom(parseDicom(buf), { normalize: true })).equals(body(buf))).toBe(
+      false,
+    );
+  });
+
+  it("keeps the order a Data Set was read in, and normalize sorts it", () => {
+    const buf = buildDicom({
+      transferSyntax: TS_EXPLICIT_LE,
+      elements: [
+        { tag: "00100020", vr: "LO", value: Buffer.from("ID01", "ascii") },
+        { tag: "00080060", vr: "CS", value: Buffer.from("CT", "ascii") },
+      ],
+    });
+    const ds = parseDicom(buf);
+    const tags = (bytes: Buffer): string[] =>
+      parseDicom(bytes)
+        .elements()
+        .map((el) => el.tag);
+    expect(tags(serializeDicom(ds))).toStrictEqual(["00100020", "00080060"]);
+    expect(tags(serializeDicom(ds, { normalize: true }))).toStrictEqual(["00080060", "00100020"]);
+  });
+
+  it("writes an odd length it read at that length, and normalize pads it", () => {
+    const buf = buildDicom({
+      transferSyntax: TS_EXPLICIT_LE,
+      elements: [{ tag: "00100020", vr: "LO", value: Buffer.from("ODD", "ascii") }],
+    });
+    const ds = parseDicom(buf);
+    expect(parseDicom(serializeDicom(ds)).get("00100020")?.rawBytes.length).toBe(3);
+    expect(
+      parseDicom(serializeDicom(ds, { normalize: true })).get("00100020")?.rawBytes.length,
+    ).toBe(4);
+  });
+
+  it("drops a retired group length that no longer states its group's length", () => {
+    const buf = buildDicom({
+      transferSyntax: TS_EXPLICIT_LE,
+      elements: [
+        // Declares 99 bytes for a group that holds 10.
+        { tag: "00080000", vr: "UL", value: Buffer.from([99, 0x00, 0x00, 0x00]) },
+        { tag: "00080060", vr: "CS", value: Buffer.from("CT", "ascii") },
+      ],
+    });
+    const tags = parseDicom(serializeDicom(parseDicom(buf)))
+      .elements()
+      .map((el) => el.tag);
+    expect(tags).toStrictEqual(["00080060"]);
+  });
+
+  it("reads a retired group length under Explicit VR Big Endian in that byte order", () => {
+    const buf = buildDicom({
+      transferSyntax: "1.2.840.10008.1.2.2",
+      elements: [
+        { tag: "00080000", vr: "UL", value: Buffer.from([0x0a, 0x00, 0x00, 0x00]) },
+        { tag: "00080060", vr: "CS", value: Buffer.from("CT", "ascii") },
+      ],
+    });
+    expect(parseDicom(serializeDicom(parseDicom(buf))).has("00080000")).toBe(true);
+  });
+
+  it("drops a group length that is not one 32-bit value, and keeps one for an empty group at 0", () => {
+    const buf = buildDicom({
+      transferSyntax: TS_EXPLICIT_LE,
+      elements: [
+        { tag: "00080000", vr: "UL", value: Buffer.from([0x0a, 0x00]) },
+        { tag: "00080060", vr: "CS", value: Buffer.from("CT", "ascii") },
+        { tag: "00180000", vr: "UL", value: Buffer.from([0x00, 0x00, 0x00, 0x00]) },
+      ],
+    });
+    const back = parseDicom(serializeDicom(parseDicom(buf)));
+    expect(back.has("00080000")).toBe(false);
+    expect(back.has("00180000")).toBe(true);
+  });
+
+  it("keeps a retired group length that holds, and normalize drops it", () => {
+    const buf = buildDicom({
+      transferSyntax: TS_EXPLICIT_LE,
+      elements: [
+        { tag: "00080000", vr: "UL", value: Buffer.from([0x0a, 0x00, 0x00, 0x00]) },
+        { tag: "00080060", vr: "CS", value: Buffer.from("CT", "ascii") },
+      ],
+    });
+    const ds = parseDicom(buf);
+    expect(parseDicom(serializeDicom(ds)).has("00080000")).toBe(true);
+    expect(parseDicom(serializeDicom(ds, { normalize: true })).has("00080000")).toBe(false);
+  });
+});
+
+describe("serializeDicom - even-length padding under normalize (PS3.5 §6.2)", () => {
   it("pads an odd-length text value with SPACE (0x20)", () => {
     // Explicit-LE carries the declared odd length on-wire (parser keeps it).
     const buf = buildDicom({
@@ -121,7 +224,7 @@ describe("serializeDicom - even-length padding (PS3.5 §6.2)", () => {
     });
     const ds1 = parseDicom(buf);
     expect(elementsOf(ds1).get("00100020")?.rawBytes.length).toBe(3);
-    const ds2 = parseDicom(serializeDicom(ds1));
+    const ds2 = parseDicom(serializeDicom(ds1, { normalize: true }));
     const el = ds2.get("00100020");
     expect(el?.rawBytes.length).toBe(4);
     expect(el?.rawBytes[3]).toBe(0x20);
@@ -132,7 +235,7 @@ describe("serializeDicom - even-length padding (PS3.5 §6.2)", () => {
       transferSyntax: TS_EXPLICIT_LE,
       elements: [{ tag: "00080018", vr: "UI", value: Buffer.from("1.2.3", "ascii") }],
     });
-    const ds2 = parseDicom(serializeDicom(parseDicom(buf)));
+    const ds2 = parseDicom(serializeDicom(parseDicom(buf), { normalize: true }));
     const el = ds2.get("00080018");
     expect(el?.rawBytes.length).toBe(6);
     expect(el?.rawBytes[5]).toBe(0x00);
@@ -293,13 +396,13 @@ describe("serializeDicom - Implicit-LE defined-length SQ reconstruction", () => 
   });
 });
 
-describe("serializeDicom - NULL-padded byte VRs (PS3.5 §6.2)", () => {
+describe("serializeDicom - NULL-padded byte VRs under normalize (PS3.5 §6.2)", () => {
   it("pads an odd-length UN scalar with NULL (0x00)", () => {
     const buf = buildDicom({
       transferSyntax: TS_EXPLICIT_LE,
       elements: [{ tag: "70011002", vr: "UN", value: Buffer.from([0x01, 0x02, 0x03]) }],
     });
-    const el = parseDicom(serializeDicom(parseDicom(buf))).get("70011002");
+    const el = parseDicom(serializeDicom(parseDicom(buf), { normalize: true })).get("70011002");
     expect(el?.rawBytes.length).toBe(4);
     expect(el?.rawBytes[3]).toBe(0x00);
   });
@@ -309,7 +412,7 @@ describe("serializeDicom - NULL-padded byte VRs (PS3.5 §6.2)", () => {
       transferSyntax: TS_EXPLICIT_LE,
       elements: [{ tag: "70011003", vr: "OB", value: Buffer.from([0x0a, 0x0b, 0x0c]) }],
     });
-    const el = parseDicom(serializeDicom(parseDicom(buf))).get("70011003");
+    const el = parseDicom(serializeDicom(parseDicom(buf), { normalize: true })).get("70011003");
     expect(el?.rawBytes.length).toBe(4);
     expect(el?.rawBytes[3]).toBe(0x00);
   });

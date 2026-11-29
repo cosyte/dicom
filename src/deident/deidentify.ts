@@ -1190,7 +1190,8 @@ function recordGroup0004Removal(
  *   a copy the body carries keeps the handling it had.
  * - **A group length `(gggg,0000)`.** PS3.6 registers one only for group `0002`,
  *   so asking would record a removal on every legacy file that carries one, for
- *   an element the writer drops on emission anyway.
+ *   an element the writer drops on emission once it no longer holds, and always
+ *   under `normalize`.
  * - **A Table E.1-1 listed tag**, which never reaches this: with PS3.6 and PS3.15
  *   pinned to one edition every listed tag is registered, and a listed action is
  *   the standard's own instruction.

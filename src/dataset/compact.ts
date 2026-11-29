@@ -33,7 +33,7 @@ import { KNOWN_VRS } from "../parser/endian.js";
 import { type ParseContext } from "../parser/types.js";
 import { tagOf } from "../parser/wire-tokens.js";
 import { DATASET_SHAPES, datasetOverTable } from "./dataset.js";
-import { Element, elementOverRange, type ElementInit } from "./element.js";
+import { Element, elementOverRange, markElementRead, type ElementInit } from "./element.js";
 import { ITEM_SHAPES, Item } from "./item.js";
 
 /** Words in one element row. */
@@ -524,9 +524,9 @@ export class CompactTable {
       INIT.rawBytes = copyValueBytes(source.subarray(start, end));
       const el = new Element(INIT as ElementInit);
       INIT.rawBytes = undefined;
-      return el;
+      return markElementRead(el);
     }
-    return elementOverRange(INIT as ElementInit, source, start, end);
+    return markElementRead(elementOverRange(INIT as ElementInit, source, start, end));
   }
 
   /** The `count` Items whose Data Set records start at `first`. */

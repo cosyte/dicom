@@ -91,7 +91,7 @@ function sequenceElement(rawBytes: Buffer, items: readonly Item[]): Element {
 
 describe("the control: a Sequence whose bytes agree with the model is ordered", () => {
   it("writes the Item's elements ascending", () => {
-    const out = parseDicom(serializeDicom(parseDicom(outOfOrder())));
+    const out = parseDicom(serializeDicom(parseDicom(outOfOrder()), { normalize: true }));
     const tags = out
       .get(SEQUENCE)
       ?.items?.[0]?.elements()
@@ -110,7 +110,7 @@ describe("a Sequence the walk refuses is written exactly as read", () => {
     const at = raw.indexOf(wireTag(EARLIER));
     raw.writeUInt16LE(0x0102, at + 2);
 
-    const written = serializeDicom(ds);
+    const written = serializeDicom(ds, { normalize: true });
 
     expect(written.includes(raw)).toBe(true);
     expect(written.indexOf(wireTag(LATER))).toBeLessThan(written.indexOf(wireTag("00080102")));
@@ -126,20 +126,20 @@ describe("a Sequence the walk refuses is written exactly as read", () => {
     const at = raw.indexOf(wireTag(EARLIER));
     raw.write("OB", at + 4, "ascii");
 
-    const written = serializeDicom(ds);
+    const written = serializeDicom(ds, { normalize: true });
 
     expect(written.includes(raw)).toBe(true);
   });
 
   it("when the Sequence's own bytes are too short to hold an element header", () => {
     const raw = Buffer.from([0x08, 0x00, 0x15, 0x11, 0x53, 0x51]);
-    const written = serializeDicom(holding(sequenceElement(raw, [])));
+    const written = serializeDicom(holding(sequenceElement(raw, [])), { normalize: true });
     expect(written.subarray(written.length - raw.length).equals(raw)).toBe(true);
   });
 
   it("when the Sequence's long-form header is cut short", () => {
     const raw = Buffer.concat([wireTag(SEQUENCE), Buffer.from("SQ", "ascii"), Buffer.alloc(4)]);
-    const written = serializeDicom(holding(sequenceElement(raw, [])));
+    const written = serializeDicom(holding(sequenceElement(raw, [])), { normalize: true });
     expect(written.subarray(written.length - raw.length).equals(raw)).toBe(true);
   });
 
@@ -149,7 +149,9 @@ describe("a Sequence the walk refuses is written exactly as read", () => {
     const raw = Buffer.from(parsed.rawBytes);
     raw.write("OB", 4, "ascii");
 
-    const written = serializeDicom(holding(sequenceElement(raw, parsed.items)));
+    const written = serializeDicom(holding(sequenceElement(raw, parsed.items)), {
+      normalize: true,
+    });
 
     expect(written.subarray(written.length - raw.length).equals(raw)).toBe(true);
   });
@@ -184,7 +186,7 @@ describe("an element whose own bytes do not show where it ends", () => {
   }
 
   function writtenOrder(ds: Dataset): readonly number[] {
-    const written = serializeDicom(ds);
+    const written = serializeDicom(ds, { normalize: true });
     return [written.indexOf(wireTag("7FE00010")), written.indexOf(wireTag(TRAILING_PADDING))];
   }
 
@@ -234,7 +236,8 @@ describe("Implicit VR LE: an Item element in a repeating group", () => {
       ],
     });
 
-    const item = parseDicom(serializeDicom(parseDicom(input))).get(SEQUENCE)?.items?.[0];
+    const item = parseDicom(serializeDicom(parseDicom(input), { normalize: true })).get(SEQUENCE)
+      ?.items?.[0];
 
     expect(item?.elements().map((el) => el.tag)).toEqual([REFERENCED_SOP, OVERLAY_ROWS]);
     expect(item?.get(OVERLAY_ROWS)?.rawBytes.readUInt16LE(0)).toBe(512);

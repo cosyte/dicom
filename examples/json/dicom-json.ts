@@ -3,8 +3,8 @@
  *
  * `examples/data/ct-object.ts` holds a synthetic CT object (an invented patient, example-root
  * UIDs). `toDicomJson` writes its Data Set as one JSON object keyed by tag; `fromDicomJson` reads
- * that JSON back into a `Dataset` under the File Meta you give it, and `serializeDicom` writes the
- * same Part 10 bytes it writes for the object as read. The JSON Model holds no File Meta, so the
+ * that JSON back into a `Dataset` under the File Meta you give it, and `serializeDicom` with
+ * `{ normalize: true }` writes the same Part 10 bytes for it as for the object as read. The JSON Model holds no File Meta, so the
  * trip passes the source's `fileMeta` back in.
  *
  * Run from the repository root after `pnpm build`:
@@ -45,8 +45,9 @@ if (ds.fileMeta === undefined) throw new Error("the object has no File Meta");
 // JSON.parse returns `any`: name the shape the text was written in.
 const parsed = JSON.parse(text) as DicomJsonDataset;
 const back = fromDicomJson(parsed, { fileMeta: ds.fileMeta });
-const bytes = serializeDicom(back);
-const written = serializeDicom(ds);
+// A Dataset built from JSON holds its elements in ascending order, so compare the normalized writes.
+const bytes = serializeDicom(back, { normalize: true });
+const written = serializeDicom(ds, { normalize: true });
 console.log(
   `Part 10 again: ${String(bytes.length)} bytes, identical: ${String(bytes.equals(written))}`,
 );

@@ -72,6 +72,8 @@ export interface ElementInit {
  * range, set once by the class's static block. Not exported from the package.
  */
 let setRange: (el: Element, source: Buffer, start: number, end: number) => void;
+let markRead: (el: Element) => void;
+let isRead: (el: Element) => boolean;
 let rangeSource: (el: Element) => Buffer;
 let rangeStart: (el: Element) => number;
 let rangeEnd: (el: Element) => number;
@@ -142,8 +144,14 @@ export class Element {
   #source: Buffer | undefined;
   #start = 0;
   #end = 0;
+  /** `true` for an Element the parser read off the wire, rather than one built in code. */
+  #read = false;
 
   static {
+    markRead = (el): void => {
+      el.#read = true;
+    };
+    isRead = (el) => el.#read;
     setRange = (el, source, start, end): void => {
       el.#rawBytes = undefined;
       el.#source = source;
@@ -234,6 +242,27 @@ export function elementOverRange(
   const el = new Element(init);
   setRange(el, source, start, end);
   return el;
+}
+
+/**
+ * Record that the parser read `el` off the wire, so the writer may write its value exactly as it
+ * was read (an odd length included) rather than as a value built in code.
+ *
+ * @internal
+ */
+export function markElementRead(el: Element): Element {
+  markRead(el);
+  return el;
+}
+
+/**
+ * `true` for an Element the parser read off the wire; `false` for one built in code, such as a
+ * value `deidentify` replaced.
+ *
+ * @internal
+ */
+export function elementWasRead(el: Element): boolean {
+  return isRead(el);
 }
 
 /**

@@ -125,14 +125,31 @@ interface WireSyntax {
   readonly encoding: BodyEncoding;
   readonly littleEndian: boolean;
   readonly explicitVr: boolean;
+  /**
+   * `true` to keep every Item's Data Set in the order it was read: the walk still checks that the
+   * Items agree with the model and reports where each lands, and moves nothing.
+   */
+  readonly keepOrder: boolean;
 }
 
-const IMPLICIT_LE: WireSyntax = { encoding: "implicit", littleEndian: true, explicitVr: false };
+const IMPLICIT_LE: WireSyntax = {
+  encoding: "implicit",
+  littleEndian: true,
+  explicitVr: false,
+  keepOrder: false,
+};
 
 const SYNTAX: Readonly<Record<BodyEncoding, WireSyntax>> = {
   implicit: IMPLICIT_LE,
-  explicitLE: { encoding: "explicitLE", littleEndian: true, explicitVr: true },
-  explicitBE: { encoding: "explicitBE", littleEndian: false, explicitVr: true },
+  explicitLE: { encoding: "explicitLE", littleEndian: true, explicitVr: true, keepOrder: false },
+  explicitBE: { encoding: "explicitBE", littleEndian: false, explicitVr: true, keepOrder: false },
+};
+
+/** {@link SYNTAX}, keeping every Data Set in the order it was read. */
+const SYNTAX_AS_READ: Readonly<Record<BodyEncoding, WireSyntax>> = {
+  implicit: { ...IMPLICIT_LE, keepOrder: true },
+  explicitLE: { ...SYNTAX.explicitLE, keepOrder: true },
+  explicitBE: { ...SYNTAX.explicitBE, keepOrder: true },
 };
 
 /**
@@ -410,6 +427,7 @@ function closesItself(el: Element, syntax: WireSyntax, depth: number): boolean {
   const valueStart = syntax.explicitVr ? 12 : MARKER_LENGTH;
   if (el.cp246Promoted === true || el.vr === "SQ") {
     if (depth > NESTING_DEPTH_LIMIT) return false;
+    // Whether a value closes does not depend on the order its Items are kept in.
     const itemSyntax = el.cp246Promoted === true ? IMPLICIT_LE : syntax;
     const walked = walkItems(raw, valueStart, undefined, raw.length, itemSyntax, depth, el.items);
     return walked?.end === raw.length;
@@ -687,10 +705,12 @@ function walkDataSet(
     p = span.end;
   }
 
-  const ordered = ascending
+  const sorted = ascending
     ? orderedAscending(buf, spans, syntax, depth, model)
     : orderedAnyOrder(buf, spans, syntax, depth, model);
-  if (ordered === undefined) return undefined;
+  if (sorted === undefined) return undefined;
+  // Kept as read, the Items still had to agree with the model to be placed.
+  const ordered = syntax.keepOrder ? spans : sorted;
   if (placed !== undefined) {
     // Each span is written whole and at its own length, so where it lands is
     // the Item body's start plus the spans written before it.
@@ -846,8 +866,15 @@ function walkSequence(
  *
  * @internal
  */
-export function emissionOf(el: Element, encoding: BodyEncoding, place = false): ElementEmission {
-  const syntax = SYNTAX[encoding];
+export function emissionOf(
+  el: Element,
+  encoding: BodyEncoding,
+  place = false,
+  normalize = true,
+): ElementEmission {
+  const syntax = (normalize ? SYNTAX : SYNTAX_AS_READ)[encoding];
+  // Written as read, a Sequence needs walking only to say where its Items land.
+  if (!normalize && !place) return { rawBytes: undefined, closed: true };
   const valueOnly = !isFullSpanElement(el, encoding);
   if (el.vr !== "SQ" || el.cp246Promoted === true) {
     return { rawBytes: undefined, closed: valueOnly || closesItself(el, syntax, 1) };

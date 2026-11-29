@@ -221,7 +221,9 @@ function roundTrip(
   const ds = parseDicom(bytes);
   const json = JSON.parse(JSON.stringify(toDicomJson(ds, INLINE))) as DicomJsonDataset;
   const fileMeta = ds.fileMeta as FileMeta;
-  const out = serializeDicom(fromDicomJson(json, { fileMeta, sequenceLength }));
+  const out = serializeDicom(fromDicomJson(json, { fileMeta, sequenceLength }), {
+    normalize: true,
+  });
   return { json, out };
 }
 
@@ -322,7 +324,7 @@ describe("Part 10 to JSON to Part 10 is byte-identical", () => {
           transferSyntax: ts,
           elements: syntheticObject(sequenceLength === "undefined", swapped),
         });
-        const written = serializeDicom(parseDicom(source));
+        const written = serializeDicom(parseDicom(source), { normalize: true });
         const { json, out } = roundTrip(source, sequenceLength);
         expect(Object.keys(json).length).toBeGreaterThan(40);
         expect(out.equals(written)).toBe(true);
@@ -348,7 +350,9 @@ describe("Part 10 to JSON to Part 10 is byte-identical", () => {
       fileMeta: ds.fileMeta as FileMeta,
       resolveBulkData: (uri) => store.get(uri),
     });
-    expect(serializeDicom(back).equals(serializeDicom(ds))).toBe(true);
+    expect(
+      serializeDicom(back, { normalize: true }).equals(serializeDicom(ds, { normalize: true })),
+    ).toBe(true);
     expect(refusalOf(() => fromDicomJson(json, { fileMeta: ds.fileMeta as FileMeta }))).toBe(
       DICOM_JSON_ERROR_CODES.BULK_DATA_UNRESOLVED,
     );
@@ -415,7 +419,7 @@ describe("the fuzz seed corpus round trip", () => {
     let written: Buffer;
     try {
       ds = parseDicom(seed.bytes);
-      written = serializeDicom(ds);
+      written = serializeDicom(ds, { normalize: true });
     } catch {
       outcomes[seed.name] = "not-written";
       continue;
@@ -636,7 +640,9 @@ describe("fromDicomJson with no options", () => {
   it("writes the same bytes as an empty options object", () => {
     const json = { "00100020": { vr: "LO", Value: ["SYN-000123"] } } as const;
     expect(
-      serializeDicom(fromDicomJson(json)).equals(serializeDicom(fromDicomJson(json, {}))),
+      serializeDicom(fromDicomJson(json), { normalize: true }).equals(
+        serializeDicom(fromDicomJson(json, {}), { normalize: true }),
+      ),
     ).toBe(true);
   });
 });

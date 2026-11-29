@@ -96,10 +96,10 @@ describe("serializeDicom without compare over a source range", () => {
   ] as const) {
     it(`writes a file in ${label} whose values were read first`, () => {
       const input = fixture(ts);
-      const expected = serializeDicom(parseDicom(input));
+      const expected = serializeDicom(parseDicom(input), { normalize: true });
       const ds = parseDicom(input);
       readEveryValue(ds);
-      const out = withoutRangeCompare(() => serializeDicom(ds));
+      const out = withoutRangeCompare(() => serializeDicom(ds, { normalize: true }));
       expect(out.equals(expected)).toBe(true);
       expect(parseDicom(out).get("00100010")?.rawBytes.toString("latin1")).toBe(
         "SYNTHETIC^PATIENT ",
@@ -108,9 +108,9 @@ describe("serializeDicom without compare over a source range", () => {
 
     it(`writes a file in ${label} whose values were never read`, () => {
       const input = fixture(ts);
-      const expected = serializeDicom(parseDicom(input));
+      const expected = serializeDicom(parseDicom(input), { normalize: true });
       const ds = parseDicom(input);
-      const out = withoutRangeCompare(() => serializeDicom(ds));
+      const out = withoutRangeCompare(() => serializeDicom(ds, { normalize: true }));
       expect(out.equals(expected)).toBe(true);
     });
   }
@@ -178,7 +178,7 @@ describe("serializeDicom compares an element's value from its first byte to its 
       warnings: [],
       elements: new Map([[SEQUENCE, element]]),
     });
-    const written = serializeDicom(ds);
+    const written = serializeDicom(ds, { normalize: true });
     // The Sequence is the last thing written.
     return { given: raw, out: written.subarray(written.length - raw.length) };
   }

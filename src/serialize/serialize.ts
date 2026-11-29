@@ -3,7 +3,8 @@
  * Postel's Law).
  *
  * Takes a {@link Dataset} (from `parseDicom`, or hand-built) and emits a
- * spec-clean DICOM Part 10 byte stream:
+ * DICOM Part 10 byte stream, writing the Data Set as it was read unless asked
+ * to normalize it:
  *
  *   1. 128-byte zero preamble + `DICM` magic (PS3.10 §7.1).
  *   2. File Meta group `0002`, always Explicit VR LE, with a correct
@@ -16,19 +17,22 @@
  *      list the parser dispatches), an Explicit VR LE body whose top-level
  *      Pixel Data is an encapsulated fragment stream (see `./encapsulated.ts`).
  *
- * Conservative behavior (PS3.5): scalar values are padded to even length on
- * write (PS3.5 §6.2); retired `(gggg,0000)` group-length elements are omitted from
- * the dataset (PS3.5 §7.2); short/long-form headers are chosen by VR (PS3.5 §7.1.2); the
- * Data Elements of the root Data Set, and of every Sequence Item the writer can
- * walk, are emitted in ascending tag order (PS3.5 2026c §7.1 / §7.5.1, see
- * `./order.ts`), with Items kept in their order and no value byte changed;
+ * Written as read by default: the Data Sets keep the order they were read in,
+ * an odd-length value keeps its length, and a retired `(gggg,0000)` group
+ * length is kept while it still states its group's length. With `normalize`:
+ * scalar values are padded to even length on write (PS3.5 §6.2); retired
+ * `(gggg,0000)` group-length elements are omitted from the dataset (PS3.5 §7.2);
+ * the Data Elements of the root Data Set, and of every Sequence Item the writer
+ * can walk, are emitted in ascending tag order (PS3.5 2026c §7.1 / §7.5.1, see
+ * `./order.ts`), with Items kept in their order and no value byte changed. In
+ * both: short/long-form headers are chosen by VR (PS3.5 §7.1.2);
  * encapsulated-pixel-data fragments pass through byte-for-byte (§A.4), and
  * under a section A.4 syntax a top-level Pixel Data that is not a fragment
  * stream section A.4 allows is refused, never repaired. A DICOMDIR's Directory
  * Record offsets are recomputed against the bytes written, and one that cannot
  * be tied to a record is refused (see `./directory.ts`).
  *
- * The ordering has limits, stated with it. A tag repeated inside an Item is
+ * The normalized ordering has limits, stated with it. A tag repeated inside an Item is
  * kept (both copies, in source order), so such output still breaks PS3.5 2026c
  * PS3.5 §7.1's "at most once". A Sequence that cannot be walked, one nested past
  * `NESTING_DEPTH_LIMIT`, one whose parsed `items` do not match its bytes, and
@@ -52,7 +56,7 @@ import { Buffer } from "node:buffer";
 import { zlibModule } from "../builtins.js";
 import { type Dataset } from "../dataset/dataset.js";
 import { DIRECTORY_TAGS, isDicomdir } from "../dataset/directory.js";
-import { type Element } from "../dataset/element.js";
+import { type Element, elementWasRead } from "../dataset/element.js";
 import { ENCAPSULATED_TRANSFER_SYNTAX_UIDS } from "../dictionary/generated/encapsulated-transfer-syntaxes.js";
 import { type Tag } from "../dictionary/types.js";
 import { PLACED_TAGS, rewriteDirectoryOffsets, type PlacedElement } from "./directory.js";
@@ -106,6 +110,8 @@ interface Planned {
   readonly pixelData: readonly Buffer[] | undefined;
   /** How many bytes the element is written as. */
   readonly length: number;
+  /** `true` when an odd-length value is padded to even length on write. */
+  readonly pad: boolean;
   readonly placements?: ElementEmission["placements"];
 }
 
@@ -143,32 +149,51 @@ function ascending(planned: readonly Planned[]): boolean {
 function planBody(
   ds: Dataset,
   encoding: BodyEncoding,
+  normalize: boolean,
   pixelData?: readonly Buffer[],
   placed?: Map<Tag, PlacedElement>,
 ): BodyPlan {
-  // PS3.5 §7.2: omit retired (gggg,0000) group-length elements on write.
-  // (File Meta group lengths are handled separately and never appear in the
-  // dataset element map.)
-  const kept = ds.elements().filter((el) => tagParts(el.tag).element !== 0x0000);
+  // PS3.5 §7.2: under `normalize`, omit retired (gggg,0000) group-length
+  // elements on write. Written as read, one is kept while it still states the
+  // length of its group (see `groupLengthsThatHold`). (File Meta group lengths
+  // are handled separately and never appear in the dataset element map.)
+  const all = ds.elements();
+  const kept = normalize
+    ? all.filter((el) => tagParts(el.tag).element !== 0x0000)
+    : groupLengthsThatHold(all, encoding);
   const closed: Planned[] = [];
   let open: Planned[] | undefined;
   for (let i = 0; i < kept.length; i++) {
     const el = kept[i] as Element;
     if (pixelData !== undefined && el.tag === PIXEL_DATA) {
       const length = pixelData.reduce((n, part) => n + part.length, 0);
-      closed.push({ tag: tagNumber(el.tag), el, rawBytes: undefined, pixelData, length });
+      closed.push({
+        tag: tagNumber(el.tag),
+        el,
+        rawBytes: undefined,
+        pixelData,
+        length,
+        pad: true,
+      });
       continue;
     }
     // Only a DICOMDIR's Directory Record Sequence is asked where its Items land.
-    const emission = emissionOf(el, encoding, placed !== undefined && el.tag === RECORD_SEQUENCE);
+    const emission = emissionOf(
+      el,
+      encoding,
+      placed !== undefined && el.tag === RECORD_SEQUENCE,
+      normalize,
+    );
     const rawBytes = emission.rawBytes ?? el.rawBytes;
-    const length = writeDatasetElement(el, encoding, rawBytes, undefined, 0);
+    const pad = padsOnWrite(el, normalize);
+    const length = writeDatasetElement(el, encoding, rawBytes, undefined, 0, pad);
     const entry: Planned = {
       tag: tagNumber(el.tag),
       el,
       rawBytes,
       pixelData: undefined,
       length,
+      pad,
       placements: emission.placements,
     };
     if (emission.closed) closed.push(entry);
@@ -176,8 +201,15 @@ function planBody(
   }
   // Stable, so two model elements with one tag keep their relative order; an
   // already ascending run is left as it is, which is what the sort would do.
-  if (!ascending(closed)) closed.sort((a, b) => a.tag - b.tag);
-  const elements = open === undefined ? closed : [...closed, ...open];
+  // Written as read, nothing moves, so no element can be placed where a reader
+  // would take what follows it into its value.
+  let elements: Planned[];
+  if (normalize) {
+    if (!ascending(closed)) closed.sort((a, b) => a.tag - b.tag);
+    elements = open === undefined ? closed : [...closed, ...open];
+  } else {
+    elements = asRead(kept, closed, open);
+  }
   let start = 0;
   for (let i = 0; i < elements.length; i++) {
     const entry = elements[i] as Planned;
@@ -194,6 +226,67 @@ function planBody(
   return { elements, length: start };
 }
 
+/**
+ * `true` when `el`'s value is padded to even length as it is written: always
+ * under `normalize`, and otherwise for every value built in code (a value
+ * `deidentify` replaced, a hand-built `Element`), so only a value the parser
+ * read at an odd length is written at that length.
+ */
+function padsOnWrite(el: Element, normalize: boolean): boolean {
+  return normalize || !elementWasRead(el);
+}
+
+/** The planned entries of `kept` back in `kept`'s order, from the two runs they were split into. */
+function asRead(
+  kept: readonly Element[],
+  closed: readonly Planned[],
+  open: readonly Planned[] | undefined,
+): Planned[] {
+  if (open === undefined) return [...closed];
+  const byElement = new Map<Element, Planned>();
+  for (const entry of closed) byElement.set(entry.el, entry);
+  for (const entry of open) byElement.set(entry.el, entry);
+  return kept.map((el) => byElement.get(el) as Planned);
+}
+
+/**
+ * `elements` with every retired group length `(gggg,0000)` left out that no
+ * longer states the length of its group as written: the sum of the encoded
+ * lengths of the group's other elements. One read from a file and not changed
+ * since still does, and is kept; one whose group a change such as `deidentify`
+ * made shorter or longer would be a false statement in the output, so it is
+ * dropped. A value that is not one 32-bit unsigned integer is dropped too.
+ */
+function groupLengthsThatHold(elements: readonly Element[], encoding: BodyEncoding): Element[] {
+  const lengths = new Map<number, number>();
+  let any = false;
+  for (const el of elements) {
+    const { group, element } = tagParts(el.tag);
+    if (element === 0x0000) {
+      any = true;
+      continue;
+    }
+    const length = writeDatasetElement(
+      el,
+      encoding,
+      el.rawBytes,
+      undefined,
+      0,
+      padsOnWrite(el, false),
+    );
+    lengths.set(group, (lengths.get(group) ?? 0) + length);
+  }
+  if (!any) return [...elements];
+  return elements.filter((el) => {
+    const { group, element } = tagParts(el.tag);
+    if (element !== 0x0000) return true;
+    const raw = el.rawBytes;
+    if (raw.length !== 4) return false;
+    const stated = encoding === "explicitBE" ? raw.readUInt32BE(0) : raw.readUInt32LE(0);
+    return stated === (lengths.get(group) ?? 0);
+  });
+}
+
 /** Write a planned body into `out` from `at`, in order. */
 function writeBody(out: Buffer, plan: BodyPlan, encoding: BodyEncoding, at: number): void {
   let p = at;
@@ -206,27 +299,57 @@ function writeBody(out: Buffer, plan: BodyPlan, encoding: BodyEncoding, at: numb
         p += part.length;
       }
     } else {
-      writeDatasetElement(entry.el, encoding, entry.rawBytes as Buffer, out, p);
+      writeDatasetElement(entry.el, encoding, entry.rawBytes as Buffer, out, p, entry.pad);
       p += entry.length;
     }
   }
 }
 
 /**
- * Serialize a {@link Dataset} to a spec-clean DICOM Part 10 `Buffer`.
+ * Options for {@link serializeDicom}. Omit a key rather than passing `undefined`.
  *
- * The dataset's transfer syntax is preserved (no transcoding): pixel-data
- * fragments are written back byte-for-byte, nested sequences carry the same
- * bytes with each Item's Data Elements in ascending tag order, and scalar values
- * are re-emitted with correct even-length padding and File Meta group length.
- * Pure function - the input `Dataset` is never mutated.
+ * @example
+ * ```ts
+ * import { parseDicom, serializeDicom, type SerializeDicomOptions } from "@cosyte/dicom";
+ * const options: SerializeDicomOptions = { normalize: true };
+ * const out = serializeDicom(parseDicom(buf), options);
+ * ```
+ */
+export interface SerializeDicomOptions {
+  /**
+   * `true` to normalize the Data Set as it is written: every Data Set in
+   * ascending tag order, odd-length values padded to even length, and retired
+   * `(gggg,0000)` group lengths left out. Off by default: the writer then
+   * writes the Data Set as it was read. See {@link serializeDicom}.
+   */
+  readonly normalize?: boolean;
+}
+
+/**
+ * Serialize a {@link Dataset} to DICOM Part 10 bytes, writing the Data
+ * Set as it was read unless `options.normalize` asks for it to be normalized.
  *
- * **Element order.** Every Data Set is written in ascending tag order
- * (PS3.5 2026c §7.1, §7.5.1): the root, and the Data Set of every Item in every
- * Sequence the writer can walk on the wire, at every depth up to
- * `NESTING_DEPTH_LIMIT`. Items stay in their order (PS3.5 2026c §7.5) and no
- * value changes; only whole element spans move, and only where the parsed
- * `items` match the bytes, so the output reads back as the source did. Limits:
+ * The dataset's transfer syntax is preserved (no transcoding) and pixel-data
+ * fragments are written back byte for byte. Pure function: the input `Dataset`
+ * is never mutated.
+ *
+ * **As read, the default.** Every Data Set, the root and every Item's, is
+ * written in the order it was read; a value the parser read at an odd length
+ * is written at that length, while a value built in code (one `deidentify`
+ * replaced, a hand-built `Element`) is padded to even length; and a retired group length `(gggg,0000)` is kept
+ * while it still states the length of its group as written. One whose group a
+ * change made shorter or longer (`deidentify` removing an element, say) would
+ * be false in the output, and is left out. So `parseDicom(serializeDicom(ds))`
+ * reads every element back where `ds` had it.
+ *
+ * **Normalized, with `{ normalize: true }`.** Every Data Set is written in
+ * ascending tag order (PS3.5 2026c §7.1, §7.5.1): the root, and the Data Set of
+ * every Item in every Sequence the writer can walk on the wire, at every depth
+ * up to `NESTING_DEPTH_LIMIT`. Items stay in their order (PS3.5 2026c §7.5) and
+ * no value changes; only whole element spans move, and only where the parsed
+ * `items` match the bytes, so the output reads back as the source did. Odd-length
+ * root values are padded to even length (PS3.5 §6.2) and retired group lengths
+ * are left out (PS3.5 §7.2). Limits:
  * a tag repeated inside an Item is kept twice, in source order, so that output
  * still breaks PS3.5 2026c §7.1's "at most once"; a Sequence whose Item stream
  * cannot be walked to exactly its end, one nested past the bound, one whose
@@ -243,6 +366,12 @@ function writeBody(out: Buffer, plan: BodyPlan, encoding: BodyEncoding, at: numb
  * see; and an element the parser relocated because a length lied is ordered
  * where it was placed, since ordering cannot recover an order the source
  * destroyed.
+ *
+ * **In both modes** the 128-byte preamble is written as zeros (the model does
+ * not keep the one read), the File Meta group is rebuilt in ascending tag order
+ * with a correct `(0002,0000)` group length (see {@link encodeFileMeta}), and a
+ * value past 65,534 bytes in a VR with a 16-bit Value Length Field is written
+ * as `UN` (PS3.5 2026c section 6.2.2), padded.
  *
  * **Encapsulated objects.** Under every Transfer Syntax PS3.5 2026c section A.4
  * names (JPEG, JPEG-LS, JPEG 2000, HTJ2K, RLE and the rest: the list `parseDicom`
@@ -281,9 +410,8 @@ function writeBody(out: Buffer, plan: BodyPlan, encoding: BodyEncoding, at: numb
  * over the *modeled* surface (every dataset element + the typed
  * {@link "../dataset/file-meta".FileMeta} fields plus any non-modeled File Meta
  * elements preserved on `extraElements`), not a byte-exact copy of the original
- * file: the 128-byte preamble is normalized to zeros, the File Meta group is
- * rebuilt in ascending tag order (modeled fields + `extraElements` - see
- * {@link encodeFileMeta}), the Data Sets are ordered as above, odd-length values
+ * file: the preamble and the File Meta group are written as described above in
+ * both modes, and under `normalize` the Data Sets are ordered, odd-length values
  * are padded even, and retired `(gggg,0000)` group lengths are dropped.
  *
  * @throws {DicomSerializeError} with code `MISSING_TRANSFER_SYNTAX` when
@@ -305,11 +433,13 @@ function writeBody(out: Buffer, plan: BodyPlan, encoding: BodyEncoding, at: numb
  * ```ts
  * import { parseDicom, serializeDicom } from "@cosyte/dicom";
  * const ds = parseDicom(buf);
- * const out = serializeDicom(ds); // spec-clean Part 10, same transfer syntax
+ * const out = serializeDicom(ds); // the Data Set as read, same transfer syntax
+ * const tidy = serializeDicom(ds, { normalize: true }); // ascending, padded
  * // parseDicom(out) re-reads to a structurally-equal dataset.
  * ```
  */
-export function serializeDicom(ds: Dataset): Buffer {
+export function serializeDicom(ds: Dataset, options: SerializeDicomOptions = {}): Buffer {
+  const normalize = options.normalize === true;
   const tsUid = ds.fileMeta?.transferSyntaxUID;
   if (ds.fileMeta === undefined || tsUid === undefined || tsUid.length === 0) {
     throw new DicomSerializeError(
@@ -338,7 +468,7 @@ export function serializeDicom(ds: Dataset): Buffer {
   // A DICOMDIR: every offset is rewritten to where its record lands in these
   // bytes, or the whole write is refused before anything is returned.
   const placed = isDicomdir(ds.fileMeta) ? new Map<Tag, PlacedElement>() : undefined;
-  const body = planBody(ds, encoding, pixelData, placed);
+  const body = planBody(ds, encoding, normalize, pixelData, placed);
   const bodyFileOffset = PREAMBLE_LENGTH + fileMeta.length;
   if (deflated) {
     const plain = Buffer.allocUnsafe(body.length);

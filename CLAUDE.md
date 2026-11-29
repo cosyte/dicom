@@ -1,8 +1,8 @@
 # @cosyte/dicom
 
 Our DICOM Part 10 parser and utility library for Node.js and TypeScript, published to npm under
-MIT: lenient reads with coded warnings, spec-clean Part 10 writes, and PS3.15 Annex E header
-de-identification. Pixel data stays raw bytes; DIMSE and DICOMweb are out of scope.
+MIT: lenient reads with coded warnings, Part 10 writes as read or normalized, and PS3.15 Annex E
+header de-identification. Pixel data stays raw bytes; DIMSE and DICOMweb are out of scope.
 
 @AGENTS.md
 

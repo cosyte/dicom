@@ -331,13 +331,13 @@ describe("the writer applies the same section 6.2 rule as the reader", () => {
     const ds = parseDicom(
       fixture(TS_EXPLICIT_LE, { vr: FUTURE_VR, form: "long", value: Buffer.from("ABCD") }),
     );
-    const written = serializeDicom(ds);
+    const written = serializeDicom(ds, { normalize: true });
     const reread = parseDicom(written);
     expect(reread.get(CARRIER_TAG)?.vr).toBe(FUTURE_VR);
     expect(reread.get(CARRIER_TAG)?.length).toBe(4);
     expect(reread.get(CARRIER_TAG)?.rawBytes.toString("latin1")).toBe("ABCD");
     // The same tags survive. The fixture writes (0009,0001) between (0010,0010)
-    // and (0010,0020); the writer emits ascending, and
+    // and (0010,0020); the normalizing writer emits ascending, and
     // 8-hex uppercase tags sort lexicographically in numeric order.
     expect(reread.elements().map((e) => e.tag)).toEqual(
       ds

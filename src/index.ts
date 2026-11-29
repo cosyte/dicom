@@ -6,7 +6,7 @@
  *  - `Dictionary` namespace - Part 6 + UID + Annex E lookups.
  *  - the parser entry, the `Dataset` model, encapsulated Pixel Data fragments as
  *    raw bytes, and the warning / error registries.
- *  - VR value decoding, the safety-critical domain helpers, the spec-clean
+ *  - VR value decoding, the safety-critical domain helpers, the Part 10
  *    serializer, the source/vendor profile system, and de-identification.
  */
 
@@ -103,9 +103,9 @@ export {
   DicomValueError,
 } from "./dataset/helpers/errors.js";
 
-// === Spec-clean serializer surface ===
+// === Serializer surface ===
 
-export { serializeDicom } from "./serialize/serialize.js";
+export { serializeDicom, type SerializeDicomOptions } from "./serialize/serialize.js";
 export {
   SERIALIZE_ERROR_CODES,
   type SerializeErrorCode,

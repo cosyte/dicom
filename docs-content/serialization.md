@@ -7,9 +7,11 @@ description: What serializeDicom guarantees when it writes a dataset back to Par
 
 # Serialization to Part 10
 
-`serializeDicom(ds)` writes a `Dataset` back to a Part 10 `Buffer`. It is the conservative half of
-Postel's Law: the parser accepts what real scanners emit, and the writer applies the guarantees
-below.
+`serializeDicom(ds, options)` writes a `Dataset` back to Part 10 bytes. By default it writes the
+Data Set **as it was read**: the same elements in the same order, a value read at an odd length at
+that length, so a parse and a write change nothing you did not change. `{ normalize: true }` asks
+it to normalize the Data Set instead: ascending tag order, even lengths, and no retired group
+lengths. Neither mode corrects a value.
 
 Every DICOM object on this page is **synthetic** (an invented patient, obviously-fake UIDs) and
 encoded as a base64 buffer, so an example needs no file on disk. Never paste a real object into a
@@ -17,6 +19,8 @@ doc or a test: a real object is PHI, and one committed to a repository is a leak
 publishes.
 
 ## What the writer guarantees
+
+These hold in both modes.
 
 - **Preamble and `DICM`.** A 128-byte preamble and the magic, always, even for an object parsed from
   bytes that had neither (`DICOM_MISSING_PREAMBLE` on the way in).
@@ -28,13 +32,32 @@ publishes.
   Explicit VR LE and the top-level Pixel Data is `OB` of undefined length: the source's Basic Offset
   Table and fragment Items byte for byte and in order, then a zero-length Sequence Delimitation Item.
   A top-level Pixel Data section A.4 does not allow is refused, not repaired (below).
-- **Even-length Value Fields.** PS3.5 2026c §7.1.1 defines a Value Field as "an even number of bytes
-  containing the Value(s) of the Data Element", so odd values are padded with the pad byte their VR
-  specifies. An odd length that arrived tolerated goes out even.
 - **A value too long for a 16-bit Value Length Field goes out as `UN`.** Under Explicit VR, a value
   past 65,534 bytes in a VR whose length field is 16 bits is written with VR `UN` in the long form,
   as PS3.5 2026c §6.2.2 requires, and reads back as `UN`; a Private Creator or File Meta element,
   for which that section forbids `UN`, is refused with `VALUE_TOO_LONG_FOR_VR` instead.
+- **Byte-for-byte passthrough of what it must not touch.** Encapsulated Pixel Data fragments and
+  `UN` values are re-emitted as read; the writer never re-encodes pixels.
+- **A fixed point.** Serializing an already-serialized object returns the same bytes, in either
+  mode.
+
+## As read, the default
+
+- **Every Data Set in the order it was read**, the root and every Item's, at every depth. Nothing
+  moves.
+- **An odd length the parser read is written at that length.** A value built in code, such as one
+  `deidentify()` replaced or an `Element` you built, is padded to even length with the pad byte its
+  VR specifies, because nothing read it at an odd length.
+- **A retired group length `(gggg,0000)` is kept while it still holds**: while its value equals the
+  encoded length of its group's other elements as written. One a change made false, such as
+  `deidentify()` removing an element of its group, is left out rather than written stale.
+
+## With `{ normalize: true }`
+
+- **Even-length Value Fields.** PS3.5 2026c §7.1.1 defines a Value Field as "an even number of bytes
+  containing the Value(s) of the Data Element", so odd values are padded with the pad byte their VR
+  specifies. An odd length that arrived tolerated goes out even.
+- **Retired group lengths left out**, as PS3.5 2026c §7.2 retires them.
 - **Every Data Set in ascending tag order.** PS3.5 2026c §7.1 says the Data Elements in a Data Set
   "shall be ordered by increasing Data Element Tag Number", and PS3.5 §7.5.1 says the same inside every
   Item. The writer emits the root that way, and the Data Set of every Item of every Sequence it can
@@ -61,9 +84,6 @@ publishes.
     Sequence nested past the bound goes after the ascending rest of its Item too, unless it is a
     defined-length Sequence under Implicit VR LE: seeing where a reader ends any other would take the
     walk past the bound.
-- **Byte-for-byte passthrough of what it must not touch.** Encapsulated Pixel Data fragments and
-  `UN` values are re-emitted as read; the writer never re-encodes pixels.
-- **A fixed point.** Serializing an already-serialized object returns the same bytes.
 
 ```ts runnable
 import { parseDicom, serializeDicom } from "@cosyte/dicom";
@@ -77,7 +97,7 @@ const buf = Buffer.from(
 const ds = parseDicom(buf);
 ds.warnings.length > 0; // => true
 
-// What comes out is spec-clean regardless: preamble, DICM, recomputed File Meta.
+// Preamble, DICM and a recomputed File Meta, whichever mode writes it.
 const out = serializeDicom(ds);
 out.subarray(128, 132).toString("ascii"); // => "DICM"
 
@@ -89,6 +109,9 @@ parseDicom(out).warnings.length; // => 0
 
 // ...and re-serializing is byte-identical: the writer is a fixed point.
 serializeDicom(parseDicom(out)).equals(out); // => true
+
+// Normalized, the Data Set is ascending and even, and still reads back the same.
+parseDicom(serializeDicom(ds, { normalize: true })).patient.id; // => "MRN-42" /* synthetic */
 ```
 
 ## When it throws, and what the error carries
@@ -102,6 +125,7 @@ a code listed below.
 | `SERIALIZE_ERROR_CODES` | The frozen registry of the writer's codes: `MISSING_TRANSFER_SYNTAX`, `UNSUPPORTED_TRANSFER_SYNTAX`, `INVALID_ENCAPSULATED_PIXEL_DATA`, `DIRECTORY_OFFSET_UNRESOLVED`, `DIRECTORY_OFFSET_DEFLATED`, `VALUE_TOO_LONG_FOR_VR`. |
 | `SerializeErrorCode`    | The discriminant type over that registry, so a `switch` on a caught code is exhaustive.                                                                                                                                      |
 | `DicomSerializeError`   | The thrown class. Narrow with `err instanceof DicomSerializeError`, then on `err.code`.                                                                                                                                      |
+| `SerializeDicomOptions` | The options `serializeDicom` takes: `normalize`, off by default.                                                                                                                                                             |
 
 `MISSING_TRANSFER_SYNTAX` means the `Dataset` carries no `fileMeta`, or its `transferSyntaxUID` is
 empty. The Transfer Syntax UID is the dispatch input that decides every byte of the encoding, so
@@ -427,6 +451,6 @@ number to float32. A JSON array of several Data Sets is not read; pass each Data
 
 ## Where to go next
 
-- The steps, with a sample that runs: [Re-serialize a parsed object](./recipes.md#re-serialize-a-parsed-object-to-spec-clean-bytes).
+- The steps, with a sample that runs: [Re-serialize a parsed object](./recipes.md#re-serialize-a-parsed-object).
 - What the parser tolerated on the way in: [Tolerance and warnings](./spec-notes-tolerance.md).
 - Stripping identifying metadata before you share the bytes: [De-identification](./deidentification.md).

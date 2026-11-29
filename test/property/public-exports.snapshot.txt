@@ -86,6 +86,7 @@ RealWorldValueMap
 ResponsiblePerson
 SERIALIZE_ERROR_CODES
 Sequence
+SerializeDicomOptions
 SerializeErrorCode
 SeriesView
 StudyView

@@ -658,7 +658,7 @@ ds.study.accessionNumber; // => "ACC-0001" /* synthetic */
 - **A `urn:oid:` identifier is only correct for a genuine OID.** Do not wrap an Accession Number the
   same way.
 
-## Re-serialize a parsed object to spec-clean bytes
+## Re-serialize a parsed object
 
 You parsed an object, perhaps a quirky one, and need Part 10 bytes back out for storage or
 forwarding.
@@ -682,8 +682,9 @@ serializeDicom(parseDicom(out)).equals(out); // => true
 ```
 
 `serializeDicom` writes the dataset in its source transfer syntax, with no transcode: File Meta as
-Explicit VR Little Endian with a recomputed group length, every value padded to even length, every
-Data Set it can walk in ascending tag order, and encapsulated Pixel Data byte for byte. Non-modeled
+Explicit VR Little Endian with a recomputed group length, every Data Set as it was read, and
+encapsulated Pixel Data byte for byte. Pass `{ normalize: true }` to pad every value to even length
+and write every Data Set it can walk in ascending tag order instead. Non-modeled
 `(0002,xxxx)` elements are kept and written again. De-identified output is the exception to the
 byte-for-byte File Meta round trip, since `deidentify()` replaces that group.
 [Serialization](./serialization.md#what-the-writer-guarantees) explains what the writer guarantees,

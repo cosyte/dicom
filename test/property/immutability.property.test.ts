@@ -85,29 +85,29 @@ type Writable = Record<string, unknown>;
 /** Write at every level of the model; a deep-frozen model refuses each one. */
 function mutateEveryLevel(ds: Dataset): void {
   attempt(() => {
-    (ds as unknown as Writable).fileMeta = undefined;
+    (ds as unknown as Writable)["fileMeta"] = undefined;
   });
   attempt(() => {
-    (ds.fileMeta as unknown as Writable).transferSyntaxUID = "1.2.3";
+    (ds.fileMeta as unknown as Writable)["transferSyntaxUID"] = "1.2.3";
   });
   const warning = ds.warnings[0];
   if (warning !== undefined) {
     attempt(() => {
-      (warning as unknown as Writable).code = "DICOM_MISSING_PREAMBLE";
+      (warning as unknown as Writable)["code"] = "DICOM_MISSING_PREAMBLE";
     });
     attempt(() => {
-      (warning.position as unknown as Writable).byteOffset = -1;
+      (warning.position as unknown as Writable)["byteOffset"] = -1;
     });
   }
   for (const el of ds.elements()) {
     attempt(() => {
-      (el as unknown as Writable).vr = "UN";
+      (el as unknown as Writable)["vr"] = "UN";
     });
     const value = el.value as unknown as Writable;
     attempt(() => {
-      value.kind = "empty";
+      value["kind"] = "empty";
     });
-    const values = value.values;
+    const values = value["values"];
     if (Array.isArray(values)) {
       attempt(() => {
         values.push("injected");
@@ -115,13 +115,13 @@ function mutateEveryLevel(ds: Dataset): void {
       const first: unknown = values[0];
       if (typeof first === "object" && first !== null && !(first instanceof Uint8Array)) {
         attempt(() => {
-          (first as Writable).injected = true;
+          (first as Writable)["injected"] = true;
         });
       }
     }
     for (const item of el.items ?? []) {
       attempt(() => {
-        (item as unknown as Writable).index = -1;
+        (item as unknown as Writable)["index"] = -1;
       });
       attempt(() => {
         (el.items as unknown as unknown[]).push(item);
@@ -129,10 +129,10 @@ function mutateEveryLevel(ds: Dataset): void {
     }
   }
   attempt(() => {
-    (ds.patient as unknown as Writable).id = "injected";
+    (ds.patient as unknown as Writable)["id"] = "injected";
   });
   attempt(() => {
-    (ds.study as unknown as Writable).instanceUid = "injected";
+    (ds.study as unknown as Writable)["instanceUid"] = "injected";
   });
 }
 

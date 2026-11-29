@@ -5,7 +5,7 @@
  * is **separate** from the parser's four-code `FATAL_CODES` /
  * `DicomParseError` (which are locked to *read*-side Part 10 structural
  * corruption - see `../parser/errors.ts`). The serializer throws only when
- * it is asked to emit a buffer it cannot make spec-clean:
+ * it is asked to emit a buffer it cannot encode:
  *
  *   - `MISSING_TRANSFER_SYNTAX` - the `Dataset` has no `fileMeta`, or its
  *     `fileMeta.transferSyntaxUID` is empty. The Transfer Syntax UID is the
@@ -104,7 +104,7 @@ export type SerializeErrorCode = (typeof SERIALIZE_ERROR_CODES)[keyof typeof SER
 
 /**
  * Thrown by `serializeDicom` when a `Dataset`
- * cannot be emitted as spec-clean Part 10. Never carries a decoded value, so
+ * cannot be encoded as Part 10. Never carries a decoded value, so
  * it is safe to log without leaking PHI: the `message` is built only from the
  * code and structural constants, never from the Transfer Syntax UID, a length
  * or a byte the `Dataset` holds.

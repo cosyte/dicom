@@ -10,8 +10,8 @@ description: What @cosyte/dicom is, who it is for, what it does not do, and wher
 `@cosyte/dicom` is our DICOM Part 10 parser and utility library for Node.js and TypeScript. It reads
 real-world, vendor-quirky files leniently and hands you an immutable dataset with typed values, four
 safety-critical views over the patient, study, series and image, a generated data dictionary, and
-stable warning codes for the deviations real scanners produce. It writes spec-clean Part 10 back
-out, and de-identifies header metadata under the PS3.15 Annex E Basic Application Level
+stable warning codes for the deviations real scanners produce. It writes Part 10 back out as it was
+read, or normalized on request, and de-identifies header metadata under the PS3.15 Annex E Basic Application Level
 Confidentiality Profile.
 
 It is for developers who need DICOM metadata in a TypeScript service: indexing an archive, routing

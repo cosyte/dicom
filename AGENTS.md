@@ -1,7 +1,7 @@
 # AGENTS.md
 
 `@cosyte/dicom` is our DICOM Part 10 parser and utility library for Node.js and TypeScript. It reads
-vendor-quirky files leniently with coded warnings, writes spec-clean Part 10, and de-identifies
+vendor-quirky files leniently with coded warnings, writes Part 10 back as read or normalized, and de-identifies
 header metadata per PS3.15 Annex E. We publish it to npm under MIT from this repository.
 
 ## Build and test
