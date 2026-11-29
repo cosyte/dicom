@@ -147,8 +147,8 @@ value past 65,534 bytes in a VR with a 16-bit Value Length Field: PS3.5 2026c §
 `deidentify()` throws it too when it re-encodes a Sequence Item that keeps such a creator.
 
 A `DicomSerializeError` message is built from the code and fixed structural text and nothing else:
-no Transfer Syntax UID, length, or byte from the `Dataset` reaches it, so unlike a `DicomParseError`
-(which carries a raw `snippet`) it holds no source bytes.
+no Transfer Syntax UID, length, or byte from the `Dataset` reaches it, so, like a `DicomParseError`,
+it holds no source bytes.
 
 ## What the writer will not do
 

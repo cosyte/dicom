@@ -17,13 +17,11 @@
  *     report a stop and a character set the caller asked for rather than a
  *     deviation in the file.
  *
- * This module is the ONLY reader of {@link ParseContext.frame}, and both the
- * snippet cut below and the `offsetFrame` published beside it are the reason
- * that field is mutable and follows the frame rather than naming the file. See
- * its JSDoc: an offset, the bytes cut at it and the name of its coordinate
- * system have to agree, or a diagnostic hands back an element the reader was
- * never asked about, or, worse, hands back a correct offset a consumer then
- * reads in the wrong frame.
+ * The `offsetFrame` an escalation publishes comes from
+ * {@link ParseContext.frame}, which is why that field is mutable and follows
+ * the frame rather than naming the file. See its JSDoc: an offset and the name
+ * of its coordinate system have to agree, or a consumer reads a correct offset
+ * in the wrong frame. An escalation carries no byte of the input.
  *
  * Threat model: a consumer-supplied `onWarning` that throws
  * MUST NOT corrupt parser state: wrapped in try/catch with silent swallow.
@@ -33,7 +31,7 @@
 
 import { type ParseContext } from "./types.js";
 import { WARNING_CODES, type DicomParseWarning } from "./warnings.js";
-import { DicomParseError, buildSnippet } from "./errors.js";
+import { DicomParseError } from "./errors.js";
 
 /**
  * Build the per-context Tier-2 emission chokepoint.
@@ -55,12 +53,9 @@ export function makeEmitter(ctx: ParseContext): (w: DicomParseWarning) => void {
       w.code,
       w.message,
       w.position.byteOffset,
-      // Both come off the SAME frame object, so an escalation cannot name one
-      // frame and cut its bytes from another. `DicomParseWarning.position`
-      // itself carries no frame: that is `PRE-EXISTING` and stated on
-      // `DicomPosition`, not closed here.
+      // `DicomParseWarning.position` itself carries no frame: that is stated
+      // on `DicomPosition`, not closed here.
       ctx.frame.name,
-      buildSnippet(ctx.frame.buffer, w.position.byteOffset),
       w.position.contextPath,
     );
   };

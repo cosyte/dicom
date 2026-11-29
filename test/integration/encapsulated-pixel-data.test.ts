@@ -71,10 +71,11 @@ function renderings(): string[] {
   ];
 }
 
-/** Every field of the error except `snippet`, as text. */
-function nonSnippetText(err: DicomParseError): string {
+/** Every field of the error, as text. */
+function errorText(err: DicomParseError): string {
   return JSON.stringify({
     code: err.code,
+    snippet: err.snippet,
     message: err.message,
     name: err.name,
     byteOffset: err.byteOffset,
@@ -229,15 +230,15 @@ describe("an Item declaring a length past the bytes is a typed fatal that carrie
 
     const err = fatalFrom(bytes);
     expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
-    const text = nonSnippetText(err);
+    const text = errorText(err);
     for (const r of renderings()) {
       expect(text, r).not.toContain(r);
     }
     expect(err.byteOffset).not.toBe(NAME_LENGTH);
 
-    // Non-vacuity: the same search finds the payload where it IS disclosed, in
-    // the 16-byte snippet, so a clean result above is not a search that cannot match.
-    expect(renderings().some((r) => err.snippet.includes(r))).toBe(true);
+    // Non-vacuity: the same search finds the payload in the input, so a clean
+    // result above is not a search that cannot match.
+    expect(renderings().some((r) => bytes.toString("latin1").includes(r))).toBe(true);
   });
 
   it.each([JPEG_BASELINE, RLE_LOSSLESS])(
@@ -250,7 +251,7 @@ describe("an Item declaring a length past the bytes is a typed fatal that carrie
       });
       const err = fatalFrom(bytes);
       expect(err.code).toBe(FATAL_CODES.INVALID_FILE_META);
-      const text = nonSnippetText(err);
+      const text = errorText(err);
       for (const r of renderings()) {
         expect(text, r).not.toContain(r);
       }

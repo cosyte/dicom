@@ -54,15 +54,11 @@
  * ## What this table does NOT cover, stated because a gate believed to cover
  * more than it does is the failure it exists to prevent
  *
- * **`DicomParseError.snippet` is 16 raw source bytes rendered as hex**, on every
- * Tier-3 fatal and on every strict-mode escalation. The runner walks it, but it
- * matches verbatim echoes and hex is a re-encoding, so no slot here can go red
- * on it. That is a deliberate, documented design and the docs now name it
- * as PHI rather than denying it exists; it is not something this table proves
- * away. The fatal slots below exist to prove the *message* is clean, not the
- * snippet.
+ * **`DicomParseError.snippet` is deprecated and always empty**, so it holds no
+ * re-encoding for this runner to miss. `test/integration/fatal-diagnostic-surface.test.ts`
+ * pins it empty on every fatal and on the strict channel.
  *
- * **The same blind spot covers a Tier-3 `err.message`, and it is answered
+ * **A blind spot covers a Tier-3 `err.message`, and it is answered
  * elsewhere.** A tag is four document bytes rendered as hex and a declared length
  * is four rendered as a decimal, so a planted marker cannot reach either shape
  * and the runner cannot go red on one. `test/integration/fatal-diagnostic-surface.test.ts`
@@ -1411,8 +1407,7 @@ function fabricatedSequenceInsideAValue(name: string): Buffer {
  *
  * This is the whole reason the shared `assertNoDiagnosticPhiLeak` runner cannot
  * answer this question: it hunts a **verbatim** marker, and a tag is a
- * re-encoding. `phi-diagnostic-surface`'s module docstring already says that
- * about `snippet`; `contextPath` sat inside the same blind spot with nothing
+ * re-encoding, and `contextPath` sat inside that blind spot with nothing
  * asking about it.
  */
 function tagToWireBytes(tag: string): string {

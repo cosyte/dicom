@@ -73,8 +73,8 @@ describe("makeEmitter", () => {
       const e = err as DicomParseError;
       expect(e.code as string).toBe(WARNING_CODES.DICOM_MISSING_PREAMBLE);
       expect(e.byteOffset).toBe(0);
-      // First 4 bytes of the test buffer are "DICM" → "44 49 43 4d" lowercase.
-      expect(e.snippet.startsWith("44 49 43 4d")).toBe(true);
+      // The test buffer starts "DICM"; no byte of it travels on the error.
+      expect(e.snippet).toBe("");
     }
   });
 

@@ -357,10 +357,9 @@ structural fact about DICOM that no reader can resolve from the wire.
   on it either: like `(0012,0062)`, it is a statement the object makes about itself, and the report's
   shape is unchanged by it.
 
-- **A `DicomParseError` is not safe to log whole.** It carries `snippet`, up to 16 raw source bytes as
-  hex, and the library does not redact them. Log `err.code`, `err.byteOffset`, `err.offsetFrame`, and
-  `err.message`. `{ strict: true }` turns **every** Tier-2 warning into one of these, so a PHI review
-  of the lenient path does not transfer to the strict one.
+- **A `DicomParseError` carries no byte of the input.** Its deprecated `snippet` is always empty. Log
+  `err.code`, `err.byteOffset`, `err.offsetFrame`, and `err.message`. `{ strict: true }` turns
+  **every** Tier-2 warning into one of these, with the warning's registry message.
 
 ---
 

@@ -96,7 +96,7 @@ export interface PixelDataFragments {
  *   bytes are not an Item stream (an Item header cut short, an Item reaching past
  *   the bytes, or a tag other than `(FFFE,E000)` / `(FFFE,E0DD)`). `parseDicom`
  *   refuses such bytes itself, so only a hand-built `Element` reaches this; the
- *   error carries no fragment byte and no length outside its 16-byte `snippet`.
+ *   error carries no fragment byte and no length.
  *
  * @example
  * ```ts

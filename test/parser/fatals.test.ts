@@ -16,12 +16,7 @@ import * as zlib from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
-import {
-  FATAL_CODES,
-  OFFSET_FRAMES,
-  buildSnippet,
-  type ParseFrame,
-} from "../../src/parser/errors.js";
+import { FATAL_CODES, OFFSET_FRAMES, type ParseFrame } from "../../src/parser/errors.js";
 import {
   ENCAPSULATED_TRANSFER_SYNTAX_EDITION,
   ENCAPSULATED_TRANSFER_SYNTAX_UIDS,
@@ -121,9 +116,7 @@ describe("the Tier-3 fatal registry", () => {
   it("takes a frame OBJECT, so no factory can be handed bytes without the label beside them", () => {
     // The tenth instance. Every factory's first parameter is the `ParseFrame`
     // pair, never a bare `Buffer` beside a frame name, because two parameters
-    // are two chances to half-update - and the disagreement is silent: a snippet
-    // cut from the Item's slice and an offset labeled `"input"` both look
-    // right on their own.
+    // are two chances to half-update, and the disagreement is silent.
     //
     // 🛑 THIS IS THE OMISSION MODE AND NOT AN IMPOSSIBILITY PROOF, WHICH A
     // GRADED PASS CORRECTED. A caller that deliberately composes
@@ -145,22 +138,22 @@ describe("the Tier-3 fatal registry", () => {
     ]) {
       expect(declaredParameters(factory)[0], factory.name).toBe("frame");
     }
-    // And the pair really does travel: the published frame is the one whose
-    // bytes the snippet came from.
+    // And the pair really does travel, while no byte of the frame does.
     const slice: ParseFrame = {
       buffer: Buffer.from("MRN-11111 PATIENT", "latin1"),
       name: OFFSET_FRAMES.VALUE_SLICE,
     };
     const err = elementLengthExceedsBuffer(slice, 0);
     expect(err.offsetFrame).toBe(OFFSET_FRAMES.VALUE_SLICE);
-    expect(err.snippet).toBe(buildSnippet(slice.buffer, 0));
+    expect(err.snippet).toBe("");
+    expect(err.message).not.toContain("MRN");
 
     // And the honest limit, asserted rather than left to the title: a hand-made
     // mismatched pair renders faithfully.
     const mismatched: ParseFrame = { buffer: slice.buffer, name: OFFSET_FRAMES.INPUT };
     const mislabelled = elementLengthExceedsBuffer(mismatched, 0);
     expect(mislabelled.offsetFrame).toBe(OFFSET_FRAMES.INPUT);
-    expect(mislabelled.snippet).toBe(err.snippet);
+    expect(mislabelled.snippet).toBe("");
   });
 
   it("leaves no unsubstituted slot behind after a build", () => {

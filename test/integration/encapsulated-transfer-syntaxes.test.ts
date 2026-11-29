@@ -120,7 +120,7 @@ describe("every registered Transfer Syntax outside the supported set is refused 
     const err = thrown as DicomParseError;
     expect(err.code).toBe(FATAL_CODES.UNSUPPORTED_TRANSFER_SYNTAX);
     expect(err.message).toContain(name);
-    expect(err.snippet).toBe(name);
+    expect(err.snippet).toBe("");
     for (const text of errorStrings(err)) {
       expect(text).not.toContain(uid);
     }
@@ -134,7 +134,7 @@ describe("every registered Transfer Syntax outside the supported set is refused 
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
       expect(err.code).toBe(FATAL_CODES.UNSUPPORTED_TRANSFER_SYNTAX);
-      expect(err.snippet).toBe(name);
+      expect(err.snippet).toBe("");
       expect(err.message).toContain(name);
     }
   });

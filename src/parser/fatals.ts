@@ -74,12 +74,10 @@
  *
  * ## What this module does NOT do
  *
- * **It does not make `DicomParseError` PHI-free, and it must never be described
- * that way.** `DicomParseError.snippet` is 16 raw source bytes rendered as hex,
- * it is attached to every fatal here, and hex is a re-encoding the
- * shared PHI runner cannot match. The registry bounds the **message**. The
- * snippet is documented as PHI on `ParseOptions.strict` and on the class, and
- * that documentation is the whole of the guarantee there.
+ * **It bounds the message and nothing else.** No fatal carries a byte of the
+ * input: `DicomParseError.snippet` is deprecated and always empty. What a
+ * message may say is this registry's business; what `byteOffset` and
+ * `contextPath` say is the business of the factories below.
  *
  * ## The tenth instance: the locator had no frame
  *
@@ -94,7 +92,7 @@
  *
  * So every factory here takes a {@link ParseFrame} rather than a `Buffer`: one
  * object carrying the frame's bytes AND the frame's name, so no call site can
- * pass a snippet source and forget to update the label beside it. **That is the
+ * pass an offset and forget to update the frame label beside it. **That is the
  * omission mode and it is the only one the type closes**: a call site that
  * deliberately writes `{ buffer: itemSlice, name: "input" }` still type-checks,
  * a graded pass built one, and this is not an impossibility proof. **The name is
@@ -112,7 +110,6 @@ import {
   DicomParseError,
   FATAL_CODES,
   OFFSET_FRAMES,
-  buildSnippet,
   type FatalCode,
   type OffsetFrame,
   type ParseFrame,
@@ -390,7 +387,6 @@ function build(
   key: FatalMessageKey,
   byteOffset: number,
   offsetFrame: OffsetFrame,
-  snippet: string,
   tokens: FatalTokens = {},
 ): DicomParseError {
   const entry: FatalMessageEntry = FATAL_MESSAGES[key];
@@ -399,28 +395,17 @@ function build(
     .replace("{ts}", renderTransferSyntax(tokens.ts))
     .replace("{zlib}", renderZlibCode(tokens.zlib))
     .replace("{n}", String(tokens.n ?? 0));
-  return new DicomParseError(entry.code, message, byteOffset, offsetFrame, snippet);
+  return new DicomParseError(entry.code, message, byteOffset, offsetFrame);
 }
 
 /**
- * Build a fatal whose snippet is cut from `frame.buffer` at `offset` and whose
- * published `offsetFrame` is `frame.name`.
+ * Build a fatal at `offset` whose published `offsetFrame` is `frame.name`.
  *
- * **THREE FACTORIES BYPASS IT, NOT TWO, AND THE THIRD IS THE ONE THAT MATTERS.**
- * A graded pass caught this sentence saying "every fatal but the two
- * `EMPTY_INPUT` forms": those two have no buffer to cut from, but
- * {@link unsupportedTransferSyntax} calls `build` directly so it can put PS3.6's
- * NAME for the UID in the snippet slot. That is the counterexample to every
- * universal about `snippet` in this package, so a sentence here that implies it
- * away is the same defect one file over. Enumerated rather than counted; the
- * derivation is `grep -n "return build(" src/parser/fatals.ts`.
- *
- * **The two come off one object on purpose**, so a factory cannot be handed a
- * snippet source without the label that belongs to it. It does not make a
- * mismatched pair impossible: composing one by hand still type-checks. What it
- * buys is that composing a frame is a single assignment, so no site can
- * half-update. **No count of those sites is written here**; see
- * {@link ParseFrame}, which says why and how to derive it.
+ * The frame comes as one object so a factory cannot be handed an offset
+ * without the name of the frame it is counted in. It does not make a
+ * mismatched pair impossible: composing one by hand still type-checks. **No
+ * count of those sites is written here**; see {@link ParseFrame}, which says
+ * why and how to derive it.
  */
 function at(
   key: FatalMessageKey,
@@ -428,7 +413,7 @@ function at(
   offset: number,
   tokens: FatalTokens = {},
 ): DicomParseError {
-  return build(key, offset, frame.name, buildSnippet(frame.buffer, offset), tokens);
+  return build(key, offset, frame.name, tokens);
 }
 
 // ---------------------------------------------------------------------------
@@ -439,7 +424,7 @@ function at(
 
 /**
  * `EMPTY_INPUT` for a caller-supplied buffer of length zero, before
- * normalization. There is no buffer to cut a snippet from, so it is empty.
+ * normalization.
  *
  * @example
  * ```ts
@@ -451,7 +436,7 @@ function at(
 export function emptyInput(): DicomParseError {
   // The one frame that exists before a `ParseContext` does. There are no bytes
   // to be in a second one.
-  return build("EMPTY_INPUT", 0, OFFSET_FRAMES.INPUT, "");
+  return build("EMPTY_INPUT", 0, OFFSET_FRAMES.INPUT);
 }
 
 /**
@@ -465,7 +450,7 @@ export function emptyInput(): DicomParseError {
  * @internal
  */
 export function emptyInputAfterNormalization(): DicomParseError {
-  return build("EMPTY_INPUT_AFTER_NORMALIZATION", 0, OFFSET_FRAMES.INPUT, "");
+  return build("EMPTY_INPUT_AFTER_NORMALIZATION", 0, OFFSET_FRAMES.INPUT);
 }
 
 /**
@@ -506,11 +491,7 @@ export function notDicomPart10(frame: ParseFrame, offset: number): DicomParseErr
  *
  * @remarks
  * The UID is a parameter and is **not** printed: `renderTransferSyntax` replaces
- * it with the PS3.6 registry's name for it, or with a fixed phrase. The snippet
- * follows the same rule and keeps the behavior every released version has: the
- * registry name when there is one, and 16 raw bytes at `offset` when there is
- * not. **That makes this the one fatal whose `snippet` may not be hex**, which
- * is worth knowing before writing code that parses it.
+ * it with the PS3.6 registry's name for it, or with a fixed phrase.
  *
  * @example
  * ```ts
@@ -524,14 +505,7 @@ export function unsupportedTransferSyntax(
   offset: number,
   ts: string,
 ): DicomParseError {
-  const name = dictionaryUid(ts)?.name ?? "";
-  return build(
-    "UNSUPPORTED_TRANSFER_SYNTAX",
-    offset,
-    frame.name,
-    name.length > 0 ? name : buildSnippet(frame.buffer, offset),
-    { ts },
-  );
+  return build("UNSUPPORTED_TRANSFER_SYNTAX", offset, frame.name, { ts });
 }
 
 /**

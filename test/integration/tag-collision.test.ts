@@ -477,22 +477,10 @@ describe("the diagnostic itself", () => {
     }
   });
 
-  it("🩺 the message names no tag, but the STRICT channel's snippet carries one (pre-existing)", () => {
-    // The sentence this pins is "the MESSAGE names no tag", never "this code
-    // cannot surface one". `makeEmitter`'s escalate path builds
-    // `DicomParseError.snippet` from 16 raw source bytes at the same offset -
-    // the replacing element's header - and renders them as hex, which the
-    // PHI-diagnostic runner structurally cannot match. That is , package-wide
-    // and reachable on `0ead071` through other codes - this file does not throw
-    // there at all, but the same file without its even-length padding gives the
-    // identical bytes via `DICOM_ODD_LENGTH_VALUE_PADDED`, one length byte apart
-    // (`0d` for `0e`). So it is NOT this change's to fix; it is asserted so the
-    // guarantee cannot drift into the wider claim.
-    //
-    // The WHOLE 16 bytes are pinned, not two substrings around the interesting
-    // one. A pass-3 grade caught this exact artifact carrying `0a` where the
-    // fixture's declared length is `0e`, with a substring assertion green either
-    // way: a literal quoted in the docs has to be the literal a test compares.
+  it("🩺 the message names no tag, and neither does the STRICT channel", () => {
+    // `makeEmitter`'s escalate path once built `DicomParseError.snippet` from 16
+    // raw source bytes at the same offset: the replacing element's header, then
+    // eight bytes of its value. The field is now always empty.
     try {
       parseDicom(duplicate, { strict: true });
       expect.unreachable("strict mode must escalate");
@@ -500,10 +488,7 @@ describe("the diagnostic itself", () => {
       const thrown = err as { readonly message: string; readonly snippet?: string };
       expect(thrown.message).not.toContain("SMITHSON");
       expect(thrown.message).not.toContain(PATIENT_ID);
-      // `(0010,0020)`, VR `LO`, declared length 14, then "SMITHSON" - the tag the
-      // message withheld and eight bytes of the value, exactly as the CHANGELOG
-      // and the factory's JSDoc quote it.
-      expect(thrown.snippet).toBe("10 00 20 00 4c 4f 0e 00 53 4d 49 54 48 53 4f 4e");
+      expect(thrown.snippet).toBe("");
     }
   });
 

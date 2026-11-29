@@ -235,11 +235,11 @@ describe("deviations produce stable-coded warnings with byte offsets", () => {
 });
 
 // ===========================================================================
-// SC3: 4 fatal codes throw with byteOffset + snippet, even in lenient mode
+// SC3: 4 fatal codes throw with a byteOffset, even in lenient mode
 //.
 // ===========================================================================
 
-describe("4 fatal codes throw with byteOffset + snippet", () => {
+describe("4 fatal codes throw with a byteOffset and no input bytes", () => {
   it("EMPTY_INPUT", () => {
     let thrown: unknown;
     try {
@@ -265,7 +265,7 @@ describe("4 fatal codes throw with byteOffset + snippet", () => {
     const e = thrown as DicomParseError;
     expect(e.code).toBe(FATAL_CODES.NOT_DICOM_PART_10);
     expect(typeof e.byteOffset).toBe("number");
-    expect(e.snippet.length).toBeGreaterThan(0);
+    expect(e.snippet).toBe("");
   });
 
   it("INVALID_FILE_META - missing Transfer Syntax UID", () => {
@@ -298,11 +298,12 @@ describe("4 fatal codes throw with byteOffset + snippet", () => {
     expect(thrown).toBeInstanceOf(DicomParseError);
     const e = thrown as DicomParseError;
     expect(e.code).toBe(FATAL_CODES.UNSUPPORTED_TRANSFER_SYNTAX);
-    // : human-readable TS name from Dictionary.uid lands in `snippet`.
+    // The human-readable TS name from Dictionary.uid is in the message; the
+    // deprecated `snippet` is empty.
     const expectedName = Dictionary.uid("1.2.840.10008.1.2.7.1")?.name ?? "";
-    if (expectedName.length > 0) {
-      expect(e.snippet).toBe(expectedName);
-    }
+    expect(expectedName.length).toBeGreaterThan(0);
+    expect(e.message).toContain(expectedName);
+    expect(e.snippet).toBe("");
   });
 
   it("fatals throw even in lenient mode (default)", () => {

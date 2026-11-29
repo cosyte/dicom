@@ -396,7 +396,6 @@ describe("What is safe to log", () => {
   }
 
   it.each([
-    "DicomParseError.snippet",
     "DeidentifyReport.uidMap",
     "Element.rawBytes",
     "Element.value",
@@ -416,6 +415,7 @@ describe("What is safe to log", () => {
     "DicomParseError.byteOffset",
     "DicomParseError.offsetFrame",
     "DicomParseError.contextPath",
+    "DicomParseError.snippet",
     "DicomValueError.message",
     "DicomSerializeError.message",
     "DicomJsonError.tag",

@@ -116,8 +116,8 @@ instance, what kind of image.
    notes.ok === false && notes.code; // => "NOT_DICOM_PART_10"
    ```
 
-3. Log `err.code`, `err.byteOffset` and `err.offsetFrame`. Do not log `err.snippet`: it is up to 16
-   raw source bytes and we do not redact it. `err.byteOffset` indexes the buffer you passed in only
+3. Log `err.code`, `err.byteOffset` and `err.offsetFrame`. The error carries no byte of the input.
+   `err.byteOffset` indexes the buffer you passed in only
    when `err.offsetFrame` is `"input"`. [Keeping PHI out of logs](./troubleshooting.md#keeping-phi-out-of-logs)
    has the rest.
 

@@ -137,10 +137,8 @@ export type WarningCode = (typeof WARNING_CODES)[keyof typeof WARNING_CODES];
  * subclass) so they can be safely accumulated into `Dataset.warnings` and
  * passed to `onWarning` callbacks.
  *
- * There is intentionally NO `snippet` field on warnings:
- * real-world files routinely produce 50+ warnings and a per-warning
- * snippet would balloon retained memory. Snippets appear only on
- * `DicomParseError` (the strict-mode escalation path).
+ * A warning carries no byte of the input, and neither does the
+ * `DicomParseError` a strict-mode escalation throws in its place.
  *
  * @example
  * ```ts
@@ -1244,16 +1242,10 @@ export function pixelDataFragmentsNotDelimited(position: DicomPosition): DicomPa
  *
  * ## What it does not do
  *
- * **🩺 "Names no tag" is about THIS MESSAGE, not about the strict channel.**
- * `{ strict: true }` escalates every Tier-2 code through `makeEmitter`, and the
- * `DicomParseError` it throws carries `snippet`: 16 raw source bytes at the same
- * offset, rendered as hex. On a plain duplicate that is
- * `10 00 20 00 4c 4f 0e 00 53 4d 49 54 48 53 4f 4e` - the withheld tag, and
- * eight bytes of the value. That is package-wide: the same file with
- * its even-length padding removed produces the identical bytes on `0ead071`
- * through `DICOM_ODD_LENGTH_VALUE_PADDED` (`0d` for `0e`), and the
- * PHI-diagnostic runner cannot see either, because hex is a re-encoding. Pinned in `test/integration/tag-collision`, so
- * that the guarantee is never restated as "this code cannot surface a tag".
+ * **"Names no tag" holds on the strict channel too.** `{ strict: true }`
+ * escalates every Tier-2 code through `makeEmitter`, and the `DicomParseError`
+ * it throws carries the same message and no byte of the input (its deprecated
+ * `snippet` is always empty). Pinned in `test/integration/tag-collision`.
  *
  * **It is not bounded.** A file may encode as many collisions as it can fit, and
  * `ds.warnings` is uncapped: that is this package's pre-existing, package-wide
@@ -1354,11 +1346,9 @@ export function duplicateTagInDataSet(position: DicomPosition): DicomParseWarnin
  * `PRE-EXISTING`, also tracked separately, and the reason this code is described as
  * covering the group **as the parser delimits it** rather than the group.
  *
- * It does not change which copy is read and it adds no residue. And
- * "names no tag" is about this message only: `{ strict: true }` escalates every
- * Tier-2 code through `makeEmitter`, and the `DicomParseError` it throws carries
- * `snippet`, 16 raw source bytes at the same offset rendered as hex
- * (package-wide).
+ * It does not change which copy is read and it adds no residue, and the
+ * `DicomParseError` a `{ strict: true }` escalation throws in its place carries
+ * no byte of the input.
  *
  * @example
  * ```ts

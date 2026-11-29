@@ -45,8 +45,8 @@ export interface DirectoryFrame {
  * Resolve a DICOMDIR's offsets and emit one warning per finding. A Dataset that
  * is not a DICOMDIR emits nothing and costs one File Meta comparison.
  *
- * Positions are in the `"input"` frame, the frame `makeEmitter` cuts a
- * `{ strict: true }` snippet from at this point of the parse: a root attribute
+ * Positions are in the `"input"` frame, the frame `makeEmitter` names at
+ * this point of the parse: a root attribute
  * at its own element header, a record's attribute at that record's Item tag,
  * and, under Deflated, where the deflated stream begins, since no byte inside it
  * has a position in the input.

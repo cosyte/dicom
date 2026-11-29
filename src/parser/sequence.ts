@@ -32,8 +32,8 @@
  * Threat model:
  *   - Buffer over-read on truncated input. All `cursor.slice(N)`
  *     and `cursor.position + N > buffer.length` paths throw
- *     `DicomParseError(INVALID_FILE_META)` with header offset + 16-byte
- *     hex snippet. RangeError-from-cursor is caught and re-thrown.
+ *     `DicomParseError(INVALID_FILE_META)` with the header offset.
+ *     RangeError-from-cursor is caught and re-thrown.
  *   - Stack overflow via deeply-nested SQ. `ctx.nestingDepth`
  *     increments on entry and decrements on exit; on exceed 64, throws
  *     `DicomParseError(INVALID_FILE_META, 'SQ nesting depth exceeds 64',
@@ -386,10 +386,9 @@ export function parseSequence(
         const itemSlice = buffer.subarray(cursor.position, cursor.position + itemLength);
         // The item is parsed from a SLICE, so every offset raised inside it is
         // relative to the start of the SLICE, including a warning's `position.byteOffset`.
-        // `ctx.frame` is what `makeEmitter` cuts the `{ strict: true }` snippet
-        // from AND what every diagnostic publishes as `offsetFrame`, so it has
-        // to be the same SLICE or the snippet is an unrelated element's bytes and
-        // the offset is labeled with a frame it is not counted in. Restored on
+        // `ctx.frame` is what every diagnostic publishes as `offsetFrame`, so it
+        // has to be the same SLICE or the offset is labeled with a frame it is
+        // not counted in. Restored on
         // the way out, and in a `finally` so a Tier-3 fatal thrown inside the
         // item does not leave the frame dangling for the enclosing Data Set's
         // own diagnostics.
@@ -512,8 +511,8 @@ export function tryParseDefinedLengthSQ(
     // The slice is the bound: nothing in the descent may read past the declared
     // Value Length (PS3.5 section 7.5.2). See the note above.
     const slice = buffer.subarray(valueStart, valueStart + valueLength);
-    // The descent's offsets are slice-relative, so the frame `makeEmitter` cuts
-    // the strict snippet from, and names as `offsetFrame`, moves with it. See
+    // The descent's offsets are slice-relative, so the frame `makeEmitter`
+    // names as `offsetFrame` moves with it. See
     // `ParseContext.frame`.
     const enclosingFrame = ctx.frame;
     let result;

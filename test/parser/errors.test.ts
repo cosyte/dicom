@@ -1,12 +1,6 @@
-import { Buffer } from "node:buffer";
 import { describe, it, expect } from "vitest";
 
-import {
-  DicomParseError,
-  FATAL_CODES,
-  OFFSET_FRAMES,
-  buildSnippet,
-} from "../../src/parser/errors.js";
+import { DicomParseError, FATAL_CODES, OFFSET_FRAMES } from "../../src/parser/errors.js";
 
 describe("FATAL_CODES", () => {
   it("has exactly 4 codes (locked at 4, no expansion)", () => {
@@ -22,13 +16,12 @@ describe("FATAL_CODES", () => {
 });
 
 describe("DicomParseError", () => {
-  it("carries code, byteOffset, offsetFrame, snippet, contextPath after construction", () => {
+  it("carries code, byteOffset, offsetFrame, contextPath after construction", () => {
     const err = new DicomParseError(
       FATAL_CODES.NOT_DICOM_PART_10,
       "no DICM magic",
       0,
       OFFSET_FRAMES.INPUT,
-      "44 49 43 4d",
     );
     expect(err).toBeInstanceOf(Error);
     expect(err).toBeInstanceOf(DicomParseError);
@@ -36,7 +29,8 @@ describe("DicomParseError", () => {
     expect(err.code).toBe(FATAL_CODES.NOT_DICOM_PART_10);
     expect(err.byteOffset).toBe(0);
     expect(err.offsetFrame).toBe(OFFSET_FRAMES.INPUT);
-    expect(err.snippet).toBe("44 49 43 4d");
+    // Deprecated, and empty on every error: no error carries a byte of the input.
+    expect(err.snippet).toBe("");
     expect(err.contextPath).toBeUndefined();
   });
 
@@ -46,7 +40,6 @@ describe("DicomParseError", () => {
       "no DICM magic",
       0,
       OFFSET_FRAMES.INPUT,
-      "",
     );
     expect(err.message.startsWith("[NOT_DICOM_PART_10] no DICM magic (offset=0 frame=input)")).toBe(
       true,
@@ -64,7 +57,6 @@ describe("DicomParseError", () => {
       "an element declares too much",
       24,
       OFFSET_FRAMES.VALUE_SLICE,
-      "",
     );
     expect(err.offsetFrame).toBe("value-slice");
     expect(err.message).toContain("(offset=24 frame=value-slice)");
@@ -81,7 +73,6 @@ describe("DicomParseError", () => {
       "missing TS UID",
       132,
       OFFSET_FRAMES.INPUT,
-      "",
       ["0040A730", "0", "00080100"],
     );
     expect(err.message).toContain("… in 0040A730/0/00080100");
@@ -94,35 +85,8 @@ describe("DicomParseError", () => {
       "input is empty",
       0,
       OFFSET_FRAMES.INPUT,
-      "",
       [],
     );
     expect(err.message).not.toContain("… in");
-  });
-});
-
-describe("buildSnippet (up to 16 bytes, lowercase hex, space-separated)", () => {
-  it("renders bytes as space-separated lowercase 2-char hex", () => {
-    const buf = Buffer.from([0x44, 0x49, 0x43, 0x4d]);
-    expect(buildSnippet(buf, 0)).toBe("44 49 43 4d");
-  });
-
-  it("caps at 16 bytes max", () => {
-    const buf = Buffer.alloc(32, 0xab);
-    const snippet = buildSnippet(buf, 0);
-    const tokens = snippet.split(" ");
-    expect(tokens).toHaveLength(16);
-    for (const t of tokens) expect(t).toBe("ab");
-  });
-
-  it("returns empty string when offset is out of range", () => {
-    expect(buildSnippet(Buffer.from([0x01]), 5)).toBe("");
-    expect(buildSnippet(Buffer.from([0x01]), -1)).toBe("");
-  });
-
-  it("matches space-separated-lowercase-hex pattern for arbitrary inputs", () => {
-    const buf = Buffer.from([0x00, 0x10, 0xff, 0xa3]);
-    const snippet = buildSnippet(buf, 0);
-    expect(snippet).toMatch(/^[0-9a-f]{2}( [0-9a-f]{2}){0,15}$/);
   });
 });

@@ -90,7 +90,7 @@ describe("parsePart10Header - stripPreamble='require'", () => {
 });
 
 describe("parsePart10Header - non-DICOM input", () => {
-  it("throws NOT_DICOM_PART_10 with byteOffset=0 and a non-empty hex snippet for random binary blob", () => {
+  it("throws NOT_DICOM_PART_10 with byteOffset=0 and an empty snippet for random binary blob", () => {
     const buf = Buffer.alloc(200);
     for (let i = 0; i < buf.length; i++) buf[i] = (i * 13 + 7) & 0xff;
     // Defang: ensure first 12 bytes do not coincidentally look like (0002,0000) UL.
@@ -104,7 +104,7 @@ describe("parsePart10Header - non-DICOM input", () => {
       if (!(err instanceof DicomParseError)) throw err;
       expect(err.code).toBe("NOT_DICOM_PART_10");
       expect(err.byteOffset).toBe(0);
-      expect(err.snippet.length).toBeGreaterThan(0);
+      expect(err.snippet).toBe("");
     }
   });
 

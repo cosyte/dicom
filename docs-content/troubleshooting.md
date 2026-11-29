@@ -135,19 +135,12 @@ render anything but `<withheld>`. A slot that cannot render is still a slot a fu
 be handed. The element is still in the object under its tag, and `position.byteOffset` locates the
 header.
 
-Two things that array does **not** cover:
+What that array does **not** cover:
 
-- **A `DicomParseError` carries a `snippet`**: up to 16 bytes of the source as hex. Those are raw
-  input bytes and the library does not redact them. Log `err.code`, `err.byteOffset`, and
-  `err.message`; treat `err.snippet` as PHI. **`{ strict: true }` turns every Tier-2 warning into
-  one of these**, so the frozen-registry guarantee above covers the `message` and nothing else on
-  the strict path. The snippet is cut **in the frame its `byteOffset` is counted in**, so it is the
-  bytes at the offset the error names: file-absolute at the root, relative to the enclosing slice
-  inside a defined-length Sequence or Item, into the inflated stream under Deflated Explicit VR LE.
-  It was not always, and the difference matters if you have logs from an earlier release: the cut
-  used to be taken from the whole file at an offset that had already moved with the frame, so an
-  escalation raised inside a defined-length Item returned **an unrelated element's** bytes. Review
-  the two paths separately; a message-only review of the lenient path does not transfer.
+- **A `DicomParseError` carries no byte of the input.** `{ strict: true }` turns every Tier-2
+  warning into one, with the warning's registry message. Its `snippet` field once held up to 16
+  bytes of the source as hex; it is deprecated and always empty. If you kept logs of `err.snippet`
+  from an earlier release, treat them as PHI.
 - **A Tier-3 fatal's `message` is registry-composed too.** It is looked up in a second frozen
   registry, and the factories that build one **take no tag and no wire-length parameter**, so neither
   can be interpolated: on the desynchronized reading those are four bytes out of somebody's value.

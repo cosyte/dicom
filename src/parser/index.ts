@@ -9,8 +9,8 @@
  *   4. {@link parseFileMeta} parses the (always Explicit VR LE) File Meta
  *      group.
  *   5. {@link TRANSFER_SYNTAX_PARSERS} dispatches on TS UID;
- *      unsupported UIDs throw `UNSUPPORTED_TRANSFER_SYNTAX` carrying the
- *      `Dictionary.uid(uid)?.name` in `err.snippet`.
+ *      unsupported UIDs throw `UNSUPPORTED_TRANSFER_SYNTAX`, whose message
+ *      names the syntax by `Dictionary.uid(uid)?.name` where PS3.6 has one.
  *   6. The chosen strategy returns a `ReadonlyMap<Tag, Element>`.
  *   7. For a DICOMDIR, every Directory Record offset is resolved against the
  *      Items' file offsets and each one that names no record is warned.
@@ -122,7 +122,7 @@ const PREAMBLE_AND_PREFIX_LENGTH = 132;
  *   });
  * } catch (err) {
  *   if (err instanceof DicomParseError) {
- *     console.error(err.code, err.byteOffset, err.snippet);
+ *     console.error(err.code, err.byteOffset, err.offsetFrame);
  *   }
  * }
  * ```

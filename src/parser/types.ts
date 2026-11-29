@@ -164,50 +164,12 @@ export interface ParseOptions {
    * When `true`, every Tier-2 warning is escalated to a thrown
    * `DicomParseError` carrying the warning code. Default `false`.
    *
-   * 🛑 **THE ESCALATED DIAGNOSTIC CARRIES SOURCE BYTES THAT THE WARNING DOES
-   * NOT.** A `DicomParseWarning.message` is a frozen registry string with only
-   * structural tokens filled in: `{tag}` renders only a tag PS3.6's element
-   * registry carries a literal row for, `{vr}` only one of the 34 VRs PS3.5
-   * section 6.2 defines, and a raw length or byte value a header carries is
-   * bound out of the factory signature rather than rendered. That now holds on
-   * the `deidentify()` codes too:
-   * `DICOM_DEIDENT_UNDEFINED_VR_NOT_AUDITABLE` and
-   * `DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE` rendered `Element.rawBytes.length`
-   * through `0.0.14`, which equals the declared Value Length and was reachable
-   * from a fabricated header, and both slots are gone. So is
-   * `DICOM_ITEM_CROSSES_SEQUENCE_END`'s remaining-bytes count, because **a raw
-   * number shifted by a constant the reader can compute is that raw number**: it
-   * was the enclosing sequence's declared Value Length less the bytes of that
-   * sequence already consumed. **The exceptions are named in one place that is
-   * not a record of a past change, and are deliberately not restated here**:
-   * the `WARNING_MESSAGES` docblock in `./warnings.ts`, which this JSDoc used to
-   * carry a copy of.
-   * **This is a statement about `w.message` and about nothing else**: the two
-   * byte counts still exist on `report.undefinedVrElements[].byteLength` and
-   * `report.unauditableSequences[].byteLength`, model fields on a type whose own
-   * docs say it is not a value-free surface. **No
-   * safe-to-log verdict is stated here**: that sentence was corrected twice and
-   * is deleted rather than tried a third time; the mechanism is above and the
-   * treatment is in the package's troubleshooting docs. The `DicomParseError`
-   * this option raises in its place is a different and larger surface: it also
-   * carries `snippet`,
-   * **16 raw bytes, unredacted**, read at the warning's own `byteOffset`.
-   * A message-only PHI review of the lenient path therefore does not transfer to
-   * the strict one. Log `err.code`, `err.byteOffset`, `err.offsetFrame` and
-   * `err.message`; treat `err.snippet` as PHI.
-   *
-   * **The snippet is cut in the SAME FRAME the `byteOffset` is counted in**, so
-   * it is the bytes at the offset the diagnostic names: file-absolute at the
-   * root, relative to the enclosing slice inside a defined-length Sequence or
-   * Item, and into the inflated stream under Deflated Explicit VR LE. It was not
-   * always: until the fatal-message registry the offset moved with the frame
-   * while the cut was always taken from the whole file, so inside a
-   * defined-length Item the 16 bytes were **an unrelated element's**: a
-   * diagnostic disclosing data from a part of the document the reader was never
-   * asked about. That is closed. **What is NOT closed, and never was a defect:
-   * the bytes are still raw source bytes.** Reading them as safe because the
-   * message beside them is registry-bound is the mistake this whole paragraph
-   * exists to prevent.
+   * The thrown error carries the warning's own code and registry message,
+   * its `byteOffset`, `offsetFrame` and `contextPath`, and no byte of the
+   * input: `err.snippet` is deprecated and always empty. A
+   * `DicomParseWarning.message` is a frozen registry string with only
+   * structural tokens filled in; the `WARNING_MESSAGES` docblock in
+   * `./warnings.ts` names the exceptions in one place.
    *
    * **`byteOffset` NOW CARRIES A FRAME-OF-REFERENCE CONTRACT, AND IT IS A NAME
    * AND NOT AN ORIGIN.** `err.offsetFrame` says which of three coordinate
@@ -378,13 +340,11 @@ export interface ParseContext {
    * **The CURRENT frame: the buffer this frame's byte offsets index into, and
    * the name of the coordinate system they are counted in.** Not the file.
    *
-   * It has two readers, both in `makeEmitter`: `frame.buffer` is what the
-   * `{ strict: true }` escalation's 16-byte `snippet` is cut from at the
-   * warning's own `position.byteOffset`, and `frame.name` is what the thrown
-   * `DicomParseError` publishes as `offsetFrame`. Every Tier-3 fatal factory
-   * takes the same object for the same two reasons. That is the whole reason
-   * it is mutable: an offset, the bytes cut at it and the name of its frame
-   * all have to agree, and this parser changes frame in more than one place.
+   * `frame.name` is what a thrown `DicomParseError` publishes as
+   * `offsetFrame`, from `makeEmitter` and from every Tier-3 fatal factory, and
+   * `frame.buffer` is the bytes the readers index. That is the whole reason it
+   * is mutable: an offset and the name of its frame have to agree, and this
+   * parser changes frame in more than one place.
    * **No count is written here, and the reason is measured**: a numeral for it
    * was wrong the first time it was written down, because the ROOT composition
    * in `parseDicom` is easy to leave out of one. Derive it:

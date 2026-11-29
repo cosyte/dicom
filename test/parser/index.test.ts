@@ -86,7 +86,7 @@ describe("parseDicom - EMPTY_INPUT dual check", () => {
 });
 
 describe("parseDicom - NOT_DICOM_PART_10", () => {
-  it("random binary blob throws NOT_DICOM_PART_10 with non-empty hex snippet", () => {
+  it("random binary blob throws NOT_DICOM_PART_10 with an empty snippet", () => {
     const buf = Buffer.alloc(200);
     for (let i = 0; i < buf.length; i++) buf[i] = (i * 13 + 7) & 0xff;
     buf[0] = 0xff;
@@ -98,13 +98,13 @@ describe("parseDicom - NOT_DICOM_PART_10", () => {
       if (!(err instanceof DicomParseError)) throw err;
       expect(err.code).toBe("NOT_DICOM_PART_10");
       expect(err.byteOffset).toBe(0);
-      expect(err.snippet.length).toBeGreaterThan(0);
+      expect(err.snippet).toBe("");
     }
   });
 });
 
 describe("parseDicom - UNSUPPORTED_TRANSFER_SYNTAX", () => {
-  it("dispatch table miss for SMPTE ST 2110-20 → throws UNSUPPORTED_TRANSFER_SYNTAX with the registry name, never the UID, in message and snippet", () => {
+  it("dispatch table miss for SMPTE ST 2110-20 → throws UNSUPPORTED_TRANSFER_SYNTAX with the registry name, never the UID, in the message", () => {
     const name = "SMPTE ST 2110-20 Uncompressed Progressive Active Video";
     const buf = buildDicom({
       // SMPTE ST 2110-20: PS3.5 section A.8, a DICOM Real-Time Video Metadata Flow syntax
@@ -126,8 +126,8 @@ describe("parseDicom - UNSUPPORTED_TRANSFER_SYNTAX", () => {
       expect(err.message).not.toContain("1.2.840.10008.1.2.7.1");
       expect(err.message).toContain(name);
       expect(err.message).toContain("(0002,0010)");
-      // Human-readable name comes from Dictionary.uid: PS3.6's own label.
-      expect(err.snippet).toBe(name);
+      // The deprecated snippet no longer repeats the name.
+      expect(err.snippet).toBe("");
     }
   });
 

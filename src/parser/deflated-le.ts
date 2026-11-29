@@ -145,11 +145,11 @@ export function parseDeflatedLEWithCap(
   // ds.warnings push semantics).
   //
   // It builds a chokepoint over `innerCtx` rather than forwarding to the outer
-  // one, and that is not cosmetic: `makeEmitter` closes over `ctx.frame` to cut
-  // the strict-mode snippet and to name the offset's frame, so forwarding meant
-  // slicing the COMPRESSED source at an offset that indexes the INFLATED stream
-  // and labeling it `"input"`. The snippet was confidently wrong. `innerCtx` shares the outer `warnings` array, `onWarning` and
-  // `strict`, so every other semantic is unchanged.
+  // one, and that is not cosmetic: `makeEmitter` closes over `ctx.frame` to
+  // name the offset's frame, so forwarding meant labeling an offset that
+  // indexes the INFLATED stream `"input"`. `innerCtx` shares the outer
+  // `warnings` array, `onWarning` and `strict`, so every other semantic is
+  // unchanged.
   const innerChokepoint = makeEmitter(innerCtx);
   const innerEmit = (w: DicomParseWarning): void => {
     const wrapped: DicomParseWarning = {

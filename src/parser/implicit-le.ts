@@ -37,7 +37,7 @@
  *
  * Threat model: all `RangeError`s from the
  * `ByteCursor` are caught and re-thrown as
- * `DicomParseError(INVALID_FILE_META, ..., headerStart, snippet)`; every
+ * `DicomParseError(INVALID_FILE_META, ..., headerStart)`; every
  * `length` is bounds-checked against `buffer.length - cursor.position`
  * before the slice.
  *

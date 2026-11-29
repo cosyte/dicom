@@ -47,9 +47,8 @@ quirk.
 
 4. To be stricter for a trusted sender, pass `{ strict: true }` or a
    [source profile](./spec-notes-profiles.md) that escalates chosen codes. An escalated warning
-   throws a `DicomParseError` whose `code` is the warning's own, and that error carries the raw
-   `snippet` the warning does not; [Error handling](./error-handling.md#when-a-warning-becomes-a-throw)
-   has the details.
+   throws a `DicomParseError` whose `code` is the warning's own;
+   [Error handling](./error-handling.md#when-a-warning-becomes-a-throw) has the details.
 
    ```ts runnable
    import { parseDicom, DicomParseError, FATAL_CODES } from "@cosyte/dicom";

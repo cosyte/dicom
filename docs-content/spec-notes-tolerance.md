@@ -168,35 +168,21 @@ the `(0002,0000)` group-length message is raised at the root, where that count w
 input size and leaked nothing, and it loses the number anyway, because a bound that holds only where a
 function happens to be called from is not a bound.
 
-**A `DicomParseError` is still different from a warning, and this is the one to read carefully.** It
-carries a `snippet`: up to 16 bytes of the source rendered as hex, attached so a structural failure
-is debuggable. Those are raw input bytes. On a real clinical file they can be part of a patient name
-or an identifier, and the library does not redact them. Log `err.code`, `err.byteOffset`, and
-`err.message`; treat `err.snippet` as PHI and redact it at your own boundary if your compliance
-posture requires it. (The one exception is deliberate: for `UNSUPPORTED_TRANSFER_SYNTAX` the snippet
-slot carries the dictionary's _name_ for the UID when PS3.6 publishes one, which is a constant, not
-input.)
+**A `DicomParseError` carries no byte of the input either.** It carries a code, a registry message,
+`byteOffset`, `offsetFrame` and, for an escalated warning, `contextPath`. Its `snippet` field once
+held up to 16 bytes of the source rendered as hex; it is deprecated, always the empty string, and
+removed in the next minor release. To look at the bytes an error names, index your own buffer by
+`byteOffset` where `offsetFrame` is `"input"`.
 
-**The snippet is now cut in the same frame its `byteOffset` is counted in**, on every fatal but the
-`UNSUPPORTED_TRANSFER_SYNTAX` one noted above, whose slot carries PS3.6's name for the UID rather than
-bytes. It was not: the offset
-moved with the frame (file-absolute at the root, relative to the enclosing slice inside a
-defined-length Sequence or Item, into the inflated stream under Deflated Explicit VR LE) while the
-cut was always taken from the whole file, so a `{ strict: true }` escalation raised inside a
-defined-length Item returned the 16 bytes sitting at that item-relative number measured from byte 0
-of the file. That is a diagnostic handing back part of an element the reader was never asked about.
-Fixed. **It does not make the snippet safe**: the bytes are still raw source bytes, and the fix makes
-them more certainly the element's own content, not less.
-
-**And the offset itself now says which frame it is counted in, which the snippet fix did not do.**
+**The offset says which frame it is counted in.**
 `err.byteOffset` was left as the sole locator on the two messages that lost their remaining-bytes
 count, and a number alone does not say where its zero is: the same defect in the same file reports
 `0`, `24`, or `40` depending on where inside the Sequence Item the offending element sits.
 `err.offsetFrame` names the coordinate system, from a closed three-entry set the parser chooses
 (`"input"`, `"inflated-dataset"`, `"value-slice"`), and the `Error.message` suffix carries it too, so
 it now reads `(offset=N frame=F)`. **Only `"input"` means the number indexes the buffer you passed
-in.** A consumer that cuts its own copy of the file at an offset raised inside an Item is
-reproducing, in its own code, exactly the defect the snippet fix closed in this library's.
+in.** A consumer that cuts its own copy of the file at an offset raised inside an Item reads an
+unrelated element.
 
 **The frame's NAME is published and its ORIGIN is not, deliberately.** Where a slice begins is the sum
 of declared lengths that reached it, so publishing it would hand back by subtraction the wire field
@@ -248,13 +234,13 @@ high-volume codes for a known-quirky source, without ever loosening a correct de
 
 `ParseOptions` is the per-call form of the same dial, and every field is optional:
 
-| Field           | What it does                                                                                                                                                                                                                              |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `strict`        | Escalates **every** Tier-2 warning to a thrown `DicomParseError` whose `code` is the warning's code. 🛑 That error carries a raw `snippet` the warning does not, so a PHI review of the lenient path does not transfer to the strict one. |
-| `onWarning`     | An `OnWarningCallback`, invoked once per Tier-2 warning as it is emitted. It fires after the warning is recorded, and a throw from it is swallowed rather than failing the parse.                                                         |
-| `stripPreamble` | How to treat an object that arrives without the 128-byte preamble and `DICM`.                                                                                                                                                             |
-| `copyValues`    | Whether element values are copied out of the input buffer or held as views into it.                                                                                                                                                       |
-| `profile`       | The `Profile` to parse under.                                                                                                                                                                                                             |
+| Field           | What it does                                                                                                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `strict`        | Escalates **every** Tier-2 warning to a thrown `DicomParseError` whose `code` is the warning's code and whose message is the warning's registry message.                          |
+| `onWarning`     | An `OnWarningCallback`, invoked once per Tier-2 warning as it is emitted. It fires after the warning is recorded, and a throw from it is swallowed rather than failing the parse. |
+| `stripPreamble` | How to treat an object that arrives without the 128-byte preamble and `DICM`.                                                                                                     |
+| `copyValues`    | Whether element values are copied out of the input buffer or held as views into it.                                                                                               |
+| `profile`       | The `Profile` to parse under.                                                                                                                                                     |
 
 ## The exported diagnostic types
 
@@ -265,7 +251,7 @@ high-volume codes for a known-quirky source, without ever loosening a correct de
 | `DicomParseWarning` | One recorded deviation: its `code`, its `position`, and a `message` looked up in the frozen registry.                                                                                                      |
 | `FATAL_CODES`       | The frozen Tier-3 registry. Same rule: enumerate it, never count it.                                                                                                                                       |
 | `FatalCode`         | The discriminant type over that registry. `DicomParseError.code` is a `FatalCode` or, for an [escalated warning](./error-handling.md#when-a-warning-becomes-a-throw), that warning's `WarningCode`.        |
-| `DicomParseError`   | The thrown class, for a fatal and for an escalated warning. Carries `code`, `byteOffset`, `offsetFrame`, `message` and a raw hex `snippet` of the source. **Treat `snippet` as PHI.**                      |
+| `DicomParseError`   | The thrown class, for a fatal and for an escalated warning. Carries `code`, `byteOffset`, `offsetFrame` and `message`, and no byte of the input (`snippet` is deprecated and empty).                       |
 | `DicomPosition`     | Where a diagnostic happened: `byteOffset`, plus `fileMeta` / `deflated` flags and a `contextPath` for a nested Sequence Item. Read the frame note below before indexing anything with it.                  |
 | `OFFSET_FRAMES`     | The frozen set of frames a `byteOffset` may be counted in: the caller's own input, the inflated Data Set of a Deflated object, or a slice this parser cut from inside a Value Field.                       |
 | `OffsetFrame`       | The discriminant type over that set. **Only the input frame's offsets index the buffer you passed in**, and `DicomParseError.offsetFrame` is what says which frame you have.                               |

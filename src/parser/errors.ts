@@ -5,9 +5,8 @@
  *   - `FATAL_CODES` is a frozen `as const` registry with EXACTLY four codes;
  *     anything less severe MUST be a Tier-2 warning.
  *   - `DicomParseError` carries `code` (a `FatalCode`, or the `WarningCode`
- *     of an escalated warning), `byteOffset`, `offsetFrame`,
- *     `snippet` (up to 16 source bytes, space-separated lowercase hex), and
- *     an optional `contextPath`. The thrown `Error.message` is formatted
+ *     of an escalated warning), `byteOffset`, `offsetFrame`, and an optional
+ *     `contextPath`. It carries no byte of the input. The thrown `Error.message` is formatted
  *     `[CODE] msg (offset=N frame=F)` with `… in path/segments` appended when
  *     `contextPath` is provided.
  *
@@ -241,8 +240,8 @@ export function fileOffsetIn(frame: ParseFrame, offset: number): number | undefi
  * unrecoverable Tier-3 structural rules, or when a Tier-2 warning is
  * escalated through the single `emit` chokepoint, which `{ strict: true }`
  * does for every warning and a profile's `escalate` list does for the codes
- * it names. Carries byte-offset positional context plus a short
- * source snippet so consumers can log actionable errors.
+ * it names. Carries a code and byte-offset positional context, and no byte
+ * of the input.
  *
  * Message format: `[CODE] msg (offset=N frame=F)`, with `… in a/b/c`
  * appended when `contextPath` is provided.
@@ -256,10 +255,6 @@ export function fileOffsetIn(frame: ParseFrame, offset: number): number | undefi
  * between releases, so the union is open (see `WarningCode`).
  *
  * @remarks
- * Snippets may contain PHI when parsing real clinical files: redact at
- * the call site if required by your compliance posture. The library does
- * not redact snippets itself.
- *
  * **`byteOffset` is only an index into your own buffer when `offsetFrame` is
  * `"input"`.** This parser reads a Data Set out of a slice in two situations
  * (a defined-length Sequence Item, and an `SQ`/`UN` descent) and out of an
@@ -268,17 +263,11 @@ export function fileOffsetIn(frame: ParseFrame, offset: number): number | undefi
  * begins is deliberately not published, because the distance between two
  * frames is a declared length off the wire.
  *
- * **`snippet` is cut in the frame `offsetFrame` names, on every fatal but one.**
- * The exception is `UNSUPPORTED_TRANSFER_SYNTAX`, whose snippet slot carries
- * PS3.6's own NAME for the unsupported UID when the registry publishes one
- * (`"SMPTE ST 2110-20 Uncompressed Progressive Active Video"`), and 16 raw
- * bytes only when it does not. That is
- * deliberate and predates the frame; it is named here because a universal about
- * `snippet` written without it is false on the code an object under a refused
- * Transfer Syntax reaches first. Everywhere else the two agree, so a consumer
- * that only wants the bytes at the offset already has them. **The frame is what
- * a consumer needs before indexing anything of its OWN by `byteOffset`**, which
- * is the case no field on this class used to cover.
+ * **`snippet` is deprecated and is always the empty string.** It once carried
+ * up to 16 bytes of the input rendered as hex, which a caller that ships errors
+ * to a reporter sent along with them. To look at the bytes, index your own
+ * buffer by `byteOffset` where `offsetFrame` is `"input"`. The field is removed
+ * in the next minor release.
  *
  * @example
  * ```ts
@@ -287,7 +276,7 @@ export function fileOffsetIn(frame: ParseFrame, offset: number): number | undefi
  *   parseDicom(buffer);
  * } catch (err) {
  *   if (err instanceof DicomParseError && err.code === "NOT_DICOM_PART_10") {
- *     // err.byteOffset, err.offsetFrame, err.snippet, err.contextPath
+ *     // err.byteOffset, err.offsetFrame, err.contextPath
  *     if (err.offsetFrame !== OFFSET_FRAMES.INPUT) {
  *       // `byteOffset` counts from somewhere inside the file, not from its start.
  *     }
@@ -330,7 +319,14 @@ export class DicomParseError extends Error {
    * See {@link OFFSET_FRAMES}.
    */
   public readonly offsetFrame: OffsetFrame;
-  public readonly snippet: string;
+  /**
+   * Always the empty string. It once held up to 16 bytes of the input as hex.
+   *
+   * @deprecated No error carries a byte of the input. Index your own buffer by
+   * `byteOffset` where `offsetFrame` is `"input"`. Removed in the next minor
+   * release.
+   */
+  public readonly snippet: string = "";
   public readonly contextPath: readonly string[] | undefined;
 
   /**
@@ -347,7 +343,6 @@ export class DicomParseError extends Error {
     message: string,
     byteOffset: number,
     offsetFrame: OffsetFrame,
-    snippet: string,
     contextPath?: readonly string[],
   ) {
     const formatted =
@@ -358,28 +353,6 @@ export class DicomParseError extends Error {
     this.code = code;
     this.byteOffset = byteOffset;
     this.offsetFrame = offsetFrame;
-    this.snippet = snippet;
     this.contextPath = contextPath;
   }
-}
-
-/**
- * Build a 16-byte hex snippet from `buffer` starting at `offset`. Returns
- * an empty string when the offset is out of range; otherwise returns up
- * to 16 bytes rendered as space-separated lowercase 2-char hex.
- *
- * Used by the strict-mode escalation chokepoint to attach a short source
- * snippet to every thrown `DicomParseError`.
- *
- * @internal
- */
-export function buildSnippet(buffer: Buffer, offset: number): string {
-  if (offset < 0 || offset >= buffer.length) return "";
-  const end = Math.min(offset + 16, buffer.length);
-  const slice = buffer.subarray(offset, end);
-  const parts: string[] = [];
-  for (const b of slice) {
-    parts.push(b.toString(16).padStart(2, "0"));
-  }
-  return parts.join(" ");
 }
