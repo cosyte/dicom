@@ -12,9 +12,8 @@ reports/
 # Generated, and compared byte for byte with what its generator writes
 docs-content/api/
 
-# Names the synthetic violator values the PHI scan tests use; the scan leaves it out by this
-# path, and the commit hook would flag a rewrite of it, so it keeps its bytes.
-test/fixtures/phi-scan/README.md
+# Written by `pnpm api-surface --all --write`, and compared with a fresh build by its test
+release/public-api*.json
 
 # The shared CI, release and mutation workflows check their tooling out inside the workspace for
 # the length of a job. Those checkouts are another repository's files, never formatted here.

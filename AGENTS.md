@@ -67,6 +67,10 @@ CI's other jobs run beside it:
   cadence") holds the full rule.
 - `docs-content/api/` is generated from TSDoc: after a change to an export or its comment, run
   `pnpm docs:reference` and commit the pages. Never edit them by hand.
+- `release/public-api.json` and `release/public-api-arbitraries.json` record the export surface of
+  each entry point from the built declarations, and `test/scripts/api-surface.test.ts` fails when a
+  fresh build differs. After an intended change to an export, run `pnpm build`, then
+  `pnpm api-surface --all --write`, and commit the records with the change.
 - Explanation of how something works belongs in `docs-content/`, not in this file.
 
 ## Contributing
