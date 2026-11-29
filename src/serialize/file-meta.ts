@@ -45,6 +45,7 @@ import {
   vrBytes,
   writePadded,
 } from "./element.js";
+import { bufferOf } from "../dataset/bytes.js";
 
 /**
  * cosyte's Implementation Class UID, emitted as `(0002,0012)` when the source
@@ -170,7 +171,7 @@ export function encodeFileMeta(fileMeta: FileMeta): Buffer {
     {
       tag: "00020001",
       vr: "OB",
-      value: fileMeta.fileMetaInformationVersion ?? DEFAULT_FILE_META_VERSION,
+      value: bufferOf(fileMeta.fileMetaInformationVersion) ?? DEFAULT_FILE_META_VERSION,
     },
     { tag: "00020010", vr: "UI", value: latin1(fileMeta.transferSyntaxUID) },
     {
@@ -196,7 +197,7 @@ export function encodeFileMeta(fileMeta: FileMeta): Buffer {
     });
   }
   for (const extra of fileMeta.extraElements ?? []) {
-    entries.push({ tag: extra.tag.toUpperCase(), vr: extra.vr, value: extra.value });
+    entries.push({ tag: extra.tag.toUpperCase(), vr: extra.vr, value: bufferOf(extra.value) });
   }
 
   // 8-char uppercase hex tags sort lexicographically in ascending numeric order.

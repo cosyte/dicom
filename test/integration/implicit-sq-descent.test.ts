@@ -47,6 +47,7 @@ import {
   serializeDicom,
 } from "../../src/index.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const IMPLICIT_LE = "1.2.840.10008.1.2";
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -95,7 +96,9 @@ describe("the leak, constructed", () => {
     expect(sq?.items).toBeDefined();
     expect(sq?.items).toHaveLength(1);
     expect(sq?.vm).toBe(1);
-    expect(sq?.items?.[0]?.get("00100010")?.rawBytes.toString("latin1")).toBe(NESTED_NAME);
+    expect(bufferOf(sq?.items?.[0]?.get("00100010")?.rawBytes)?.toString("latin1")).toBe(
+      NESTED_NAME,
+    );
   });
 
   it("scrubs a PN nested in a defined-length item out of serialized output", () => {
@@ -103,9 +106,9 @@ describe("the leak, constructed", () => {
     const { dataset, report } = deidentify(ds);
     const out = serializeDicom(dataset);
 
-    expect(out.includes(Buffer.from(ROOT_NAME, "ascii"))).toBe(false);
+    expect(bufferOf(out).includes(Buffer.from(ROOT_NAME, "ascii"))).toBe(false);
     // The leak: these bytes reached the caller's output verbatim.
-    expect(out.includes(Buffer.from(NESTED_NAME, "ascii"))).toBe(false);
+    expect(bufferOf(out).includes(Buffer.from(NESTED_NAME, "ascii"))).toBe(false);
     expect(report.attributes.some((a) => a.tag === "00100010" && a.contextPath === undefined)).toBe(
       true,
     );
@@ -133,7 +136,7 @@ describe("the leak, constructed", () => {
     const explicitOut = serializeDicom(
       deidentify(parseDicom(nestedNameFixture(EXPLICIT_LE))).dataset,
     );
-    expect(explicitOut.includes(Buffer.from(NESTED_NAME, "ascii"))).toBe(false);
+    expect(bufferOf(explicitOut).includes(Buffer.from(NESTED_NAME, "ascii"))).toBe(false);
   });
 });
 
@@ -157,9 +160,9 @@ describe("descent shapes", () => {
         ],
       }),
     );
-    expect(ds.get(CARRIER)?.items?.[0]?.get("00100010")?.rawBytes.toString("latin1")).toBe(
-      NESTED_NAME,
-    );
+    expect(
+      bufferOf(ds.get(CARRIER)?.items?.[0]?.get("00100010")?.rawBytes)?.toString("latin1"),
+    ).toBe(NESTED_NAME);
   });
 
   it("descends a defined-length SQ nested inside a defined-length item", () => {
@@ -191,7 +194,9 @@ describe("descent shapes", () => {
     );
     const inner = ds.get(CARRIER)?.items?.[0]?.get("00082112");
     expect(inner?.items).toHaveLength(1);
-    expect(inner?.items?.[0]?.get("00100010")?.rawBytes.toString("latin1")).toBe(DEEP_NAME);
+    expect(bufferOf(inner?.items?.[0]?.get("00100010")?.rawBytes)?.toString("latin1")).toBe(
+      DEEP_NAME,
+    );
   });
 
   it("descends a defined-length SQ nested inside an undefined-length item", () => {
@@ -224,7 +229,9 @@ describe("descent shapes", () => {
       }),
     );
     const inner = ds.get(CARRIER)?.items?.[0]?.get("00082112");
-    expect(inner?.items?.[0]?.get("00100010")?.rawBytes.toString("latin1")).toBe(DEEP_NAME);
+    expect(bufferOf(inner?.items?.[0]?.get("00100010")?.rawBytes)?.toString("latin1")).toBe(
+      DEEP_NAME,
+    );
   });
 
   it("gives a zero-length SQ an empty items array rather than no items at all", () => {
@@ -266,7 +273,7 @@ describe("serialization is unchanged", () => {
     // after - it is a control on the descent not disturbing the writer, not a
     // proof of the descent.
     const buf = nestedNameFixture(IMPLICIT_LE);
-    expect(serializeDicom(parseDicom(buf)).includes(carrierSpan(buf))).toBe(true);
+    expect(bufferOf(serializeDicom(parseDicom(buf))).includes(carrierSpan(buf))).toBe(true);
   });
 });
 
@@ -301,11 +308,11 @@ describe("a failed descent loses nothing", () => {
         { cause: err },
       );
     }
-    expect(ds.get("00100010")?.rawBytes.toString("latin1")).toBe(ROOT_NAME);
-    expect(ds.get("00080060")?.rawBytes.toString("latin1")).toBe("CT");
+    expect(bufferOf(ds.get("00100010")?.rawBytes)?.toString("latin1")).toBe(ROOT_NAME);
+    expect(bufferOf(ds.get("00080060")?.rawBytes)?.toString("latin1")).toBe("CT");
     const sq = ds.get(CARRIER);
     expect(sq?.items).toBeUndefined();
-    expect(sq?.rawBytes.toString("latin1")).toBe("NOTITEMS");
+    expect(bufferOf(sq?.rawBytes)?.toString("latin1")).toBe("NOTITEMS");
   });
 
   it("says so with a warning rather than degrading in silence", () => {
@@ -315,7 +322,7 @@ describe("a failed descent loses nothing", () => {
 
   it("re-emits the undescended span byte-for-byte", () => {
     const buf = malformedSqFixture();
-    expect(serializeDicom(parseDicom(buf)).includes(carrierSpan(buf))).toBe(true);
+    expect(bufferOf(serializeDicom(parseDicom(buf))).includes(carrierSpan(buf))).toBe(true);
   });
 });
 
@@ -398,7 +405,7 @@ describe("the descent cannot read past the declared length", () => {
     const sq = ds.get(CARRIER);
 
     // The root keeps its own Modality, read exactly once and at the root.
-    expect(ds.get("00080060")?.rawBytes.toString("latin1")).toBe("CT");
+    expect(bufferOf(ds.get("00080060")?.rawBytes)?.toString("latin1")).toBe("CT");
     // ...and no item may claim it. An unbounded descent reported it as a
     // per-item attribute AND left it at the root, silently, with no warning
     // even under `{ strict: true }`.
@@ -422,7 +429,11 @@ describe("the descent cannot read past the declared length", () => {
     const out = serializeDicom(dataset);
     const modalityBytes = Buffer.from([0x08, 0x00, 0x60, 0x00, 0x02, 0x00, 0x00, 0x00, 0x43, 0x54]);
     let count = 0;
-    for (let i = out.indexOf(modalityBytes); i !== -1; i = out.indexOf(modalityBytes, i + 1)) {
+    for (
+      let i = bufferOf(out).indexOf(modalityBytes);
+      i !== -1;
+      i = bufferOf(out).indexOf(modalityBytes, i + 1)
+    ) {
       count += 1;
     }
     expect(count).toBe(1);

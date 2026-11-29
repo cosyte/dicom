@@ -33,6 +33,7 @@ import {
 } from "../../src/index.js";
 import { type Tag } from "../../src/dictionary/types.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -121,9 +122,9 @@ describe("profile pillar 2: a profile never changes a correct decode", () => {
     const profiled = elementsOf(parseDicom(buf, { profile: profiles.siemens }));
     for (const tag of ["00100010", "00080060"] as const) {
       expect(profiled.get(tag)?.vr).toBe(plain.get(tag)?.vr);
-      expect(profiled.get(tag)?.rawBytes.equals(plain.get(tag)?.rawBytes ?? Buffer.alloc(0))).toBe(
-        true,
-      );
+      expect(
+        bufferOf(profiled.get(tag)?.rawBytes)?.equals(plain.get(tag)?.rawBytes ?? Buffer.alloc(0)),
+      ).toBe(true);
     }
   });
 });

@@ -32,6 +32,7 @@ import {
 import { annexE } from "../../src/dictionary/annex-e.js";
 import { type Tag } from "../../src/dictionary/types.js";
 import { buildDicom, type BuildDicomOptions } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
@@ -153,7 +154,7 @@ describe("the audit and the serialized output", () => {
       ]);
       const out = serializeDicom(dataset);
       for (const part of NAME_PARTS) {
-        expect(out.includes(Buffer.from(part, "latin1")), part).toBe(false);
+        expect(bufferOf(out).includes(Buffer.from(part, "latin1")), part).toBe(false);
       }
     });
   }
@@ -167,7 +168,9 @@ describe("the audit and the serialized output", () => {
       const { dataset } = deidentify(buildFixture({ tag: UNLISTED }), { retain: [...c.retain] });
       const out = serializeDicom(dataset);
       for (const part of NAME_PARTS) {
-        expect(out.includes(Buffer.from(part, "latin1")), `${c.label}: ${part}`).toBe(true);
+        expect(bufferOf(out).includes(Buffer.from(part, "latin1")), `${c.label}: ${part}`).toBe(
+          true,
+        );
       }
     }
   });
@@ -215,7 +218,7 @@ describe("inside Sequence Items", () => {
 
       const out = serializeDicom(dataset);
       for (const part of NAME_PARTS) {
-        expect(out.includes(Buffer.from(part, "latin1")), part).toBe(false);
+        expect(bufferOf(out).includes(Buffer.from(part, "latin1")), part).toBe(false);
       }
     });
   }
@@ -261,6 +264,6 @@ describe("parsing under Implicit VR Little Endian", () => {
     const el = ds.get(DOSE_MODEL);
     expect(el).toBeDefined();
     expect(el?.vr).toBe("LO");
-    expect(el?.rawBytes.toString("latin1")).toBe(MODEL_NAME);
+    expect(bufferOf(el?.rawBytes)?.toString("latin1")).toBe(MODEL_NAME);
   });
 });

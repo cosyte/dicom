@@ -77,6 +77,7 @@ import { DicomParseError } from "../../src/parser/errors.js";
 import { parseDicom } from "../../src/parser/index.js";
 import { serializeDicom } from "../../src/serialize/serialize.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const TS_EXPLICIT_BE = "1.2.840.10008.1.2.2";
@@ -214,10 +215,10 @@ describe("PS3.5 2026c section 6.2 - an unrecognized Explicit VR is long-form", (
       expect(carrier).toBeDefined();
       expect(carrier?.vr).toBe(FUTURE_VR);
       expect(carrier?.length).toBe(4);
-      expect(carrier?.rawBytes.toString("latin1")).toBe("ABCD");
+      expect(bufferOf(carrier?.rawBytes)?.toString("latin1")).toBe("ABCD");
       // The half that the short-form read destroyed: the element that follows
       // is still a root element, with its own value.
-      expect(ds.get("00100020")?.rawBytes.toString("latin1").trimEnd()).toBe(PATIENT_ID);
+      expect(bufferOf(ds.get("00100020")?.rawBytes)?.toString("latin1").trimEnd()).toBe(PATIENT_ID);
       // ...and nothing was invented between them.
       expect(ds.elements().map((e) => e.tag)).toEqual(["00100010", CARRIER_TAG, "00100020"]);
     });
@@ -225,14 +226,14 @@ describe("PS3.5 2026c section 6.2 - an unrecognized Explicit VR is long-form", (
     it(`reads a zero-length conformant future-VR element (${syntax})`, () => {
       const ds = parseDicom(fixture(ts, { vr: FUTURE_VR, form: "long", value: Buffer.alloc(0) }));
       expect(ds.get(CARRIER_TAG)?.length).toBe(0);
-      expect(ds.get("00100020")?.rawBytes.toString("latin1").trimEnd()).toBe(PATIENT_ID);
+      expect(bufferOf(ds.get("00100020")?.rawBytes)?.toString("latin1").trimEnd()).toBe(PATIENT_ID);
     });
 
     it(`reads a conformant future-VR element that ends the file (${syntax})`, () => {
       const ds = parseDicom(
         fixture(ts, { vr: FUTURE_VR, form: "long", value: Buffer.from("ABCD") }, { last: true }),
       );
-      expect(ds.get(CARRIER_TAG)?.rawBytes.toString("latin1")).toBe("ABCD");
+      expect(bufferOf(ds.get(CARRIER_TAG)?.rawBytes)?.toString("latin1")).toBe("ABCD");
       expect(ds.get("00100020")).toBeUndefined();
     });
 
@@ -310,14 +311,14 @@ describe("PS3.5 2026c section 6.2 - an unrecognized Explicit VR is long-form", (
       const ds = parseDicom(fixture(ts, { vr: "UN", form: "long", value: Buffer.from("ABCD") }));
       expect(ds.get(CARRIER_TAG)?.vr).toBe("UN");
       expect(ds.get(CARRIER_TAG)?.length).toBe(4);
-      expect(ds.get("00100020")?.rawBytes.toString("latin1").trimEnd()).toBe(PATIENT_ID);
+      expect(bufferOf(ds.get("00100020")?.rawBytes)?.toString("latin1").trimEnd()).toBe(PATIENT_ID);
     });
 
     it(`control: LO keeps the short form (${syntax})`, () => {
       const ds = parseDicom(fixture(ts, { vr: "LO", form: "short", value: Buffer.from("ABCD") }));
       expect(ds.get(CARRIER_TAG)?.vr).toBe("LO");
       expect(ds.get(CARRIER_TAG)?.length).toBe(4);
-      expect(ds.get("00100020")?.rawBytes.toString("latin1").trimEnd()).toBe(PATIENT_ID);
+      expect(bufferOf(ds.get("00100020")?.rawBytes)?.toString("latin1").trimEnd()).toBe(PATIENT_ID);
     });
 
     it(`control: LO written with a 12-byte header is still read short-form (${syntax})`, () => {
@@ -341,7 +342,7 @@ describe("the writer applies the same section 6.2 rule as the reader", () => {
     const reread = parseDicom(written);
     expect(reread.get(CARRIER_TAG)?.vr).toBe(FUTURE_VR);
     expect(reread.get(CARRIER_TAG)?.length).toBe(4);
-    expect(reread.get(CARRIER_TAG)?.rawBytes.toString("latin1")).toBe("ABCD");
+    expect(bufferOf(reread.get(CARRIER_TAG)?.rawBytes)?.toString("latin1")).toBe("ABCD");
     // The same tags survive. The fixture writes (0009,0001) between (0010,0010)
     // and (0010,0020); the normalizing writer emits ascending, and
     // 8-hex uppercase tags sort lexicographically in numeric order.
@@ -353,11 +354,11 @@ describe("the writer applies the same section 6.2 rule as the reader", () => {
     );
     // The header form is asserted on the bytes, not inferred from the re-read:
     // tag + "ZZ" + two zero reserved bytes + a 32-bit VL.
-    const at = written.indexOf(Buffer.concat([u16(0x0009, true), u16(0x0001, true)]));
+    const at = bufferOf(written).indexOf(Buffer.concat([u16(0x0009, true), u16(0x0001, true)]));
     expect(at).toBeGreaterThan(0);
-    expect(written.toString("latin1", at + 4, at + 6)).toBe(FUTURE_VR);
-    expect(written.readUInt16LE(at + 6)).toBe(0);
-    expect(written.readUInt32LE(at + 8)).toBe(4);
+    expect(bufferOf(written).toString("latin1", at + 4, at + 6)).toBe(FUTURE_VR);
+    expect(bufferOf(written).readUInt16LE(at + 6)).toBe(0);
+    expect(bufferOf(written).readUInt32LE(at + 8)).toBe(4);
   });
 
   it("does not truncate a future-VR value the 16-bit length field cannot hold", () => {
@@ -401,10 +402,10 @@ describe("the File Meta group reads an unrecognized VR long-form too", () => {
     expect(ds.fileMeta?.transferSyntaxUID).toBe(TS_EXPLICIT_LE);
     const kept = ds.fileMeta?.extraElements?.find((e) => e.tag === "00021234");
     expect(kept?.vr).toBe(FUTURE_VR);
-    expect(kept?.value.toString("latin1")).toBe("FMEX");
+    expect(bufferOf(kept?.value)?.toString("latin1")).toBe("FMEX");
     // The dataset after the group is intact, which is what a short-form read of
     // that element would have destroyed.
-    expect(ds.get("00100010")?.rawBytes.toString("latin1").trimEnd()).toBe(ROOT_NAME);
+    expect(bufferOf(ds.get("00100010")?.rawBytes)?.toString("latin1").trimEnd()).toBe(ROOT_NAME);
   });
 });
 
@@ -549,13 +550,13 @@ describe("what the structure rule does to the fabricated-header shape", () => {
         tag: EVEN_CARRIER_TAG,
       }),
     );
-    expect(ds.get(EVEN_CARRIER_TAG)?.rawBytes.toString("latin1")).toBe(NAME_PAYLOAD);
+    expect(bufferOf(ds.get(EVEN_CARRIER_TAG)?.rawBytes)?.toString("latin1")).toBe(NAME_PAYLOAD);
     // Trap 3, on the channel this shape does raise: the VR-mismatch warning
     // fires here (an even tag has a dictionary VR), and its `{vr}` token is two
     // bytes the sender chose. It must render as withheld, not as `ZZ`.
     for (const w of ds.warnings) expect(w.message).not.toContain(FUTURE_VR);
     const { dataset, report } = deidentify(ds);
     expect(report.undefinedVrElements.length).toBe(1);
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain("SMITHSON");
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain("SMITHSON");
   });
 });

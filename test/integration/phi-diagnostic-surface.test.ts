@@ -94,6 +94,7 @@ import { WARNING_CODES, WARNING_MESSAGES } from "../../src/parser/warnings.js";
 import { defineProfile } from "../../src/profiles/index.js";
 import { serializeDicom } from "../../src/serialize/serialize.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -1118,9 +1119,9 @@ describe("PHI: the probes reach what they claim to", () => {
         ],
       }),
     );
-    expect(encapsulated.get("7FE00010")?.rawBytes.toString("latin1")).toContain(m);
+    expect(bufferOf(encapsulated.get("7FE00010")?.rawBytes)?.toString("latin1")).toContain(m);
 
-    expect(cs.get("00080005")?.rawBytes.toString("latin1")).toContain(m);
+    expect(bufferOf(cs.get("00080005")?.rawBytes)?.toString("latin1")).toContain(m);
     expect(cs.get("00080060")?.specificCharacterSet).toStrictEqual(["ISO_IR 100", "<withheld>"]);
     expect(cs.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_UNSUPPORTED_CHARSET);
 
@@ -1274,7 +1275,10 @@ describe("PHI: the probes reach what they claim to", () => {
         parseStrict: null,
         getDiagnostics: (parsed) => [
           ...allDiagnostics(parsed),
-          { code: "CONTROL", message: parsed.dataset.get("00080005")?.rawBytes.toString("latin1") },
+          {
+            code: "CONTROL",
+            message: bufferOf(parsed.dataset.get("00080005")?.rawBytes)?.toString("latin1"),
+          },
         ],
         getModelIdentifiers: modelIdentifiers,
       });
@@ -1295,7 +1299,7 @@ describe("PHI: the de-identified bytes", () => {
       ],
     });
     const { dataset } = deidentify(parseDicom(raw));
-    expect(serializeDicom(dataset).includes(Buffer.from(m, "latin1"))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from(m, "latin1"))).toBe(false);
   });
 
   it("a private element's value and its creator are gone from the serialized output", () => {
@@ -1308,7 +1312,7 @@ describe("PHI: the de-identified bytes", () => {
       ],
     });
     const { dataset } = deidentify(parseDicom(raw));
-    expect(serializeDicom(dataset).includes(Buffer.from(m, "latin1"))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from(m, "latin1"))).toBe(false);
   });
 
   it("an overlay comment matched only by the repeating-group mask is gone too", () => {
@@ -1317,7 +1321,7 @@ describe("PHI: the de-identified bytes", () => {
       elements: [{ tag: "60004000", vr: "LT" as VR, value: val(m) }, FILLER],
     });
     const { dataset } = deidentify(parseDicom(raw));
-    expect(serializeDicom(dataset).includes(Buffer.from(m, "latin1"))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from(m, "latin1"))).toBe(false);
   });
 
   it("a value nested in a kept sequence is gone from the serialized output", () => {
@@ -1332,7 +1336,7 @@ describe("PHI: the de-identified bytes", () => {
       ],
     });
     const { dataset } = deidentify(parseDicom(raw));
-    expect(serializeDicom(dataset).includes(Buffer.from(m, "latin1"))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from(m, "latin1"))).toBe(false);
   });
 });
 
@@ -1483,9 +1487,9 @@ describe("PHI: report contextPath and the fabricated Sequence header", () => {
     const out = serializeDicom(dataset);
 
     expect([...dataset.elements()].map((el) => el.tag)).not.toContain("53484E4F");
-    expect(out.includes(Buffer.from("HSON", "latin1"))).toBe(false);
-    expect(out.includes(Buffer.from("MRN-1", "latin1"))).toBe(false);
-    expect(dataset.get("00120062")?.rawBytes.toString("latin1")).toBe("YES");
+    expect(bufferOf(out).includes(Buffer.from("HSON", "latin1"))).toBe(false);
+    expect(bufferOf(out).includes(Buffer.from("MRN-1", "latin1"))).toBe(false);
+    expect(bufferOf(dataset.get("00120062")?.rawBytes)?.toString("latin1")).toBe("YES");
   });
 
   it("the unregistered element removal mutation control: serialized WITHOUT de-identification, both are in the bytes", () => {
@@ -1497,8 +1501,8 @@ describe("PHI: report contextPath and the fabricated Sequence header", () => {
       [CONTEXT_NAME_CONTROL, "DSON"],
     ] as const) {
       const out = serializeDicom(parseDicom(fabricatedSequenceInsideAValue(name)));
-      expect(out.includes(Buffer.from(wire, "latin1")), name).toBe(true);
-      expect(out.includes(Buffer.from("MRN-1", "latin1")), name).toBe(true);
+      expect(bufferOf(out).includes(Buffer.from(wire, "latin1")), name).toBe(true);
+      expect(bufferOf(out).includes(Buffer.from("MRN-1", "latin1")), name).toBe(true);
     }
     expect(tagToWireBytes("53444E4F")).toBe("DSON");
     expect(parseDicom(fabricatedSequenceInsideAValue(CONTEXT_NAME_CONTROL)).has("53444E4F")).toBe(

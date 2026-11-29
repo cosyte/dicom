@@ -65,6 +65,7 @@ import { encapsulatedPixelData, PIXEL_DATA } from "./encapsulated.js";
 import { DicomSerializeError, SERIALIZE_ERROR_CODES } from "./errors.js";
 import { encodeFileMeta } from "./file-meta.js";
 import { type ElementEmission, emissionOf, tagNumber } from "./order.js";
+import { bufferOf } from "../dataset/bytes.js";
 
 /** Directory Record Sequence `(0004,1220)`. */
 const RECORD_SEQUENCE: Tag = DIRECTORY_TAGS.RECORD_SEQUENCE;
@@ -184,7 +185,7 @@ function planBody(
       placed !== undefined && el.tag === RECORD_SEQUENCE,
       normalize,
     );
-    const rawBytes = emission.rawBytes ?? el.rawBytes;
+    const rawBytes = emission.rawBytes ?? bufferOf(el.rawBytes);
     const pad = padsOnWrite(el, normalize);
     const length = writeDatasetElement(el, encoding, rawBytes, undefined, 0, pad);
     const entry: Planned = {
@@ -269,7 +270,7 @@ function groupLengthsThatHold(elements: readonly Element[], encoding: BodyEncodi
     const length = writeDatasetElement(
       el,
       encoding,
-      el.rawBytes,
+      bufferOf(el.rawBytes),
       undefined,
       0,
       padsOnWrite(el, false),
@@ -280,7 +281,7 @@ function groupLengthsThatHold(elements: readonly Element[], encoding: BodyEncodi
   return elements.filter((el) => {
     const { group, element } = tagParts(el.tag);
     if (element !== 0x0000) return true;
-    const raw = el.rawBytes;
+    const raw = bufferOf(el.rawBytes);
     if (raw.length !== 4) return false;
     const stated = encoding === "explicitBE" ? raw.readUInt32BE(0) : raw.readUInt32LE(0);
     return stated === (lengths.get(group) ?? 0);
@@ -438,7 +439,7 @@ export interface SerializeDicomOptions {
  * // parseDicom(out) re-reads to a structurally-equal dataset.
  * ```
  */
-export function serializeDicom(ds: Dataset, options: SerializeDicomOptions = {}): Buffer {
+export function serializeDicom(ds: Dataset, options: SerializeDicomOptions = {}): Uint8Array {
   const normalize = options.normalize === true;
   const tsUid = ds.fileMeta?.transferSyntaxUID;
   if (ds.fileMeta === undefined || tsUid === undefined || tsUid.length === 0) {

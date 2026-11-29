@@ -104,6 +104,7 @@ import { isRecognizedVr } from "../parser/endian.js";
 import { tagOf, vrAt } from "../parser/wire-tokens.js";
 import { NESTING_DEPTH_LIMIT } from "../parser/sequence.js";
 import { type BodyEncoding, isFullSpanElement, padValue } from "./element.js";
+import { bufferOf } from "../dataset/bytes.js";
 
 /** `0xFFFFFFFF` - the undefined-length sentinel (PS3.5 section 7.1.1). */
 const UNDEFINED_LENGTH = 0xffffffff;
@@ -423,7 +424,7 @@ function fragmentsClose(buf: Buffer, start: number, littleEndian: boolean): bool
  * close.
  */
 function closesItself(el: Element, syntax: WireSyntax, depth: number): boolean {
-  const raw = el.rawBytes;
+  const raw = bufferOf(el.rawBytes);
   const valueStart = syntax.explicitVr ? 12 : MARKER_LENGTH;
   if (el.cp246Promoted === true || el.vr === "SQ") {
     if (depth > NESTING_DEPTH_LIMIT) return false;
@@ -544,7 +545,7 @@ function agrees(buf: Buffer, span: ElementSpan, encoding: BodyEncoding): boolean
   return (
     valueOnly &&
     length === end - start + 1 &&
-    padValue(model.rawBytes, model.vr).equals(buf.subarray(from, span.end))
+    padValue(bufferOf(model.rawBytes), model.vr).equals(buf.subarray(from, span.end))
   );
 }
 
@@ -824,7 +825,7 @@ function walkSequence(
   syntax: WireSyntax,
   placements?: ItemPlacement[],
 ): Walked | undefined {
-  const raw = el.rawBytes;
+  const raw = bufferOf(el.rawBytes);
   let valueStart = 0;
   let definedEnd: number | undefined = raw.length;
   if (isFullSpanElement(el, syntax.encoding)) {

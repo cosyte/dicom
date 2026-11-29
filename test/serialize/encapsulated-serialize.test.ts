@@ -33,6 +33,7 @@ import {
   type EncapsulatedObjectOptions,
 } from "../fixtures/encapsulated/objects.js";
 import { ENCAPSULATION_SET } from "../_helpers/ps35-section-a4.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const PIXEL_DATA = "7FE00010";
 const UNDEFINED_LENGTH = 0xffffffff;
@@ -40,7 +41,7 @@ const UNDEFINED_LENGTH = 0xffffffff;
 /** The writer's outcome: the bytes it returned, or the error it threw. */
 function attempt(ds: Dataset): { out: Buffer | undefined; err: unknown } {
   try {
-    return { out: serializeDicom(ds), err: undefined };
+    return { out: bufferOf(serializeDicom(ds)), err: undefined };
   } catch (err) {
     return { out: undefined, err };
   }
@@ -164,9 +165,9 @@ describe("the Data Set is written as Explicit VR Little Endian", () => {
     (uid) => {
       const out = serializeDicom(parseDicom(encapsulatedObject({ transferSyntax: uid })));
       const twin = serializeDicom(parseDicom(explicitLeTwin({ transferSyntax: uid })));
-      expect(afterFileMeta(out).equals(afterFileMeta(twin))).toBe(true);
+      expect(afterFileMeta(bufferOf(out)).equals(afterFileMeta(bufferOf(twin)))).toBe(true);
       // Control: the two File Meta groups do differ, so the cut above is at the right place.
-      expect(out.equals(twin)).toBe(false);
+      expect(bufferOf(out).equals(twin)).toBe(false);
     },
   );
 });
@@ -182,11 +183,13 @@ describe("top-level encapsulated Pixel Data is written as an A.4 fragment stream
       SEQUENCE_DELIMITATION,
     ]);
     // Header, every Item in order, the delimiter, and nothing else: the element ends the file.
-    expect(out.subarray(start).equals(expected)).toBe(true);
+    expect(bufferOf(out.subarray(start)).equals(expected)).toBe(true);
     // The Items are the input's, byte for byte (Item tag, Item Length and value).
     const input = source.get(PIXEL_DATA)?.rawBytes ?? Buffer.alloc(0);
     expect(
-      out.subarray(start + 12, out.length - 8).equals(input.subarray(12, input.length - 8)),
+      bufferOf(out.subarray(start + 12, out.length - 8)).equals(
+        input.subarray(12, input.length - 8),
+      ),
     ).toBe(true);
   });
 
@@ -198,7 +201,7 @@ describe("top-level encapsulated Pixel Data is written as an A.4 fragment stream
     const ds = withPixelSpan(parseDicom(encapsulatedObject({ transferSyntax: uid })), span);
     const out = serializeDicom(ds);
     const expected = Buffer.concat([pixelHeader(), ...stream, SEQUENCE_DELIMITATION]);
-    expect(out.subarray(out.length - expected.length).equals(expected)).toBe(true);
+    expect(bufferOf(out.subarray(out.length - expected.length)).equals(expected)).toBe(true);
   });
 });
 
@@ -212,13 +215,15 @@ describe("the output re-reads strictly and re-serializes byte-identically", () =
     const before = readPixelDataFragments(written);
     const after = readPixelDataFragments(reread);
     expect(before?.basicOffsetTable).toBeDefined();
-    expect(after?.basicOffsetTable?.equals(before?.basicOffsetTable ?? Buffer.alloc(1))).toBe(true);
-    expect(after?.fragments.map((f) => f.toString("hex"))).toStrictEqual(
-      before?.fragments.map((f) => f.toString("hex")),
+    expect(
+      bufferOf(after?.basicOffsetTable)?.equals(before?.basicOffsetTable ?? Buffer.alloc(1)),
+    ).toBe(true);
+    expect(after?.fragments.map((f) => bufferOf(f).toString("hex"))).toStrictEqual(
+      before?.fragments.map((f) => bufferOf(f).toString("hex")),
     );
     expect(after?.fragments).toHaveLength(items.length - 1);
 
-    expect(serializeDicom(reread).equals(out)).toBe(true);
+    expect(bufferOf(serializeDicom(reread)).equals(out)).toBe(true);
   });
 });
 
@@ -415,7 +420,7 @@ describe("a refusal's message is built from structural constants only", () => {
     // Odd on purpose (the name plus one byte), so the writer refuses this very fragment.
     const ds = parsed({ items: [Buffer.alloc(0), Buffer.concat([name, Buffer.from("X")])] })(uid);
     // Control: the fragment the writer reads does carry the name.
-    expect(readPixelDataFragments(ds)?.fragments[0]?.includes(name)).toBe(true);
+    expect(bufferOf(readPixelDataFragments(ds)?.fragments[0])?.includes(name)).toBe(true);
     const err = expectRefused(ds);
     expect(err.message).not.toContain(PATIENT_NAME);
     expect(Buffer.from(err.message, "latin1").includes(name)).toBe(false);
@@ -490,7 +495,7 @@ describe("Pixel Data nested in a Sequence Item is written as read", () => {
       }),
     );
     const nestedIn = (ds: Dataset): Buffer | undefined =>
-      ds.get("00880200")?.items?.[0]?.get(PIXEL_DATA)?.rawBytes;
+      bufferOf(ds.get("00880200")?.items?.[0]?.get(PIXEL_DATA)?.rawBytes);
     // Control: the source does hold a native Pixel Data inside the Item.
     expect(nestedIn(source)?.equals(NESTED)).toBe(true);
 

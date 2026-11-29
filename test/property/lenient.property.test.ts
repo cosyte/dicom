@@ -68,7 +68,7 @@ describe("dicom conformance: lenient mode never throws except sanctioned Tier-3 
     const { seed } = propertyRun("lenient: recoverable input");
     lenientNeverThrowsProperty({
       arbitrary: recoverableInput(),
-      parse: (raw: Buffer) => parseDicom(raw),
+      parse: (raw: Uint8Array) => parseDicom(raw),
       isFatal,
       getWarnings,
       isKnownCode: (code) => WARNING_CODE_SET.has(code),
@@ -81,7 +81,7 @@ describe("dicom conformance: lenient mode never throws except sanctioned Tier-3 
     const { seed } = propertyRun("lenient: random bytes");
     lenientNeverThrowsProperty({
       arbitrary: arbitraryBytes(),
-      parse: (raw: Buffer) => parseDicom(raw),
+      parse: (raw: Uint8Array) => parseDicom(raw),
       isFatal,
       getWarnings,
       isKnownCode: (code) => WARNING_CODE_SET.has(code),
@@ -94,7 +94,7 @@ describe("dicom conformance: lenient mode never throws except sanctioned Tier-3 
     const { seed } = propertyRun("lenient: truncated files");
     lenientNeverThrowsProperty({
       arbitrary: truncatedValidFile(),
-      parse: (raw: Buffer) => parseDicom(raw),
+      parse: (raw: Uint8Array) => parseDicom(raw),
       isFatal,
       getWarnings,
       isKnownCode: (code) => WARNING_CODE_SET.has(code),

@@ -521,7 +521,8 @@ const VIEW_TYPES: readonly (readonly [string, string])[] = [
  * Types that are a value read from the file whole: text, bytes, a name, a date, a decoded value, or
  * a nested Data Set. A member typed with one of them holds file content.
  */
-const CONTENT_TYPE = /\b(?:string|Buffer|Item|PersonName|DicomDate|DicomTime|DicomValue)\b/u;
+const CONTENT_TYPE =
+  /\b(?:string|Buffer|Uint8Array|Item|PersonName|DicomDate|DicomTime|DicomValue)\b/u;
 
 /** Types that hold no content at all: closed sets the parser checks or composes. */
 const CLOSED_TYPES = new Set(["Tag", "VR", "WarningCode", "PatientIssueCode"]);

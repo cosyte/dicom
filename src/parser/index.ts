@@ -3,7 +3,7 @@
  *
  * Pipeline:
  *   1. Dual DICOM_EMPTY_INPUT check (raw input + post-normalize).
- *   2. {@link normalizeInput} converts `Buffer | Uint8Array | ArrayBuffer`
+ *   2. {@link normalizeInput} converts a `Uint8Array` (or the deprecated `ArrayBuffer`)
  *      to a zero-copy `Buffer` view.
  *   3. {@link parsePart10Header} resolves preamble + DICM framing.
  *   4. {@link parseFileMeta} parses the (always Explicit VR LE) File Meta
@@ -29,12 +29,13 @@ import { Buffer } from "node:buffer";
 import { CompactTable } from "../dataset/compact.js";
 import { Dataset, datasetOverTable, setDatasetWarnings } from "../dataset/dataset.js";
 import { type Element } from "../dataset/element.js";
+import { bufferOf } from "../dataset/bytes.js";
 import { type Tag } from "../dictionary/types.js";
 import { copyValueBytes } from "./byte-cursor.js";
 import { emitDirectoryFindings } from "./directory.js";
 import { makeEmitter } from "./emit.js";
 import { OFFSET_FRAMES } from "./errors.js";
-import { emptyInput, emptyInputAfterNormalization, unsupportedTransferSyntax } from "./fatals.js";
+import { callerMistake, emptyInput, unsupportedTransferSyntax } from "./fatals.js";
 import { parseFileMeta } from "./file-meta.js";
 import { parsePart10Header } from "./part10-header.js";
 import { TRANSFER_SYNTAX_PARSERS } from "./transfer-syntax.js";
@@ -60,7 +61,7 @@ const PREAMBLE_AND_PREFIX_LENGTH = 132;
  * `ds.warnings` with stable codes from `WARNING_CODES`. Four unrecoverable
  * structural failures throw `DicomParseError`:
  *
- *   - `DICOM_EMPTY_INPUT`: empty `Buffer | Uint8Array | ArrayBuffer`.
+ *   - `DICOM_EMPTY_INPUT`: an empty `Uint8Array` (a Node `Buffer` is one).
  *   - `DICOM_NOT_PART_10`: input lacks both `DICM` magic at offset 128 and
  *     a recognizable `(0002,0000)` File Meta Group Length at offset 0.
  *   - `DICOM_INVALID_FILE_META`: File Meta is truncated or `(0002,0010)`
@@ -100,11 +101,10 @@ const PREAMBLE_AND_PREFIX_LENGTH = 132;
  * import { parseDicom, WARNING_CODES, DicomParseError } from "@cosyte/dicom";
  * import { readFileSync } from "node:fs";
  *
- * // Three input shapes: Buffer, Uint8Array, ArrayBuffer.
+ * // Any Uint8Array, a Node Buffer included.
  * const bytes = readFileSync("study.dcm");
  * const ds1 = parseDicom(bytes);
  * const ds2 = parseDicom(new Uint8Array(bytes));
- * const ds3 = parseDicom(bytes.buffer);
  *
  * // Inspect File Meta + warnings.
  * console.log(ds1.fileMeta?.transferSyntaxUID);
@@ -127,16 +127,22 @@ const PREAMBLE_AND_PREFIX_LENGTH = 132;
  * }
  * ```
  */
-export function parseDicom(input: Buffer | Uint8Array | ArrayBuffer): Dataset;
-export function parseDicom(
-  input: Buffer | Uint8Array | ArrayBuffer,
-  options: ParseOptions,
-): Dataset;
+export function parseDicom(input: Uint8Array, options?: ParseOptions): Dataset;
+/**
+ * Parse a DICOM Part 10 file held in an `ArrayBuffer`.
+ *
+ * @deprecated Pass a `Uint8Array` instead: `parseDicom(new Uint8Array(arrayBuffer))`. An
+ * `ArrayBuffer` is accepted for one more minor release.
+ *
+ * @example
+ * ```ts
+ * import { parseDicom } from "@cosyte/dicom";
+ * const ds = parseDicom(new Uint8Array(arrayBuffer));
+ * ```
+ */
+export function parseDicom(input: ArrayBuffer, options?: ParseOptions): Dataset;
 /** @internal Implementation signature. Public JSDoc lives on the overloads above. */
-export function parseDicom(
-  input: Buffer | Uint8Array | ArrayBuffer,
-  options: ParseOptions = {},
-): Dataset {
+export function parseDicom(input: Uint8Array | ArrayBuffer, options: ParseOptions = {}): Dataset {
   return parseDicomStopping(input, options).ds;
 }
 
@@ -147,7 +153,7 @@ export function parseDicom(
  * @internal
  */
 export function parseDicomStopping(
-  input: Buffer | Uint8Array | ArrayBuffer,
+  input: Uint8Array | ArrayBuffer,
   options: ParseOptions,
 ): { readonly ds: Dataset; readonly stopped: boolean } {
   // A malformed stop tag is the caller's mistake and is refused before any byte is read.
@@ -158,17 +164,13 @@ export function parseDicomStopping(
   // So is a fallback character set the option does not take.
   const fallback = fallbackStateOf(options);
 
-  // First DICOM_EMPTY_INPUT check: raw input length (dual check, first half).
+  // Only a Uint8Array (or the deprecated ArrayBuffer) is read, and its length is the length
+  // normalized: a view the types exclude, such as a DataView, is refused as a source.
   if (rawInputIsEmpty(input)) {
     throw emptyInput();
   }
 
   const buffer = normalizeInput(input);
-
-  // Second DICOM_EMPTY_INPUT check: after normalization (the corner case for views).
-  if (buffer.length === 0) {
-    throw emptyInputAfterNormalization();
-  }
 
   // Build ParseContext. `copyValues` defaults to false. `onWarning` is
   // omitted (not set to undefined) per exactOptionalPropertyTypes.
@@ -238,16 +240,17 @@ const NO_ELEMENTS: ReadonlyMap<Tag, Element> = new Map();
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-function rawInputIsEmpty(input: Buffer | Uint8Array | ArrayBuffer): boolean {
-  if (input instanceof ArrayBuffer) return input.byteLength === 0;
+function rawInputIsEmpty(input: Uint8Array | ArrayBuffer): boolean {
+  // Anything but bytes, a string included, is refused rather than encoded into bytes: a Part 10
+  // file is binary, and any text encoding of it would be a guess.
+  if (!(input instanceof Uint8Array) && !(input instanceof ArrayBuffer)) {
+    throw callerMistake("INPUT_INVALID");
+  }
   return input.byteLength === 0;
 }
 
-function normalizeInput(input: Buffer | Uint8Array | ArrayBuffer): Buffer {
-  if (Buffer.isBuffer(input)) return input;
-  if (input instanceof Uint8Array) {
-    return Buffer.from(input.buffer, input.byteOffset, input.byteLength);
-  }
+function normalizeInput(input: Uint8Array | ArrayBuffer): Buffer {
+  if (input instanceof Uint8Array) return bufferOf(input);
   return Buffer.from(input);
 }
 

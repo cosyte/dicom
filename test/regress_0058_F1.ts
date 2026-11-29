@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 
 import { defineProfile, deidentify, parseDicom, serializeDicom } from "../src/index.js";
 import { buildDicom } from "./_helpers/build-dicom.js";
+import { bufferOf } from "../src/dataset/bytes.js";
 
 /**
  * A regression probe for profile and de-identify behavior, kept as a script.
@@ -116,18 +117,21 @@ probe("P2 the nested Patient's Name is gone from the emitted bytes two Data Sets
   });
   const ds = parseDicom(buf, { profile: acmeOb });
   // Non-vacuity: the payload really is on the wire before the call.
-  assert.ok(serializeDicom(ds).toString("latin1").includes(NESTED));
+  assert.ok(bufferOf(serializeDicom(ds)).toString("latin1").includes(NESTED));
 
   const { dataset, report } = deidentify(ds, { retain: ["RetainSafePrivate"], profile: acmeOb });
   assert.equal(dataset.get("00081115")?.items?.[0]?.has(PRIVATE_TAG), false);
-  assert.ok(!serializeDicom(dataset).toString("latin1").includes(NESTED), "nested name in bytes");
+  assert.ok(
+    !bufferOf(serializeDicom(dataset)).toString("latin1").includes(NESTED),
+    "nested name in bytes",
+  );
   assert.deepEqual(report.unenumerablePrivateRemovals, [
     { tag: PRIVATE_TAG, applied: "removed", reason: "unenumerable", contextPath: ["00081115[0]"] },
   ]);
-  assert.equal(dataset.get("00120062")?.rawBytes.toString("latin1").trimEnd(), "YES");
+  assert.equal(bufferOf(dataset.get("00120062")?.rawBytes)?.toString("latin1").trimEnd(), "YES");
   // Control: the source object is untouched, so "not in the output" is what
   // deidentify did rather than what the fixture held.
-  assert.ok(serializeDicom(ds).toString("latin1").includes(NESTED));
+  assert.ok(bufferOf(serializeDicom(ds)).toString("latin1").includes(NESTED));
 });
 
 // ---------------------------------------------------------------------------
@@ -162,13 +166,15 @@ probe(
       "the attribute survives as an attribute",
     );
     assert.equal(
-      dataset.get(PRIVATE_TAG)?.items?.[0]?.get("00080060")?.rawBytes.toString("latin1").trim(),
+      bufferOf(dataset.get(PRIVATE_TAG)?.items?.[0]?.get("00080060")?.rawBytes)
+        ?.toString("latin1")
+        .trim(),
       "MR",
       "the non-PHI element inside survives the descent",
     );
-    assert.ok(!serializeDicom(dataset).toString("latin1").includes(NESTED));
+    assert.ok(!bufferOf(serializeDicom(dataset)).toString("latin1").includes(NESTED));
     assert.deepEqual(report.unenumerablePrivateRemovals, []);
-    assert.equal(dataset.get("00090010")?.rawBytes.toString("latin1").trim(), "ACME");
+    assert.equal(bufferOf(dataset.get("00090010")?.rawBytes)?.toString("latin1").trim(), "ACME");
   },
 );
 
@@ -190,7 +196,7 @@ probe("P4 a second pass removes nothing further and records nothing further", ()
   const second = deidentify(first.dataset, opts);
   assert.deepEqual(second.report.unenumerablePrivateRemovals, []);
   assert.deepEqual(second.report.removedPrivateTags, []);
-  assert.ok(serializeDicom(second.dataset).equals(serializeDicom(first.dataset)));
+  assert.ok(bufferOf(serializeDicom(second.dataset)).equals(serializeDicom(first.dataset)));
 });
 
 // ---------------------------------------------------------------------------
@@ -209,7 +215,7 @@ probe(
       assert.equal(dataset.has(PRIVATE_TAG), false);
       assert.equal(dataset.has("00090010"), false);
       assert.deepEqual(report.unenumerablePrivateRemovals, []);
-      assert.ok(!serializeDicom(dataset).toString("latin1").includes(NESTED));
+      assert.ok(!bufferOf(serializeDicom(dataset)).toString("latin1").includes(NESTED));
     }
   },
 );
@@ -231,7 +237,9 @@ probe("P6 Explicit VR BE removes an unenumerated vouched scalar and keeps a walk
   assert.deepEqual(outScalar.report.unenumerablePrivateRemovals, [
     { tag: PRIVATE_TAG, applied: "removed", reason: "unenumerable" },
   ]);
-  assert.ok(!serializeDicom(outScalar.dataset).toString("latin1").includes("VENDOR-SCALAR"));
+  assert.ok(
+    !bufferOf(serializeDicom(outScalar.dataset)).toString("latin1").includes("VENDOR-SCALAR"),
+  );
 
   const walked = buildDicom({
     transferSyntax: EXPLICIT_BE,
@@ -275,7 +283,7 @@ probe("P7 two items of one sequence are judged and recorded separately", () => {
   const { dataset, report } = deidentify(ds, { retain: ["RetainSafePrivate"], profile: acmeOb });
   assert.equal(dataset.get("00081115")?.items?.[0]?.has(PRIVATE_TAG), false);
   assert.equal(dataset.get("00081115")?.items?.[1]?.has(PRIVATE_TAG), false);
-  assert.ok(!serializeDicom(dataset).toString("latin1").includes(NESTED));
+  assert.ok(!bufferOf(serializeDicom(dataset)).toString("latin1").includes(NESTED));
   assert.deepEqual(report.unenumerablePrivateRemovals, [
     { tag: PRIVATE_TAG, applied: "removed", reason: "unenumerable", contextPath: ["00081115[0]"] },
     { tag: PRIVATE_TAG, applied: "removed", reason: "unenumerable", contextPath: ["00081115[1]"] },
@@ -307,7 +315,7 @@ probe("P8 a removed root instance leaves a zero-length sibling inside an item al
     0,
     "the item's zero-length sibling survives",
   );
-  assert.ok(!serializeDicom(dataset).toString("latin1").includes(NESTED));
+  assert.ok(!bufferOf(serializeDicom(dataset)).toString("latin1").includes(NESTED));
   assert.deepEqual(report.unenumerablePrivateRemovals, [
     { tag: PRIVATE_TAG, applied: "removed", reason: "unenumerable" },
   ]);

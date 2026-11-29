@@ -99,7 +99,7 @@ ds.warnings.length > 0; // => true
 
 // Preamble, DICM and a recomputed File Meta, whichever mode writes it.
 const out = serializeDicom(ds);
-out.subarray(128, 132).toString("ascii"); // => "DICM"
+Buffer.from(out.subarray(128, 132)).toString("ascii"); // => "DICM"
 
 // The data survives the round trip...
 parseDicom(out).patient.id; // => "MRN-42" /* synthetic */
@@ -108,7 +108,7 @@ parseDicom(out).patient.id; // => "MRN-42" /* synthetic */
 parseDicom(out).warnings.length; // => 0
 
 // ...and re-serializing is byte-identical: the writer is a fixed point.
-serializeDicom(parseDicom(out)).equals(out); // => true
+Buffer.from(serializeDicom(parseDicom(out))).equals(out); // => true
 
 // Normalized, the Data Set is ascending and even, and still reads back the same.
 parseDicom(serializeDicom(ds, { normalize: true })).patient.id; // => "MRN-42" /* synthetic */
@@ -240,7 +240,7 @@ const fileMeta = ds.fileMeta ?? { transferSyntaxUID: "1.2.840.10008.1.2.1" };
 const back = fromDicomJson(JSON.parse(stringifyDicomJson(json)), { fileMeta });
 
 // Part 10 to JSON to Part 10 writes the same bytes.
-serializeDicom(back).equals(serializeDicom(ds)); // => true
+Buffer.from(serializeDicom(back)).equals(serializeDicom(ds)); // => true
 ```
 
 How each VR is written, and read back the same way:

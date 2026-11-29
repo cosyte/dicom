@@ -24,6 +24,7 @@ import {
 } from "../../src/index.js";
 import { type Tag } from "../../src/dictionary/types.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 // -- Test-only structural accessor for Dataset._elements ---------------------
 
@@ -62,7 +63,7 @@ describe("parses all 4 native transfer syntaxes correctly", () => {
       expect(el).toBeDefined();
       expect(el?.vr).toBe("PN");
       expect(el?.length).toBe(8);
-      expect(el?.rawBytes.toString("ascii")).toBe("DOE^JANE");
+      expect(bufferOf(el?.rawBytes)?.toString("ascii")).toBe("DOE^JANE");
       // For Deflated TS, byteOffset is relative to the inflated buffer
       // and the first element starts at offset 0; for
       // the other three TS, it points into the on-disk source past File
@@ -154,7 +155,7 @@ describe("parses all 4 native transfer syntaxes correctly", () => {
     const ds = parseDicom(buf);
     expect(ds.fileMeta?.transferSyntaxUID).toBe(TS_DEFLATED_LE);
     const el = elementsOf(ds).get("00100010");
-    expect(el?.rawBytes.toString("ascii").trim()).toBe("ROUNDTRIP");
+    expect(bufferOf(el?.rawBytes)?.toString("ascii").trim()).toBe("ROUNDTRIP");
 
     // Source-grep gate: the Deflated parser must reference `inflateRawSync`
     // and must NOT call `inflateSync` / `gunzipSync` / `unzipSync` outside

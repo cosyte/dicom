@@ -102,7 +102,7 @@ function codeSequence(tag: string, explicit: boolean): Arbitrary<LeafElement | S
  * );
  * ```
  */
-export function animalPatientInput(): Arbitrary<Buffer> {
+export function animalPatientInput(): Arbitrary<Uint8Array> {
   return fc
     .constantFrom(IMPLICIT_LE, EXPLICIT_LE)
     .chain((transferSyntax) =>

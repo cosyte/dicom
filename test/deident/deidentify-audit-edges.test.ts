@@ -21,6 +21,7 @@ import { describe, expect, it } from "vitest";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import { Dataset, Element, Item, deidentify, parseDicom, serializeDicom } from "../../src/index.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
 
@@ -57,7 +58,7 @@ describe("a value kept by a Retain option that carries a whole Data Element", ()
     });
     const parsed = parseDicom(raw);
     // Precondition: the identifier is inside the kept value and nowhere else.
-    expect(parsed.get(STUDY_UID_TAG)?.rawBytes.toString("latin1")).toContain(PATIENT_ID);
+    expect(bufferOf(parsed.get(STUDY_UID_TAG)?.rawBytes)?.toString("latin1")).toContain(PATIENT_ID);
     expect(parsed.has(PATIENT_ID_TAG)).toBe(false);
 
     const { dataset, report } = deidentify(parsed, { retain: ["RetainUIDs"] });
@@ -67,7 +68,7 @@ describe("a value kept by a Retain option that carries a whole Data Element", ()
     expect(audited?.applied).toBe("emptied");
     expect(report.embeddedAttributes.map((e) => e.tag)).toEqual([STUDY_UID_TAG]);
     expect(dataset.get(STUDY_UID_TAG)?.rawBytes).toHaveLength(0);
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(PATIENT_ID);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(PATIENT_ID);
   });
 });
 
@@ -92,7 +93,7 @@ describe("an element whose on-wire VR is not a VR, inside a Sequence Item", () =
     expect(report.undefinedVrElements[0]?.byteOffset).toBe(nested?.byteOffset);
     expect(report.undefinedVrElements[0]?.contextPath).toEqual([`${KEPT_SEQUENCE}[0]`]);
     expect(dataset.get(KEPT_SEQUENCE)?.items?.[0]?.get(LEAF)?.rawBytes).toHaveLength(0);
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(PATIENT_ID);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(PATIENT_ID);
   });
 });
 
@@ -165,7 +166,9 @@ describe("a U attribute the file sends as a Sequence", () => {
     expect(parsed.get(STUDY_UID_TAG)?.vr).toBe("SQ");
     expect(parsed.warnings.map((w) => w.code)).toContain("DICOM_VR_MISMATCH");
     const sourceItem = parsed.get(STUDY_UID_TAG)?.items?.[0];
-    expect(sourceItem?.get(PATIENT_NAME_TAG)?.rawBytes.toString("latin1")).toContain(PATIENT_NAME);
+    expect(bufferOf(sourceItem?.get(PATIENT_NAME_TAG)?.rawBytes)?.toString("latin1")).toContain(
+      PATIENT_NAME,
+    );
 
     const { dataset, report } = deidentify(parsed);
 
@@ -185,8 +188,8 @@ describe("a U attribute the file sends as a Sequence", () => {
         [PATIENT_ID_TAG, "Z"],
       ]),
     );
-    expect(kept?.items?.[0]?.get(LEAF)?.rawBytes.toString("latin1")).toContain("FILM-A");
-    const written = serializeDicom(dataset).toString("latin1");
+    expect(bufferOf(kept?.items?.[0]?.get(LEAF)?.rawBytes)?.toString("latin1")).toContain("FILM-A");
+    const written = bufferOf(serializeDicom(dataset)).toString("latin1");
     expect(written).not.toContain(PATIENT_NAME);
     expect(written).not.toContain(PATIENT_ID);
   });

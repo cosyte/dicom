@@ -34,6 +34,7 @@ import {
   type BuildDicomElement,
   type BuildDicomSqElement,
 } from "../../_helpers/build-dicom.js";
+import { bufferOf } from "../../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -404,7 +405,7 @@ describe("writing back out", () => {
     const buf = file([PATIENT_NAME, PATIENT_ID, COMMENTS]);
     const plain = serializeDicom(parseDicom(buf));
     const assumed = serializeDicom(parseDicom(buf, LATIN1));
-    expect(assumed.equals(plain)).toBe(true);
+    expect(bufferOf(assumed).equals(plain)).toBe(true);
     const back = parseDicom(assumed);
     expect(back.has("00080005")).toBe(false);
     expect(Buffer.from(back.get("00100010")?.rawBytes ?? []).equals(NAME_BYTES)).toBe(true);
@@ -413,7 +414,7 @@ describe("writing back out", () => {
   it("keeps an empty (0008,0005) empty", () => {
     const buf = file([cs(""), PATIENT_NAME]);
     const out = serializeDicom(parseDicom(buf, LATIN1));
-    expect(out.equals(serializeDicom(parseDicom(buf)))).toBe(true);
+    expect(bufferOf(out).equals(serializeDicom(parseDicom(buf)))).toBe(true);
     expect(Buffer.from(parseDicom(out).get("00080005")?.rawBytes ?? [1]).length).toBe(0);
   });
 });
@@ -484,7 +485,7 @@ describe("an invalid option is refused with a coded error", () => {
     for (const options of invalid) {
       let thrown: unknown;
       try {
-        parseDicom(buf, options as ParseOptions);
+        parseDicom(buf, options);
       } catch (err) {
         thrown = err;
       }

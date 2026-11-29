@@ -69,6 +69,7 @@ import {
   type DicomValue,
   type PersonName,
 } from "./types.js";
+import { bufferOf } from "../bytes.js";
 
 const BINARY_VRS: ReadonlySet<VR> = new Set<VR>(["OB", "OD", "OF", "OL", "OV", "OW", "UN"]);
 const NUMBER_VRS: ReadonlySet<VR> = new Set<VR>(["US", "UL", "SS", "SL", "FL", "FD"]);
@@ -226,9 +227,9 @@ export function decodeElementValue(element: Element): DicomValue {
   if (NUMBER_VRS.has(vr))
     return { kind: "numbers", values: decodeNumbersIn(src, start, end, vr, le) };
   if (vr === "SV" || vr === "UV")
-    return { kind: "bigints", values: decodeBigInts(element.rawBytes, vr, le) };
+    return { kind: "bigints", values: decodeBigInts(bufferOf(element.rawBytes), vr, le) };
   if (vr === "AT")
-    return { kind: "attributeTags", values: decodeAttributeTags(element.rawBytes, le) };
+    return { kind: "attributeTags", values: decodeAttributeTags(bufferOf(element.rawBytes), le) };
 
   begin(element.byteOffset);
   const trimmed = paddedEnd(src, start, end, tag, vr);

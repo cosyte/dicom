@@ -23,6 +23,7 @@ import {
   TS_EXPLICIT_LE,
   encapsulatedObject,
 } from "../fixtures/encapsulated/objects.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const JPEG_BASELINE = "1.2.840.10008.1.2.4.50";
 const RLE_LOSSLESS = "1.2.840.10008.1.2.5";
@@ -95,8 +96,8 @@ describe("the Basic Offset Table and every fragment, as raw bytes in file order"
       });
       const pixels = readPixelDataFragments(parseDicom(bytes));
       expect(pixels).toBeDefined();
-      expect(pixels?.basicOffsetTable?.equals(BOT_TWO_OFFSETS)).toBe(true);
-      expect(pixels?.fragments.map((f) => f.toString("hex"))).toStrictEqual(
+      expect(bufferOf(pixels?.basicOffsetTable)?.equals(BOT_TWO_OFFSETS)).toBe(true);
+      expect(pixels?.fragments.map((f) => bufferOf(f).toString("hex"))).toStrictEqual(
         [FRAGMENT_A, FRAGMENT_B, FRAGMENT_C].map((f) => f.toString("hex")),
       );
 
@@ -108,14 +109,14 @@ describe("the Basic Offset Table and every fragment, as raw bytes in file order"
         const length = bytes.readUInt32LE(at + 4);
         expect(bytes.readUInt16LE(at)).toBe(0xfffe);
         expect(bytes.readUInt16LE(at + 2)).toBe(0xe000);
-        expect(value?.equals(bytes.subarray(at + 8, at + 8 + length))).toBe(true);
+        expect(bufferOf(value)?.equals(bytes.subarray(at + 8, at + 8 + length))).toBe(true);
         at += 8 + length;
       }
       // What follows the last fragment is the delimiter, and no value holds it.
       expect(bytes.subarray(at, at + 8).equals(SEQ_DELIM_BYTES)).toBe(true);
       for (const value of pixels?.fragments ?? []) {
-        expect(value.includes(SEQ_DELIM_BYTES)).toBe(false);
-        expect(value.includes(Buffer.from([0xfe, 0xff, 0x00, 0xe0]))).toBe(false);
+        expect(bufferOf(value).includes(SEQ_DELIM_BYTES)).toBe(false);
+        expect(bufferOf(value).includes(Buffer.from([0xfe, 0xff, 0x00, 0xe0]))).toBe(false);
       }
     },
   );
@@ -127,7 +128,7 @@ describe("the Basic Offset Table and every fragment, as raw bytes in file order"
     expect(pixels?.basicOffsetTable).toBeDefined();
     expect(pixels?.basicOffsetTable?.length).toBe(0);
     expect(pixels?.fragments).toHaveLength(1);
-    expect(pixels?.fragments[0]?.equals(DEFAULT_FRAGMENT)).toBe(true);
+    expect(bufferOf(pixels?.fragments[0])?.equals(DEFAULT_FRAGMENT)).toBe(true);
   });
 });
 
@@ -154,7 +155,7 @@ describe("a fragment is returned whole, whatever its bytes", () => {
       const pixels = readPixelDataFragments(ds);
       expect(pixels?.fragments).toHaveLength(written.length);
       pixels?.fragments.forEach((fragment, i) => {
-        expect(fragment.equals(written[i] ?? Buffer.alloc(0))).toBe(true);
+        expect(bufferOf(fragment).equals(written[i] ?? Buffer.alloc(0))).toBe(true);
       });
       // ...and strict mode has nothing to escalate on account of the content.
       expect(() => parseDicom(bytes, { strict: true })).not.toThrow();
@@ -199,8 +200,8 @@ describe("copyValues keeps the fragments after the input is overwritten", () => 
     const ds = parseDicom(copied, { copyValues: true });
     copied.fill(0x00);
     const pixels = readPixelDataFragments(ds);
-    expect(pixels?.basicOffsetTable?.equals(BOT_TWO_OFFSETS)).toBe(true);
-    expect(pixels?.fragments.map((f) => f.toString("hex"))).toStrictEqual(
+    expect(bufferOf(pixels?.basicOffsetTable)?.equals(BOT_TWO_OFFSETS)).toBe(true);
+    expect(pixels?.fragments.map((f) => bufferOf(f).toString("hex"))).toStrictEqual(
       [FRAGMENT_A, FRAGMENT_B, FRAGMENT_C].map((f) => f.toString("hex")),
     );
 
@@ -212,8 +213,8 @@ describe("copyValues keeps the fragments after the input is overwritten", () => 
     const view = parseDicom(viewed);
     const aAt = viewed.indexOf(FRAGMENT_A);
     viewed.fill(0x00, aAt, aAt + FRAGMENT_A.length);
-    expect(readPixelDataFragments(view)?.fragments[0]?.equals(FRAGMENT_A)).toBe(false);
-    expect(readPixelDataFragments(ds)?.fragments[0]?.equals(FRAGMENT_A)).toBe(true);
+    expect(bufferOf(readPixelDataFragments(view)?.fragments[0])?.equals(FRAGMENT_A)).toBe(false);
+    expect(bufferOf(readPixelDataFragments(ds)?.fragments[0])?.equals(FRAGMENT_A)).toBe(true);
   });
 });
 

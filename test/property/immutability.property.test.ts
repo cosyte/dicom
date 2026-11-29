@@ -40,6 +40,7 @@ import { type Tag } from "../../src/dictionary/types.js";
 import { checkProperty, propertyRun } from "../_helpers/property.js";
 
 import { encodeModel, recoverableInput, TS_DEFLATED_LE, wellFormedModel } from "./_arbitraries.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 /** Test-only structural accessor for the protected `Dataset._elements` map. */
 interface DatasetWithElements {
@@ -140,7 +141,7 @@ describe("dicom conformance: parsed-model immutability", () => {
   it("the model is deep-frozen - a write at every level throws or no-ops, never edits in place", () => {
     const { seed } = propertyRun("immutability: deep freeze");
     immutabilityProperty<Dataset>({
-      arbitrary: wellFormedModel().map((model) => encodeModel(model).toString("latin1")),
+      arbitrary: wellFormedModel().map((model) => bufferOf(encodeModel(model)).toString("latin1")),
       parse: (wire: string) => parseDicom(Buffer.from(wire, "latin1")),
       mutate: mutateEveryLevel,
       getSnapshot: snapshotOf,
@@ -182,7 +183,7 @@ describe("dicom conformance: parsed-model immutability", () => {
       // but the invariant holds for empty arrays too. Inputs that throw a fatal
       // are filtered out so `parse` always yields a model for this runner.
       arbitrary: recoverableInput()
-        .map((buf) => buf.toString("latin1"))
+        .map((buf) => bufferOf(buf).toString("latin1"))
         .filter((wire) => parsesWithoutThrowing(wire)),
       parse: (wire: string) => parseDicom(Buffer.from(wire, "latin1")),
       // The frozen warnings array must reject a push (throws in strict-mode JS).
@@ -226,14 +227,15 @@ describe("dicom conformance: parsed-model immutability", () => {
 
         // Snapshot every element's bytes by value BEFORE mutating the source.
         const before = new Map<string, string>();
-        for (const [tag, el] of elementsOf(ds)) before.set(tag, el.rawBytes.toString("hex"));
+        for (const [tag, el] of elementsOf(ds))
+          before.set(tag, bufferOf(el.rawBytes).toString("hex"));
 
         // Scribble over the entire source buffer.
         source.fill(0xff);
 
         // With copyValues:true the parsed Elements keep their own bytes.
         for (const [tag, el] of elementsOf(ds)) {
-          expect(el.rawBytes.toString("hex")).toBe(before.get(tag));
+          expect(bufferOf(el.rawBytes).toString("hex")).toBe(before.get(tag));
         }
       }),
     );
@@ -261,7 +263,8 @@ describe("dicom conformance: parsed-model immutability", () => {
           const source = encodeModel(model);
           const ds = parseDicom(source, { copyValues: false });
           const before = new Map<string, string>();
-          for (const [tag, el] of elementsOf(ds)) before.set(tag, el.rawBytes.toString("hex"));
+          for (const [tag, el] of elementsOf(ds))
+            before.set(tag, bufferOf(el.rawBytes).toString("hex"));
 
           // Flip every byte of the source. A genuine view sees the change.
           for (let i = 0; i < source.length; i++) source[i] = (source[i] ?? 0) ^ 0xff;
@@ -269,7 +272,7 @@ describe("dicom conformance: parsed-model immutability", () => {
           let sawAnyChange = false;
           for (const [tag, el] of elementsOf(ds)) {
             if (el.rawBytes.length === 0) continue; // empty values can't observe a flip
-            const now = el.rawBytes.toString("hex");
+            const now = bufferOf(el.rawBytes).toString("hex");
             if (now !== before.get(tag)) sawAnyChange = true;
           }
           // At least one non-empty element must have observed the source flip,

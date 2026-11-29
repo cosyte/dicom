@@ -5,8 +5,6 @@
  * @module
  */
 
-import { type Buffer } from "node:buffer";
-
 import { type Element } from "../dataset/element.js";
 import { type FileMeta } from "../dataset/file-meta.js";
 import { type FallbackCharacterSet } from "../dataset/vr/charset.js";
@@ -154,5 +152,5 @@ export interface FromDicomJsonOptions {
    * they are swapped, value by value. Return `undefined` for a URI it cannot resolve, which is
    * refused with `DICOM_JSON_BULK_DATA_UNRESOLVED`.
    */
-  readonly resolveBulkData?: (uri: string, vr: string) => Buffer | Uint8Array | undefined;
+  readonly resolveBulkData?: (uri: string, vr: string) => Uint8Array | undefined;
 }

@@ -30,6 +30,7 @@ import {
   buildDicom,
 } from "../_helpers/build-dicom.js";
 import { checkProperty } from "../_helpers/property.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -204,7 +205,7 @@ function asWritten(ds: Dataset): Built[] {
         items: (element.items ?? []).map((item) => ({ elements: asWritten(item) })),
       };
     }
-    return { tag: element.tag, vr: element.vr, value: element.rawBytes };
+    return { tag: element.tag, vr: element.vr, value: bufferOf(element.rawBytes) };
   });
 }
 
@@ -213,7 +214,9 @@ function words(element: Element): number[] {
   const bytes = element.rawBytes;
   const out: number[] = [];
   for (let at = 0; at + 1 < bytes.length; at += 2) {
-    out.push(element.littleEndian ? bytes.readUInt16LE(at) : bytes.readUInt16BE(at));
+    out.push(
+      element.littleEndian ? bufferOf(bytes).readUInt16LE(at) : bufferOf(bytes).readUInt16BE(at),
+    );
   }
   return out;
 }

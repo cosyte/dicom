@@ -43,6 +43,7 @@ import { Buffer } from "node:buffer";
 import { type Dataset } from "../dataset/dataset.js";
 import { type Tag } from "../dictionary/types.js";
 import { DicomSerializeError, SERIALIZE_ERROR_CODES } from "./errors.js";
+import { bufferOf } from "../dataset/bytes.js";
 
 /**
  * `(7FE0,0010)` Pixel Data.
@@ -159,7 +160,7 @@ export function encapsulatedPixelData(ds: Dataset): readonly Buffer[] {
   // The input contract: an undefined-length element's `rawBytes` is its whole
   // on-wire span, so the span's own header must say `(7FE0,0010)` of
   // undefined length before the bytes after it can be read as its Items.
-  const raw = el.rawBytes;
+  const raw = bufferOf(el.rawBytes);
   if (
     raw.length < ELEMENT_HEADER_LENGTH ||
     raw.readUInt16LE(0) !== 0x7fe0 ||

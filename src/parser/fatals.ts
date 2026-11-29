@@ -203,10 +203,6 @@ const FATAL_MESSAGES = Object.freeze({
     code: FATAL_CODES.DICOM_EMPTY_INPUT,
     message: "Input is empty.",
   },
-  EMPTY_INPUT_AFTER_NORMALIZATION: {
-    code: FATAL_CODES.DICOM_EMPTY_INPUT,
-    message: "Input is empty after normalization.",
-  },
   NOT_DICOM_PART_10_REQUIRED: {
     code: FATAL_CODES.DICOM_NOT_PART_10,
     message: "Missing DICM magic at offset 128 (stripPreamble='require').",
@@ -335,6 +331,10 @@ const FATAL_MESSAGES = Object.freeze({
     code: FATAL_CODES.DICOM_INVALID_SOURCE,
     message:
       "readDicomHeader reads from a file path, a file URL, a file handle or an async iterable of bytes.",
+  },
+  INPUT_INVALID: {
+    code: FATAL_CODES.DICOM_INVALID_SOURCE,
+    message: "parseDicom reads a Uint8Array (a Node Buffer is one).",
   },
   STREAM_CHUNK_INVALID: {
     code: FATAL_CODES.DICOM_INVALID_SOURCE,
@@ -466,20 +466,6 @@ export function emptyInput(): DicomParseError {
   // The one frame that exists before a `ParseContext` does. There are no bytes
   // to be in a second one.
   return build("DICOM_EMPTY_INPUT", 0, OFFSET_FRAMES.INPUT);
-}
-
-/**
- * `DICOM_EMPTY_INPUT` for a view that normalizes to zero bytes.
- *
- * @example
- * ```ts
- * throw emptyInputAfterNormalization();
- * ```
- *
- * @internal
- */
-export function emptyInputAfterNormalization(): DicomParseError {
-  return build("EMPTY_INPUT_AFTER_NORMALIZATION", 0, OFFSET_FRAMES.INPUT);
 }
 
 /**
@@ -924,6 +910,7 @@ export function callerMistake(
     | "FALLBACK_CHARACTER_SET_INVALID"
     | "MAX_BYTES_INVALID"
     | "SOURCE_INVALID"
+    | "INPUT_INVALID"
     | "STREAM_CHUNK_INVALID"
     | "HEADER_LIMIT_REACHED",
   limit?: number,

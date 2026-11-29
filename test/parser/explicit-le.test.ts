@@ -21,6 +21,7 @@ import { DicomParseError } from "../../src/parser/errors.js";
 import { parseDicom } from "../../src/parser/index.js";
 import { profiles } from "../../src/profiles/index.js";
 import { WARNING_CODES } from "../../src/parser/warnings.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 interface DatasetWithElements {
   readonly _elements: ReadonlyMap<Tag, Element>;
@@ -42,7 +43,7 @@ describe("parseExplicitLE - Explicit VR LE short-form happy path", () => {
     expect(el).toBeDefined();
     expect(el?.vr).toBe("PN");
     expect(el?.length).toBe(8);
-    expect(el?.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(el?.rawBytes)?.toString("ascii")).toBe("DOE^JANE");
   });
 });
 
@@ -58,7 +59,7 @@ describe("parseExplicitLE - Explicit VR LE long-form happy path", () => {
     expect(el).toBeDefined();
     expect(el?.vr).toBe("OB");
     expect(el?.length).toBe(8);
-    expect(el?.rawBytes.equals(pixel)).toBe(true);
+    expect(bufferOf(el?.rawBytes)?.equals(pixel)).toBe(true);
   });
 });
 
@@ -612,7 +613,7 @@ describe("parseExplicitLE - copyValues on composite values", () => {
     expect(el).toBeDefined();
     const before = Buffer.from(el?.rawBytes ?? Buffer.alloc(0));
     buf.fill(0xff, 0, buf.length);
-    expect(el?.rawBytes.equals(before)).toBe(true);
+    expect(bufferOf(el?.rawBytes)?.equals(before)).toBe(true);
   });
 
   it("copyValues=true isolates encapsulated pixel-data rawBytes", () => {
@@ -632,6 +633,6 @@ describe("parseExplicitLE - copyValues on composite values", () => {
     expect(el?.vr).toBe("OB");
     const before = Buffer.from(el?.rawBytes ?? Buffer.alloc(0));
     buf.fill(0xff, 0, buf.length);
-    expect(el?.rawBytes.equals(before)).toBe(true);
+    expect(bufferOf(el?.rawBytes)?.equals(before)).toBe(true);
   });
 });

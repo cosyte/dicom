@@ -48,6 +48,7 @@ import {
   type BuildDicomSqElement,
 } from "../_helpers/build-dicom.js";
 import { checkPropertyAtDepth } from "../_helpers/property.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const SEED = 20_261_111;
 
@@ -290,7 +291,7 @@ describe("encodeModel", () => {
           return { tag, vr: element.vr as VR, value: Buffer.from(element.valueHex, "hex") };
         }),
       });
-      expect(encodeModel(model).toString("hex")).toBe(expected.toString("hex"));
+      expect(bufferOf(encodeModel(model)).toString("hex")).toBe(expected.toString("hex"));
     }
   });
 
@@ -317,7 +318,9 @@ describe("encodeModel", () => {
 // ---------------------------------------------------------------------------
 
 describe("recoverableInput", () => {
-  const reads = sample(recoverableInput(), 3_000).map(read);
+  const reads = sample(recoverableInput(), 3_000)
+    .map((b) => bufferOf(b))
+    .map(read);
   const warnings = new Set(reads.flatMap((r) => r.ds?.warnings.map((w) => w.code) ?? []));
   const fatals = new Set(reads.flatMap((r) => (r.fatal === undefined ? [] : [r.fatal])));
 
@@ -354,14 +357,18 @@ describe("recoverableInput", () => {
     expect(syntaxes).toContain(IMPLICIT_LE);
     expect(syntaxes).toContain(EXPLICIT_LE);
     expect(
-      named.some((r) => r.ds?.get("00100010")?.rawBytes.toString("latin1") === "SYNTHETIC^TEST"),
+      named.some(
+        (r) => bufferOf(r.ds?.get("00100010")?.rawBytes)?.toString("latin1") === "SYNTHETIC^TEST",
+      ),
     ).toBe(true);
   });
 });
 
 describe("fatalInput", () => {
   it("is always refused, with each of the four fatal codes", () => {
-    const reads = sample(fatalInput(), 400).map(read);
+    const reads = sample(fatalInput(), 400)
+      .map((b) => bufferOf(b))
+      .map(read);
     expect(reads.every((r) => r.fatal !== undefined)).toBe(true);
     expect(new Set(reads.map((r) => r.fatal))).toStrictEqual(STRUCTURAL_FATALS);
   });
@@ -388,7 +395,7 @@ describe("the hostile generators", () => {
   it("dicomShapedGarbage is a zero preamble, DICM, then up to 400 random bytes", () => {
     const files = sample(dicomShapedGarbage(), 2_000);
     for (const file of files) {
-      expect(file.subarray(0, 128).equals(Buffer.alloc(128))).toBe(true);
+      expect(bufferOf(file.subarray(0, 128)).equals(Buffer.alloc(128))).toBe(true);
       expect(file.subarray(128, 132).toString()).toBe("DICM");
     }
     const lengths = files.map((f) => f.length - 132);
@@ -398,11 +405,11 @@ describe("the hostile generators", () => {
   });
 
   it("truncatedValidFile cuts a file under each of the four syntaxes, from nothing to whole", () => {
-    const files = sample(truncatedValidFile(), 2_000);
+    const files = sample(truncatedValidFile(), 2_000).map((b) => bufferOf(b));
     for (const syntax of [IMPLICIT_LE, EXPLICIT_LE, EXPLICIT_BE, DEFLATED_LE]) {
       const uid = Buffer.from(syntax.length % 2 === 0 ? syntax : `${syntax}\0`);
       expect(
-        files.some((f) => f.includes(uid)),
+        files.some((f) => bufferOf(f).includes(uid)),
         syntax,
       ).toBe(true);
     }
@@ -480,7 +487,7 @@ describe("animalPatientInput", () => {
     for (const syntax of [IMPLICIT_LE, EXPLICIT_LE]) {
       const uid = Buffer.from(syntax.length % 2 === 0 ? syntax : `${syntax}\0`);
       expect(
-        files.some((f) => f.includes(uid)),
+        files.some((f) => bufferOf(f).includes(uid)),
         syntax,
       ).toBe(true);
     }

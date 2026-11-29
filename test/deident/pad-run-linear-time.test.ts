@@ -44,6 +44,7 @@ import {
 } from "../_helpers/build-dicom.js";
 import { buildDicomdir } from "../_helpers/build-dicomdir.js";
 import { checkPropertyAtDepth } from "../_helpers/property.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
 
@@ -75,7 +76,7 @@ describe("deidentify() trims a long pad run in linear time (polynomial backtrack
     const ds = parseDicom(file([{ tag: "00080018", vr: "UI", value: ascii(NULL_RUN) }]));
     let remapped: Buffer | undefined;
     const ms = timed(() => {
-      remapped = deidentify(ds).dataset.get("00080018")?.rawBytes;
+      remapped = bufferOf(deidentify(ds).dataset.get("00080018")?.rawBytes);
     });
     expect(ms).toBeLessThan(1_000);
     // One fresh UID in place of the run: digits and dots, less its NULL pad.

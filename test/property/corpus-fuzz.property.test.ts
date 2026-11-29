@@ -76,6 +76,7 @@ import {
 import { fuzzParameters, fuzzTimeout, preview, withinBudget } from "./_fuzz-config.js";
 import { mutatedSeed } from "./_mutate.js";
 import { DICOM_TOKENS, SEED_CORPUS } from "./_seed-corpus.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const FATAL: ReadonlySet<string> = new Set(Object.values(FATAL_CODES));
 const WARNING: ReadonlySet<string> = new Set(Object.values(WARNING_CODES));
@@ -185,7 +186,7 @@ function readViews(ds: Dataset, input: Buffer): void {
 /** `serializeDicom`, holding any throw to the sanctioned set. `undefined` when it refused. */
 function serialize(where: string, ds: Dataset, input: Buffer): Buffer | undefined {
   try {
-    return serializeDicom(ds);
+    return bufferOf(serializeDicom(ds));
   } catch (err) {
     if (err instanceof DicomSerializeError && SERIALIZE.has(err.code)) return undefined;
     throw unsanctioned(where, err, input);

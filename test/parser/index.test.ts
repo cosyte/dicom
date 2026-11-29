@@ -40,7 +40,22 @@ describe("parseDicom - input variants", () => {
   });
 });
 
-describe("parseDicom - DICOM_EMPTY_INPUT dual check", () => {
+describe("parseDicom - the input it takes", () => {
+  it("refuses a string rather than encoding it into bytes", () => {
+    expect(() => parseDicom("DICM" as unknown as Uint8Array)).toThrow(/^\[DICOM_INVALID_SOURCE\]/u);
+  });
+
+  it("reads a plain Uint8Array, and the deprecated ArrayBuffer, the same as a Buffer", () => {
+    const buf = buildDicom({ transferSyntax: "1.2.840.10008.1.2.1", elements: [] });
+    const plain = new Uint8Array(buf);
+    expect(Buffer.isBuffer(plain)).toBe(false);
+    const tags = (ds: ReturnType<typeof parseDicom>): string[] => ds.elements().map((e) => e.tag);
+    expect(tags(parseDicom(plain))).toStrictEqual(tags(parseDicom(buf)));
+    expect(tags(parseDicom(plain.buffer))).toStrictEqual(tags(parseDicom(buf)));
+  });
+});
+
+describe("parseDicom - DICOM_EMPTY_INPUT", () => {
   it("empty Buffer throws DICOM_EMPTY_INPUT", () => {
     expect(() => parseDicom(Buffer.alloc(0))).toThrow(DicomParseError);
     try {
@@ -67,18 +82,16 @@ describe("parseDicom - DICOM_EMPTY_INPUT dual check", () => {
     }
   });
 
-  it("a non-empty view the types exclude, which normalizes to no bytes, throws DICOM_EMPTY_INPUT", () => {
-    // A JavaScript caller can pass a DataView. It has a byteLength, so the raw check passes, but
-    // `Buffer.from` reads no bytes out of it: the second half of the dual check refuses it rather
-    // than letting an empty buffer be parsed.
+  it("a view the types exclude, such as a DataView, is refused as a source", () => {
+    // A JavaScript caller can pass a DataView. It has a byteLength, but it is not a Uint8Array, so
+    // it is refused before anything is read rather than read as no bytes.
     const view = new DataView(new ArrayBuffer(16));
     try {
       parseDicom(view as unknown as Uint8Array);
       throw new Error("expected throw");
     } catch (err) {
       if (!(err instanceof DicomParseError)) throw err;
-      expect(err.code).toBe("DICOM_EMPTY_INPUT");
-      expect(err.message).toContain("Input is empty after normalization.");
+      expect(err.code).toBe("DICOM_INVALID_SOURCE");
       expect(err.byteOffset).toBe(0);
       expect(err.snippet).toBe("");
     }

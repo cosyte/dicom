@@ -46,6 +46,7 @@ import {
   type BuildDicomElement,
   type BuildDicomSqElement,
 } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 
@@ -177,7 +178,7 @@ function holding(list: List): Dataset {
 
 /** Every payload the written bytes still carry. */
 function leaked(ds: Dataset): string[] {
-  const out = serializeDicom(ds).toString("latin1");
+  const out = bufferOf(serializeDicom(ds)).toString("latin1");
   return PAYLOADS.filter((p) => out.includes(p));
 }
 

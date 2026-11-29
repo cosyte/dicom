@@ -39,6 +39,7 @@ import {
   wellFormedModel,
   wireToBuffer,
 } from "./_arbitraries.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 /** Structural equality over the projected model: same TS + same element set. */
 function modelsEqual(a: DicomModel, b: DicomModel): boolean {
@@ -62,7 +63,7 @@ describe("dicom conformance: round-trip (parse(write(model)) is structurally sta
     const { seed } = propertyRun("round trip");
     roundTripProperty<DicomModel>({
       arbitrary: wellFormedModel(),
-      serialize: (model) => encodeModel(model).toString("latin1"),
+      serialize: (model) => bufferOf(encodeModel(model)).toString("latin1"),
       parse: (wire) => projectDataset(parseDicom(wireToBuffer(wire))),
       equals: modelsEqual,
       seed,

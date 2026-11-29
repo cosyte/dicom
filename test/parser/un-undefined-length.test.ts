@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 import { WARNING_CODES, defineProfile, parseDicom } from "../../src/index.js";
 import { WITHHELD } from "../../src/parser/tokens.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -98,7 +99,7 @@ describe("Explicit VR LE: a UN with undefined length", () => {
     const el = ds.get("0040A730");
     expect(el?.vr).toBe("SQ");
     expect(el?.cp246Promoted).toBe(true);
-    expect(survivesOverwrite(input, () => el?.rawBytes)).toBe(true);
+    expect(survivesOverwrite(input, () => bufferOf(el?.rawBytes))).toBe(true);
   });
 
   it("read as raw bytes, keeps its bytes under copyValues", () => {
@@ -106,7 +107,7 @@ describe("Explicit VR LE: a UN with undefined length", () => {
     const ds = parseDicom(input, { copyValues: true });
     const el = ds.get("0040A730");
     expect(el?.vr).toBe("UN");
-    expect(survivesOverwrite(input, () => el?.rawBytes)).toBe(true);
+    expect(survivesOverwrite(input, () => bufferOf(el?.rawBytes))).toBe(true);
   });
 
   it("in a reserved private block, read as a Sequence, carries its Private Creator", () => {
@@ -123,7 +124,7 @@ describe("Explicit VR LE: a UN with undefined length", () => {
     const unnamed = parseDicom(input).get("00091000");
 
     expect(named?.vr).toBe("SQ");
-    expect(named?.items?.[0]?.get("00080100")?.rawBytes.toString("ascii")).toBe("CODE");
+    expect(bufferOf(named?.items?.[0]?.get("00080100")?.rawBytes)?.toString("ascii")).toBe("CODE");
     // A creator a profile names is shown; one no profile names is withheld, never echoed.
     expect(named?.privateCreator).toBe("ACME");
     expect(unnamed?.vr).toBe("SQ");
@@ -141,6 +142,6 @@ describe("Implicit VR LE: a private element with undefined length, resolved to U
     const el = ds.get("00091000");
     expect(el?.vr).toBe("SQ");
     expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_UN_PARSED_AS_SQ);
-    expect(survivesOverwrite(input, () => el?.rawBytes)).toBe(true);
+    expect(survivesOverwrite(input, () => bufferOf(el?.rawBytes))).toBe(true);
   });
 });

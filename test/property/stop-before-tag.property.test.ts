@@ -27,6 +27,7 @@ import {
 import { buildDicomdir, twoPatientRecords, type OffsetSpec } from "../_helpers/build-dicomdir.js";
 import { readHeaderFrom } from "../../src/parser/read-header.js";
 import { checkPropertyAtDepth } from "../_helpers/property.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const IMPLICIT_LE = "1.2.840.10008.1.2";
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -147,7 +148,7 @@ function tagNumber(tag: string): number {
 function rows(ds: Dataset): unknown[] {
   return ds
     .elements()
-    .map((e) => [e.tag, e.vr, e.length, e.byteOffset, e.rawBytes.toString("hex")]);
+    .map((e) => [e.tag, e.vr, e.length, e.byteOffset, bufferOf(e.rawBytes).toString("hex")]);
 }
 
 function summary(ds: Dataset): unknown {
@@ -180,7 +181,7 @@ function expectStoppedMatchesFull(bytes: Buffer, stopTag: string): void {
 
   const before = full.elements().filter((e) => tagNumber(e.tag) < stop);
   expect(rows(stopped)).toEqual(
-    before.map((e) => [e.tag, e.vr, e.length, e.byteOffset, e.rawBytes.toString("hex")]),
+    before.map((e) => [e.tag, e.vr, e.length, e.byteOffset, bufferOf(e.rawBytes).toString("hex")]),
   );
   expect(stopped.fileMeta).toEqual(full.fileMeta);
 

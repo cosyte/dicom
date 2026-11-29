@@ -32,6 +32,7 @@ import {
   TS_EXPLICIT_LE,
   TS_IMPLICIT_LE,
 } from "../_helpers/build-dicomdir.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const IMPLICIT_LE = "1.2.840.10008.1.2";
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -95,7 +96,7 @@ function rows(ds: Dataset): Row[] {
     vr: e.vr,
     byteOffset: e.byteOffset,
     length: e.length,
-    raw: e.rawBytes.toString("hex"),
+    raw: bufferOf(e.rawBytes).toString("hex"),
   }));
 }
 

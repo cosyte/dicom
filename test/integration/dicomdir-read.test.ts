@@ -38,6 +38,7 @@ import {
   type OffsetSpec,
   type RecordSpec,
 } from "../_helpers/build-dicomdir.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 /** The DICOMDIR parse codes this file tests. */
 const DIRECTORY_CODES: readonly string[] = [
@@ -234,10 +235,9 @@ describe("an offset that does not land on an Item of the Directory Record Sequen
       // The nested landing is a real Item tag: a reader that scanned for one
       // would accept it, which is exactly what must not happen.
       if (typeof spec === "object" && "nestedItemOf" in spec) {
-        const value = parseDicom(built.bytes)
-          .get("00041220")
-          ?.items?.[8]?.get("00041400")
-          ?.rawBytes.readUInt32LE(0);
+        const value = bufferOf(
+          parseDicom(built.bytes).get("00041220")?.items?.[8]?.get("00041400")?.rawBytes,
+        )?.readUInt32LE(0);
         expect(value).toBeDefined();
         expect(built.bytes.readUInt32LE(value ?? 0)).toBe(0xe000fffe);
       }

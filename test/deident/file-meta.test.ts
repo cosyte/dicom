@@ -49,6 +49,7 @@ import {
   type BuildDicomElement,
   type BuildDicomOptions,
 } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 
@@ -154,7 +155,7 @@ function deidentifyToBytes(
     parseDicom(buf),
     retain === undefined ? {} : { retain: [...retain] },
   );
-  return { dataset, report, bytes: serializeDicom(dataset) };
+  return { dataset, report, bytes: bufferOf(serializeDicom(dataset)) };
 }
 
 describe("AC1: the Source Application Entity Title does not survive de-identification", () => {

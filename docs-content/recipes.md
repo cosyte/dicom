@@ -374,7 +374,7 @@ You need the pixel bytes, to hand to an imaging pipeline, to hash or to forward,
 `@cosyte/dicom` does not decode them.
 
 1. For native Pixel Data `(7FE0,0010)`, read the element: its value is `{ kind: "binary", bytes }`,
-   the raw `Buffer` exactly as stored. PS3.5 2026c §8.2 governs how those bytes are encoded. Read
+   the raw bytes, a `Uint8Array`, exactly as stored. PS3.5 2026c §8.2 governs how those bytes are encoded. Read
    the geometry from the [`image` view](./spec-notes-safety.md).
 
    ```ts runnable
@@ -417,7 +417,7 @@ You need the pixel bytes, to hand to an imaging pipeline, to hash or to forward,
    const pixels = readPixelDataFragments(ds);
    pixels?.basicOffsetTable?.length; // => 0
    pixels?.fragments.length; // => 2
-   pixels?.fragments[0]?.toString("hex"); // => "0102030405060708"
+   Buffer.from(pixels?.fragments[0] ?? []).toString("hex"); // => "0102030405060708"
 
    // A stream that ended before its Sequence Delimitation Item would say so here.
    ds.warnings.some((w) => w.code === WARNING_CODES.DICOM_PIXEL_DATA_FRAGMENTS_NOT_DELIMITED); // => false
@@ -475,7 +475,7 @@ was done, and without changing the original.
    report.warnings.length; // => 0
 
    // The de-identified copy serializes to bytes you can share.
-   Buffer.isBuffer(serializeDicom(dataset)); // => true
+   serializeDicom(dataset) instanceof Uint8Array; // => true
    ```
 
 2. Opt into the metadata Options of Annex E to keep a class of attribute the Basic Profile would
@@ -673,13 +673,13 @@ const buf = Buffer.from(
 );
 
 const out = serializeDicom(parseDicom(buf));
-Buffer.isBuffer(out); // => true
+out instanceof Uint8Array; // => true
 
 // Reading the bytes back gives the same data...
 parseDicom(out).patient.name?.alphabetic?.familyName; // => "Doe" /* synthetic */
 
 // ...and writing them again is byte-identical: a fixed point.
-serializeDicom(parseDicom(out)).equals(out); // => true
+Buffer.from(serializeDicom(parseDicom(out))).equals(out); // => true
 ```
 
 `serializeDicom` writes the dataset in its source transfer syntax, with no transcode: File Meta as

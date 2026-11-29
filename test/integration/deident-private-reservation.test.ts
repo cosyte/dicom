@@ -119,6 +119,7 @@ import {
 import { MAX_UNAUDITABLE_SEQUENCE_FINDINGS } from "../../src/deident/deidentify.js";
 import { WARNING_MESSAGES } from "../../src/parser/warnings.js";
 import { buildDicom, type BuildDicomOptions } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const IMPLICIT_LE = "1.2.840.10008.1.2";
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -194,9 +195,9 @@ function run(buf: Buffer, options: DeidentifyOptions = GE_RETAIN): Outcome {
     removedPrivateTags: report.removedPrivateTags,
     unenumerable: report.unenumerablePrivateRemovals.map((r) => r.tag),
     unenumerableEntries: report.unenumerablePrivateRemovals,
-    secretInOutput: bytes.includes(ascii(SECRET)),
-    rootPrivateInOutput: bytes.includes(ascii(ROOT_PRIVATE)),
-    identityRemoved: dataset.get("00120062")?.rawBytes.toString("latin1").trimEnd(),
+    secretInOutput: bufferOf(bytes).includes(ascii(SECRET)),
+    rootPrivateInOutput: bufferOf(bytes).includes(ascii(ROOT_PRIVATE)),
+    identityRemoved: bufferOf(dataset.get("00120062")?.rawBytes)?.toString("latin1").trimEnd(),
     parseWarnings: ds.warnings.map((w) => w.code),
   };
 }
@@ -820,7 +821,7 @@ describe("the private-creator reservation leak", () => {
         // so no remedy at this boundary can bring it back - and the parse now
         // says so, on the honest control as well (it must NOT fire there).
         const lyingParse = parseDicom(build(sqDelta, itemDelta));
-        expect(lyingParse.get(PRIVATE_TAG)?.rawBytes.toString("latin1")).toBe(SECRET);
+        expect(bufferOf(lyingParse.get(PRIVATE_TAG)?.rawBytes)?.toString("latin1")).toBe(SECRET);
         expect(lyingParse.warnings.map((w) => w.code)).toContain(
           WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
         );
@@ -1023,7 +1024,7 @@ describe("the private-creator reservation leak", () => {
       // question.
       const ds = parseDicom(buf);
       expect(ds.warnings).toEqual([]);
-      expect(serializeDicom(ds).toString("latin1")).toContain(NESTED_NAME);
+      expect(bufferOf(serializeDicom(ds)).toString("latin1")).toContain(NESTED_NAME);
       expect(
         ds
           .get(PRIVATE_TAG)
@@ -1032,10 +1033,10 @@ describe("the private-creator reservation leak", () => {
       ).toEqual(["00080018", "00100010", "00100020"]);
 
       const { dataset, report } = deidentify(ds, GE_RETAIN);
-      const bytes = serializeDicom(dataset).toString("latin1");
+      const bytes = bufferOf(serializeDicom(dataset)).toString("latin1");
       expect(bytes).not.toContain(NESTED_NAME);
       expect(bytes).not.toContain("MRN-11111");
-      expect(dataset.get("00120062")?.rawBytes.toString("latin1").trimEnd()).toBe("YES");
+      expect(bufferOf(dataset.get("00120062")?.rawBytes)?.toString("latin1").trimEnd()).toBe("YES");
 
       // The carrier is still RETAINED - the profile's vouching is untouched, and
       // a remedy that dropped the whole private element would be a different,
@@ -1163,17 +1164,19 @@ describe("the private-creator reservation leak", () => {
         return {
           vr: el?.vr,
           items: el?.items?.length,
-          leaks: serializeDicom(dataset).toString("latin1").includes(NESTED_NAME),
+          leaks: bufferOf(serializeDicom(dataset)).toString("latin1").includes(NESTED_NAME),
           codes: ds.warnings.map((w) => w.code),
           deidCodes: report.warnings.map((w) => w.code),
           unauditable: report.unauditableSequences.map((f) => f.tag),
           applied: report.unauditableSequences.map((f) => f.applied),
-          identityRemoved: dataset.get("00120062")?.rawBytes.toString("latin1").trimEnd(),
+          identityRemoved: bufferOf(dataset.get("00120062")?.rawBytes)
+            ?.toString("latin1")
+            .trimEnd(),
         };
       };
 
       // Non-vacuity: the name really is on the wire before either call.
-      expect(serializeDicom(parseDicom(buf)).toString("latin1")).toContain(NESTED_NAME);
+      expect(bufferOf(serializeDicom(parseDicom(buf))).toString("latin1")).toContain(NESTED_NAME);
 
       // Control: profile at parse time. The element resolves to `SQ`, is WALKED
       // rather than emptied - the more informative of the two answers, and the
@@ -1342,11 +1345,13 @@ describe("the private-creator reservation leak", () => {
           rawLength: el?.rawBytes.length,
           // The strong form of "leaks": the retained carrier reaches output as
           // the SAME BYTES the file carried, nested Patient's Name and all.
-          keptVerbatim: out?.rawBytes.equals(itemStream) ?? false,
+          keptVerbatim: bufferOf(out?.rawBytes)?.equals(itemStream) ?? false,
           outputLength: out?.rawBytes.length,
           present: out !== undefined,
-          leaks: serializeDicom(dataset).toString("latin1").includes(NESTED_NAME),
-          identityRemoved: dataset.get("00120062")?.rawBytes.toString("latin1").trimEnd(),
+          leaks: bufferOf(serializeDicom(dataset)).toString("latin1").includes(NESTED_NAME),
+          identityRemoved: bufferOf(dataset.get("00120062")?.rawBytes)
+            ?.toString("latin1")
+            .trimEnd(),
           unauditable: report.unauditableSequences.map((f) => f.tag),
           unauditableApplied: report.unauditableSequences.map((f) => f.applied),
           removals: report.unenumerablePrivateRemovals,
@@ -1597,7 +1602,7 @@ describe("the private-creator reservation leak", () => {
         removals: readonly UnenumerablePrivateRemoval[],
       ): void => {
         expect(object.get(PRIVATE_TAG)).toBeUndefined();
-        expect(serializeDicom(object).toString("latin1")).not.toContain(NESTED_NAME);
+        expect(bufferOf(serializeDicom(object)).toString("latin1")).not.toContain(NESTED_NAME);
         expect(removals).toEqual([
           { tag: PRIVATE_TAG, applied: "removed", reason: "unenumerable" },
         ]);
@@ -1623,8 +1628,8 @@ describe("the private-creator reservation leak", () => {
       });
       // Non-vacuity: retaining it really does put the nested name back on the
       // wire, so the mutant is the leak and not merely a different object.
-      expect(serializeDicom(mutant).toString("latin1")).toContain(NESTED_NAME);
-      expect(mutant.get("00120062")?.rawBytes.toString("latin1").trimEnd()).toBe("YES");
+      expect(bufferOf(serializeDicom(mutant)).toString("latin1")).toContain(NESTED_NAME);
+      expect(bufferOf(mutant.get("00120062")?.rawBytes)?.toString("latin1").trimEnd()).toBe("YES");
 
       expect(() => {
         acceptRemoved(mutant, []);
@@ -1703,10 +1708,10 @@ describe("the private-creator reservation leak", () => {
         const { dataset, report } = deidentify(ds, { retain: ["RetainSafePrivate"], profile });
         return {
           parsedVr: ds.get("00091001")?.vr,
-          leaksBeforeDeident: serializeDicom(parseDicom(buf))
+          leaksBeforeDeident: bufferOf(serializeDicom(parseDicom(buf)))
             .toString("latin1")
             .includes(NESTED_NAME),
-          leaks: serializeDicom(dataset).toString("latin1").includes(NESTED_NAME),
+          leaks: bufferOf(serializeDicom(dataset)).toString("latin1").includes(NESTED_NAME),
           undefinedVrLengths: report.undefinedVrElements.map((f) => f.byteLength),
           unauditable: report.unauditableSequences.map((f) => f.tag),
           warningsNamingTag: report.warnings
@@ -1796,7 +1801,7 @@ describe("the private-creator reservation leak", () => {
       expect(ds.get("00091001")?.length).toBe(0xffffffff);
 
       const { dataset, report } = deidentify(ds, { retain: ["RetainSafePrivate"], profile });
-      expect(serializeDicom(dataset).toString("latin1")).not.toContain(NESTED_NAME);
+      expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(NESTED_NAME);
       expect(report.unauditableSequences.map((f) => f.tag)).toEqual(["00091001"]);
     });
 
@@ -1829,7 +1834,9 @@ describe("the private-creator reservation leak", () => {
 
       expect(first.report.unauditableSequences.map((f) => f.tag)).toEqual(["00091001"]);
       expect(second.report.unauditableSequences).toEqual([]);
-      expect(serializeDicom(second.dataset).equals(serializeDicom(first.dataset))).toBe(true);
+      expect(bufferOf(serializeDicom(second.dataset)).equals(serializeDicom(first.dataset))).toBe(
+        true,
+      );
     });
 
     it("the warning for this class names no VR, because its two producers disagree about it", () => {
@@ -1860,7 +1867,7 @@ describe("the private-creator reservation leak", () => {
       });
       const ds = parseDicom(buf);
       const { dataset, report } = deidentify(ds, GE_RETAIN);
-      expect(serializeDicom(dataset).includes(ascii(SECRET))).toBe(false);
+      expect(bufferOf(serializeDicom(dataset)).includes(ascii(SECRET))).toBe(false);
       expect(dataset.get(PRIVATE_TAG)).toBeUndefined();
       expect(report.removedPrivateTags).toEqual([PRIVATE_TAG]);
 
@@ -1881,7 +1888,9 @@ describe("the private-creator reservation leak", () => {
       // table the caller supplied - so that value was read and matched, which is
       // an enumeration, and a creator carrying anything else fails the lookup and
       // is removed instead. One entry, not two.
-      expect(dataset.get(CREATOR_TAG)?.rawBytes.toString("latin1").trimEnd()).toBe(CREATOR);
+      expect(bufferOf(dataset.get(CREATOR_TAG)?.rawBytes)?.toString("latin1").trimEnd()).toBe(
+        CREATOR,
+      );
       expect(report.unauditableSequences.map((f) => f.tag)).not.toContain(CREATOR_TAG);
     });
 
@@ -2045,9 +2054,9 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     // name, and it is on the wire before either call. A PHI test whose payload
     // carries no name proves nothing.
     expect(itemStream.toString("latin1")).toContain(NESTED);
-    expect(serializeDicom(parseDicom(file, { profile: acme })).toString("latin1")).toContain(
-      NESTED,
-    );
+    expect(
+      bufferOf(serializeDicom(parseDicom(file, { profile: acme }))).toString("latin1"),
+    ).toContain(NESTED);
 
     const ds = parseDicom(file, { profile: acme });
     const { dataset, report } = deidentify(ds, { retain: ["RetainSafePrivate"], profile: acme });
@@ -2063,11 +2072,11 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     // element present with a zero-length value would NOT satisfy this.
     expect(dataset.get(PRIVATE_TAG)).toBeUndefined();
     expect(dataset.has(PRIVATE_TAG)).toBe(false);
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(NESTED);
-    expect(dataset.get("00120062")?.rawBytes.toString("latin1").trimEnd()).toBe("YES");
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(NESTED);
+    expect(bufferOf(dataset.get("00120062")?.rawBytes)?.toString("latin1").trimEnd()).toBe("YES");
     // The Private Creator that reserved the block is untouched: the profile's
     // dictionary matched its whole decoded value, which is an enumeration.
-    expect(dataset.get("00090010")?.rawBytes.toString("latin1").trimEnd()).toBe("ACME");
+    expect(bufferOf(dataset.get("00090010")?.rawBytes)?.toString("latin1").trimEnd()).toBe("ACME");
 
     // ...and it is recorded, on BOTH channels, as removed for being unenumerable
     // rather than as retained.
@@ -2116,7 +2125,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     const ds = parseDicom(file, { profile: acme });
 
     const noRetain = deidentify(ds, { profile: acme });
-    expect(serializeDicom(noRetain.dataset).toString("latin1")).not.toContain(NESTED);
+    expect(bufferOf(serializeDicom(noRetain.dataset)).toString("latin1")).not.toContain(NESTED);
     expect(noRetain.report.removedPrivateTags).toEqual(["00090010", PRIVATE_TAG]);
     expect(noRetain.report.unenumerablePrivateRemovals).toEqual([]);
     expect(noRetain.report.unauditableSequences).toEqual([]);
@@ -2127,7 +2136,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     // And with the option but no profile: `keepsPrivate` has nothing to vouch
     // with, so again nothing is retained and nothing is recorded here.
     const noProfile = deidentify(ds, { retain: ["RetainSafePrivate"] });
-    expect(serializeDicom(noProfile.dataset).toString("latin1")).not.toContain(NESTED);
+    expect(bufferOf(serializeDicom(noProfile.dataset)).toString("latin1")).not.toContain(NESTED);
     expect(noProfile.report.removedPrivateTags).toEqual(["00090010", PRIVATE_TAG]);
     expect(noProfile.report.unenumerablePrivateRemovals).toEqual([]);
     expect(codes(noProfile.report)).not.toContain(
@@ -2236,7 +2245,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     expect(dataset.get(PRIVATE_TAG)?.rawBytes.length).toBe(0);
     // The item's occurrence is gone, and so are its bytes.
     expect(dataset.get(CARRIER)?.items?.[0]?.has(PRIVATE_TAG)).toBe(false);
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(NESTED);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(NESTED);
     // One entry, naming the Data Set that held it.
     expect(report.unenumerablePrivateRemovals).toEqual([
       {
@@ -2268,7 +2277,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
       retain: ["RetainSafePrivate"],
       profile: otherVendor,
     });
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(NESTED);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(NESTED);
     expect(report.removedPrivateTags).toEqual(["00090010", PRIVATE_TAG]);
     expect(report.unenumerablePrivateRemovals).toEqual([]);
     expect(codes(report)).not.toContain(WARNING_CODES.DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE);
@@ -2340,13 +2349,13 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     // is on the wire before the call.
     expect(ds.get(PRIVATE_TAG)?.vr).toBe("SQ");
     expect(ds.get(PRIVATE_TAG)?.items).toHaveLength(1);
-    expect(serializeDicom(ds).toString("latin1")).toContain(NESTED);
+    expect(bufferOf(serializeDicom(ds)).toString("latin1")).toContain(NESTED);
 
     const { dataset, report } = deidentify(ds, { retain: ["RetainSafePrivate"], profile: asSq });
     expect(dataset.get(PRIVATE_TAG)?.vr).toBe("SQ");
     expect(dataset.get(PRIVATE_TAG)?.items).toHaveLength(1);
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(NESTED);
-    expect(dataset.get("00120062")?.rawBytes.toString("latin1").trimEnd()).toBe("YES");
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(NESTED);
+    expect(bufferOf(dataset.get("00120062")?.rawBytes)?.toString("latin1").trimEnd()).toBe("YES");
     // Enumerated, so nothing is recorded and nothing is warned: the record is
     // about values this run could not account for, and it accounted for this one.
     expect(report.unenumerablePrivateRemovals).toEqual([]);
@@ -2381,7 +2390,9 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     );
     // The bytes are a fixed point too, which is what makes the audit's silence
     // the right answer rather than a second, different object.
-    expect(serializeDicom(second.dataset).equals(serializeDicom(first.dataset))).toBe(true);
+    expect(bufferOf(serializeDicom(second.dataset)).equals(serializeDicom(first.dataset))).toBe(
+      true,
+    );
   });
 
   it("keeps the block's Private Creator after every element in it is removed - and only if vouched", () => {
@@ -2394,7 +2405,9 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
       profile: acme,
     });
     expect(orphaned.report.unenumerablePrivateRemovals.map((r) => r.tag)).toEqual([PRIVATE_TAG]);
-    expect(orphaned.dataset.get("00090010")?.rawBytes.toString("latin1").trimEnd()).toBe("ACME");
+    expect(bufferOf(orphaned.dataset.get("00090010")?.rawBytes)?.toString("latin1").trimEnd()).toBe(
+      "ACME",
+    );
 
     // The mirror: a creator value that is not a member of the dictionary is not
     // vouched for, so it is removed with the block rather than left orphaned.
@@ -2443,7 +2456,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
     });
     const ds = parseDicom(buf);
     const { dataset, report } = deidentify(ds, { retain: ["RetainSafePrivate"], profile: acme });
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(NESTED);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(NESTED);
     expect(report.removedPrivateTags).toContain(PRIVATE_TAG);
     expect(report.unenumerablePrivateRemovals).toEqual([]);
   });
@@ -2462,7 +2475,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
       retain: ["RetainSafePrivate"],
       profile: asSq,
     });
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(NESTED);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(NESTED);
     expect(report.unauditableSequences).toEqual([
       { tag: PRIVATE_TAG, applied: "emptied", byteLength: itemStream.length },
     ]);
@@ -2526,7 +2539,7 @@ describe("DICOM_DEIDENT_PRIVATE_CARRIER_NOT_AUDITABLE", () => {
       const tag = `0009${(0x1010 + i).toString(16).toUpperCase().padStart(4, "0")}`;
       expect(dataset.get(tag), tag).toBeUndefined();
     }
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(NESTED);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(NESTED);
 
     // THE RECORD: complete, uncapped, one entry per instance, and every one of
     // them stamped removed-for-being-unenumerable.

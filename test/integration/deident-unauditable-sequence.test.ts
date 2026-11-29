@@ -69,6 +69,7 @@ import {
 } from "../../src/index.js";
 import { MAX_UNAUDITABLE_SEQUENCE_FINDINGS } from "../../src/deident/deidentify.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const IMPLICIT_LE = "1.2.840.10008.1.2";
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -173,14 +174,14 @@ describe("an undescended sequence is not passed through", () => {
     expect(ds.warnings.map((w) => w.code)).toEqual([WARNING_CODES.DICOM_SQ_NOT_DESCENDED]);
     const el = ds.get(CARRIER);
     expect(el?.items).toBeUndefined();
-    expect(el?.rawBytes.toString("latin1")).toContain(PATIENT_ID);
+    expect(bufferOf(el?.rawBytes)?.toString("latin1")).toContain(PATIENT_ID);
     // Swallowed: there is no root (0010,0020) left for Table E.1-1 to match.
     expect(ds.get(TRAILING)).toBeUndefined();
   });
 
   it("the swallowed Patient ID does not reach de-identified output", () => {
     const { dataset } = deidentify(parseDicom(fixture(IMPLICIT_LE, 18)));
-    const bytes = serializeDicom(dataset).toString("latin1");
+    const bytes = bufferOf(serializeDicom(dataset)).toString("latin1");
     expect(bytes).not.toContain(PATIENT_ID);
     expect(bytes).not.toContain(ROOT_NAME);
   });
@@ -273,7 +274,7 @@ describe("an undescended sequence is not passed through", () => {
     expect(ds.get(CARRIER)?.items).toBeUndefined();
     const { dataset, report } = deidentify(ds);
     expect(report.unauditableSequences.map((s) => s.tag)).toEqual([CARRIER]);
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(ITEM_VALUE);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(ITEM_VALUE);
   });
 
   it("a listed sequence kept by a Retain option is emptied, and the audit says emptied", () => {
@@ -288,7 +289,7 @@ describe("an undescended sequence is not passed through", () => {
     expect(audited?.action).toBe("K");
     expect(audited?.applied).toBe("emptied");
     expect(report.unauditableSequences.map((s) => s.tag)).toEqual([LISTED_CARRIER]);
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(PATIENT_ID);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(PATIENT_ID);
   });
 });
 
@@ -306,8 +307,10 @@ describe("a sequence a Clean option keeps", () => {
     expect(audited?.action).toBe("C");
     expect(audited?.applied).toBe("emptied");
     expect(report.unauditableSequences.map((s) => s.tag)).toEqual([CLEANED_CARRIER]);
-    expect(dataset.get(CLEANED_CARRIER)?.rawBytes.toString("latin1")).not.toContain(PATIENT_ID);
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(PATIENT_ID);
+    expect(bufferOf(dataset.get(CLEANED_CARRIER)?.rawBytes)?.toString("latin1")).not.toContain(
+      PATIENT_ID,
+    );
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(PATIENT_ID);
   });
 });
 
@@ -320,7 +323,7 @@ describe("the no-loss controls", () => {
     expect(ds.get(CARRIER)?.items).toHaveLength(1);
     const { dataset, report } = deidentify(ds);
     expect(report.unauditableSequences).toEqual([]);
-    const bytes = serializeDicom(dataset).toString("latin1");
+    const bytes = bufferOf(serializeDicom(dataset)).toString("latin1");
     // Non-PHI item content survives; the listed attributes are gone.
     expect(bytes).toContain(ITEM_VALUE);
     expect(bytes).not.toContain(PATIENT_ID);
@@ -373,7 +376,7 @@ describe("the no-loss controls", () => {
     expect(ds.get(HEALTHY_CARRIER)?.items).toHaveLength(1);
     const { dataset, report } = deidentify(ds);
     expect(report.unauditableSequences.map((s) => s.tag)).toEqual([CARRIER]);
-    const bytes = serializeDicom(dataset).toString("latin1");
+    const bytes = bufferOf(serializeDicom(dataset)).toString("latin1");
     expect(bytes).toContain(SIBLING_VALUE);
     expect(bytes).not.toContain(PATIENT_ID);
   });
@@ -387,7 +390,7 @@ describe("the no-loss controls", () => {
     expect(ds.get(CARRIER)?.items).toHaveLength(1);
     const { dataset, report } = deidentify(ds);
     expect(report.unauditableSequences).toEqual([]);
-    expect(serializeDicom(dataset).toString("latin1")).toContain(ITEM_VALUE);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).toContain(ITEM_VALUE);
   });
 });
 
@@ -442,14 +445,14 @@ describe("the rule reaches a vouched-for private SQ too", () => {
     expect(ds.get("00091001")?.vr).toBe("SQ");
     expect(ds.get("00091001")?.items).toBeUndefined();
     // Non-vacuity: both markers really are on the wire before de-identification.
-    const before = serializeDicom(ds).toString("latin1");
+    const before = bufferOf(serializeDicom(ds)).toString("latin1");
     expect(before).toContain(NESTED_NAME);
     expect(before).toContain(PATIENT_ID);
 
     const { dataset, report } = deidentify(ds, { retain: ["RetainSafePrivate"], profile });
     // Closed: the finding is raised and the bytes are gone.
     expect(report.unauditableSequences.map((s) => s.tag)).toEqual(["00091001"]);
-    const after = serializeDicom(dataset).toString("latin1");
+    const after = bufferOf(serializeDicom(dataset)).toString("latin1");
     expect(after).not.toContain(NESTED_NAME);
     expect(after).not.toContain(PATIENT_ID);
     // 🛑 PIN THE WARNING CHANNEL. The predecessor asserted only the bytes, and
@@ -466,7 +469,7 @@ describe("the rule reaches a vouched-for private SQ too", () => {
     // `removedPrivateTags` there, `unauditableSequences` here.
     const plain = deidentify(parseDicom(buf, { profile }));
     expect(plain.report.removedPrivateTags).toContain("00091001");
-    expect(serializeDicom(plain.dataset).toString("latin1")).not.toContain(NESTED_NAME);
+    expect(bufferOf(serializeDicom(plain.dataset)).toString("latin1")).not.toContain(NESTED_NAME);
   });
 });
 
@@ -554,7 +557,7 @@ describe("cost, on a fixture that can actually blow up", () => {
     // The action is NOT capped: every one of the `many` un-auditable sequences
     // is emptied, including the ones past the reporting cap. A bound on what we
     // will say must never become a bound on what we will remove.
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(ITEM_VALUE);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(ITEM_VALUE);
   });
 
   it("drops the whole un-auditable megabyte rather than serializing it", () => {

@@ -25,6 +25,7 @@ import {
   type ParseOptions,
 } from "../../src/index.js";
 import { buildDicom, type BuildDicomElement } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
 
@@ -57,7 +58,9 @@ function file(transferSyntax: string, pixelBytes: number, headerPadBytes = 0): B
 function summary(ds: Dataset): unknown {
   return {
     fileMeta: ds.fileMeta?.transferSyntaxUID,
-    elements: ds.elements().map((e) => [e.tag, e.vr, e.byteOffset, e.rawBytes.toString("hex")]),
+    elements: ds
+      .elements()
+      .map((e) => [e.tag, e.vr, e.byteOffset, bufferOf(e.rawBytes).toString("hex")]),
     warnings: ds.warnings,
   };
 }

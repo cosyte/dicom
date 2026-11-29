@@ -331,7 +331,7 @@ Limits, stated here because each one is a place the decode is narrower than a re
 
 ## Bulk data stays raw
 
-Pixel Data and other bulk elements decode to `{ kind: "binary", bytes }`: the raw `Buffer`, never
+Pixel Data and other bulk elements decode to `{ kind: "binary", bytes }`: the raw `Uint8Array`, never
 interpreted. This is the metadata-first boundary in the value layer: the bytes are handed to you
 exactly as stored (for encapsulated transfer syntaxes, as their fragments), and pixel decoding is out
 of scope. See [Read raw pixel data without decoding it](./recipes.md#read-raw-pixel-data-without-decoding-it) and the non-goals in

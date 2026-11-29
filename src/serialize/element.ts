@@ -37,6 +37,7 @@ import { type VR } from "../dictionary/types.js";
 import { LONG_FORM_VRS } from "../parser/element-header.js";
 import { BE_VR_STRIDE, isRecognizedVr } from "../parser/endian.js";
 import { DicomSerializeError, SERIALIZE_ERROR_CODES } from "./errors.js";
+import { bufferOf } from "../dataset/bytes.js";
 
 /** `0xFFFFFFFF` - the undefined-length sentinel (PS3.5 §7.1.1). */
 const UNDEFINED_LENGTH = 0xffffffff;
@@ -245,7 +246,7 @@ export function isFullSpanElement(el: Element, encoding: BodyEncoding): boolean 
 export function encodeDatasetElement(
   el: Element,
   encoding: BodyEncoding,
-  rawBytes: Buffer = el.rawBytes,
+  rawBytes: Buffer = bufferOf(el.rawBytes),
 ): Buffer {
   const out = Buffer.allocUnsafe(writeDatasetElement(el, encoding, rawBytes, undefined, 0));
   writeDatasetElement(el, encoding, rawBytes, out, 0);

@@ -25,6 +25,7 @@ import {
 } from "../../src/index.js";
 import { type VR } from "../../src/dictionary/types.js";
 import { buildDicom, type BuildDicomElement } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -263,7 +264,7 @@ describe("Specific Character Set", () => {
       "0040A730": { vr: "SQ", Value: [item(own)] },
     });
     const value = (json: DicomJsonDataset): Buffer | undefined =>
-      fromDicomJson(json, LE).get("0040A730")?.items?.[0]?.get("00100020")?.rawBytes;
+      bufferOf(fromDicomJson(json, LE).get("0040A730")?.items?.[0]?.get("00100020")?.rawBytes);
     expect(value(sq("ISO_IR 192"))).toEqual(Buffer.from("é", "utf8"));
     expect(value(sq("ISO_IR 192", "ISO_IR 100"))).toEqual(latin1("é "));
     expect(value(sq("ISO_IR 100", "ISO_IR 192"))).toEqual(Buffer.from("é", "utf8"));

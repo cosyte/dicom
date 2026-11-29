@@ -185,6 +185,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 import { deidentify, parseDicom, profiles, serializeDicom } from "../src/index.js";
 import { buildDicom } from "../test/_helpers/build-dicom.js";
+import { bufferOf } from "../src/dataset/bytes.js";
 
 const IMPLICIT_LE = "1.2.840.10008.1.2";
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -768,7 +769,7 @@ function cell(buf: Buffer, deidOptions: DeidOptions = {}): Record<string, unknow
       // the private value survived into the output stamped
       // `PatientIdentityRemoved = YES`.
       out["removedPriv"] = [...report.removedPrivateTags];
-      const bytes = serializeDicom(dataset as never).toString("latin1");
+      const bytes = bufferOf(serializeDicom(dataset as never)).toString("latin1");
       out["phiLeak"] = PHI_STRINGS.filter((p) => bytes.includes(p));
       // What survives INTO THE DE-IDENTIFIED OUTPUT, which is a different
       // question from `seen` (what survives the parse). The grid could not

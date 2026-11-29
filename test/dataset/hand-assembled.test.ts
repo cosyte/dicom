@@ -27,6 +27,7 @@ import {
   readPixelDataFragments,
 } from "../../src/index.js";
 import { buildDicomdir, TS_EXPLICIT_LE } from "../_helpers/build-dicomdir.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const PIXEL_DATA = "7FE00010";
 const UNDEFINED_LENGTH = 0xffffffff;
@@ -103,10 +104,10 @@ describe("readPixelDataFragments on a hand-assembled Data Set", () => {
 
     const out = readPixelDataFragments(pixelDataSet(raw, false));
 
-    expect(out?.basicOffsetTable?.equals(BOT)).toBe(true);
+    expect(bufferOf(out?.basicOffsetTable)?.equals(BOT)).toBe(true);
     expect(out?.fragments).toHaveLength(2);
-    expect(out?.fragments[0]?.equals(FRAGMENT_A)).toBe(true);
-    expect(out?.fragments[1]?.equals(FRAGMENT_B)).toBe(true);
+    expect(bufferOf(out?.fragments[0])?.equals(FRAGMENT_A)).toBe(true);
+    expect(bufferOf(out?.fragments[1])?.equals(FRAGMENT_B)).toBe(true);
   });
 
   it("refuses an Item header cut short with SQ_ITEM_HEADER_TRUNCATED's code and no bytes of it", () => {
@@ -163,7 +164,7 @@ describe("readPixelDataFragments on a hand-assembled Data Set", () => {
     const out = readPixelDataFragments(pixelDataSet(raw, true));
 
     expect(out?.basicOffsetTable?.length).toBe(0);
-    expect(out?.fragments.map((f) => f.toString("latin1"))).toEqual(["AAAAAA"]);
+    expect(out?.fragments.map((f) => bufferOf(f).toString("latin1"))).toEqual(["AAAAAA"]);
   });
 });
 

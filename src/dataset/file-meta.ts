@@ -9,8 +9,6 @@
  * @module
  */
 
-import { type Buffer } from "node:buffer";
-
 import { type Tag, type VR } from "../dictionary/types.js";
 
 /**
@@ -50,7 +48,7 @@ export interface FileMetaRawElement {
   /** The element's Value Representation as read under Explicit VR LE. */
   readonly vr: VR;
   /** The raw on-wire value bytes (even-length), copied out of the input. */
-  readonly value: Buffer;
+  readonly value: Uint8Array;
 }
 
 /**
@@ -76,7 +74,7 @@ export interface FileMeta {
   readonly transferSyntaxUID: string;
   readonly mediaStorageSOPClassUID?: string;
   readonly mediaStorageSOPInstanceUID?: string;
-  readonly fileMetaInformationVersion?: Buffer;
+  readonly fileMetaInformationVersion?: Uint8Array;
   readonly implementationClassUID?: string;
   readonly implementationVersionName?: string;
   readonly sourceApplicationEntityTitle?: string;

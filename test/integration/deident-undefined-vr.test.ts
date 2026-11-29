@@ -76,6 +76,7 @@ import { parseDicom } from "../../src/parser/index.js";
 import { WARNING_CODES } from "../../src/parser/warnings.js";
 import { serializeDicom } from "../../src/serialize/serialize.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
@@ -182,7 +183,7 @@ function underDeclare(carrier: Tag, vr: VR, transferSyntax = TS_EXPLICIT_LE): Bu
 }
 
 function deidBytes(raw: Buffer): string {
-  return serializeDicom(deidentify(parseDicom(raw)).dataset).toString("latin1");
+  return bufferOf(serializeDicom(deidentify(parseDicom(raw)).dataset)).toString("latin1");
 }
 
 describe("an on-wire VR that is not a VR", () => {
@@ -198,7 +199,7 @@ describe("an on-wire VR that is not a VR", () => {
     const fabricated = ds.get(FABRICATED_TAG);
     expect(fabricated).toBeDefined();
     expect(fabricated?.vr).toBe("ZZ");
-    expect(fabricated?.rawBytes.toString("latin1")).toContain(PATIENT_ID);
+    expect(bufferOf(fabricated?.rawBytes)?.toString("latin1")).toContain(PATIENT_ID);
     // And the real Patient ID element does NOT exist, which is why Table E.1-1
     // has nothing to act on and the identifier used to survive.
     expect(ds.has(PATIENT_ID_TAG)).toBe(false);
@@ -219,7 +220,7 @@ describe("an on-wire VR that is not a VR", () => {
     expect(dataset.has(FABRICATED_TAG)).toBe(false);
     const out = serializeDicom(dataset);
     expect(parseDicom(out).has(FABRICATED_TAG)).toBe(false);
-    expect(out.includes(Buffer.from("THSO", "latin1"))).toBe(false);
+    expect(bufferOf(out).includes(Buffer.from("THSO", "latin1"))).toBe(false);
   });
 
   it("records it on the unregistered-removal record only, by byte offset, and NOT as an undefined VR", () => {
@@ -306,7 +307,7 @@ describe("an on-wire VR that is not a VR", () => {
     expect(report.undefinedVrElements).toEqual([{ byteOffset: offset, byteLength: 10 }]);
     expect(report.unregisteredElementRemovals).toEqual([]);
     expect(report.unregisteredElementRemovalCount).toBe(0);
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(PATIENT_ID);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(PATIENT_ID);
   });
 
   // -------------------------------------------------------------------------
@@ -376,7 +377,7 @@ describe("an on-wire VR that is not a VR", () => {
     // instead. Reading its absence as evidence for this rule would be reading
     // the wrong channel: this rule names a byte offset and no tag, and it named
     // none here.
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(keep);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(keep);
     expect(report.unenumerablePrivateRemovals.map((r) => r.tag)).toEqual(["00091001"]);
   });
 
@@ -420,7 +421,7 @@ describe("an on-wire VR that is not a VR", () => {
       { byteOffset: parsed.get("00091001")?.byteOffset, byteLength: 10 },
     ]);
     expect(dataset.get("00091001")?.rawBytes).toHaveLength(0);
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(PATIENT_ID);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(PATIENT_ID);
   });
 
   it("still audits an Annex E attribute that happens to carry an odd VR", () => {
@@ -438,7 +439,7 @@ describe("an on-wire VR that is not a VR", () => {
     const { dataset, report } = deidentify(parseDicom(raw));
     expect(report.attributes.map((a) => `${a.tag}:${a.action}`)).toContain("00100020:Z");
     expect(dataset.get(PATIENT_ID_TAG)?.rawBytes).toHaveLength(0);
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(PATIENT_ID);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(PATIENT_ID);
   });
 
   it("leaves a well-formed file completely alone", () => {
@@ -452,7 +453,9 @@ describe("an on-wire VR that is not a VR", () => {
     });
     const { dataset, report } = deidentify(parseDicom(raw));
     expect(report.undefinedVrElements).toEqual([]);
-    expect(dataset.get(LO_CARRIER)?.rawBytes.toString("latin1")).toBe(BENIGN_CARRIER_VALUE + " ");
+    expect(bufferOf(dataset.get(LO_CARRIER)?.rawBytes)?.toString("latin1")).toBe(
+      BENIGN_CARRIER_VALUE + " ",
+    );
   });
 
   // -------------------------------------------------------------------------
@@ -515,7 +518,7 @@ describe("an on-wire VR that is not a VR", () => {
 
     // The ACTION is not capped: the identifier-bearing element is the LAST one,
     // thousands past the reporting cap, and it is still emptied.
-    expect(serializeDicom(dataset).toString("latin1")).not.toContain(PATIENT_ID);
+    expect(bufferOf(serializeDicom(dataset)).toString("latin1")).not.toContain(PATIENT_ID);
     for (const el of dataset.elements()) {
       if ((el.vr as string) === "ZZ") expect(el.rawBytes).toHaveLength(0);
     }

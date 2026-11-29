@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import { worklistItem } from "../../bench/shapes.mjs";
 import { parseDicom } from "../../src/index.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 describe("Element.rawBytes", () => {
   const input = worklistItem(3);
@@ -17,7 +18,7 @@ describe("Element.rawBytes", () => {
   it("is a view of the input, the same Buffer every time it is read", () => {
     const el = parseDicom(input).get("00100010");
     const bytes = el?.rawBytes;
-    expect(bytes?.toString("latin1")).toBe("SYNTHETIC^PATIENT^0003");
+    expect(bufferOf(bytes)?.toString("latin1")).toBe("SYNTHETIC^PATIENT^0003");
     expect(el?.rawBytes).toBe(bytes);
     expect(bytes?.buffer).toBe(input.buffer);
     expect((bytes?.byteOffset ?? 0) - input.byteOffset).toBe(
@@ -29,7 +30,7 @@ describe("Element.rawBytes", () => {
     const copy = Buffer.from(input);
     const el = parseDicom(copy, { copyValues: true }).get("00100010");
     copy.fill(0);
-    expect(el?.rawBytes.toString("latin1")).toBe("SYNTHETIC^PATIENT^0003");
+    expect(bufferOf(el?.rawBytes)?.toString("latin1")).toBe("SYNTHETIC^PATIENT^0003");
     expect(el?.rawBytes.buffer).not.toBe(copy.buffer);
   });
 

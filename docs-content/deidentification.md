@@ -57,7 +57,7 @@ report.attributes.length > 0; // => true
 dataset.get("00280303")?.value; // => { kind: "strings", values: ["REMOVED"] }
 
 // The de-identified copy serializes to bytes you can share.
-Buffer.isBuffer(serializeDicom(dataset)); // => true
+serializeDicom(dataset) instanceof Uint8Array; // => true
 ```
 
 ## The options surface

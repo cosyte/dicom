@@ -46,7 +46,7 @@ if (ds.fileMeta === undefined) throw new Error("the object has no File Meta");
 const parsed = JSON.parse(text) as DicomJsonDataset;
 const back = fromDicomJson(parsed, { fileMeta: ds.fileMeta });
 // A Dataset built from JSON holds its elements in ascending order, so compare the normalized writes.
-const bytes = serializeDicom(back, { normalize: true });
+const bytes = Buffer.from(serializeDicom(back, { normalize: true }));
 const written = serializeDicom(ds, { normalize: true });
 console.log(
   `Part 10 again: ${String(bytes.length)} bytes, identical: ${String(bytes.equals(written))}`,

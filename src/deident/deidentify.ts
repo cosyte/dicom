@@ -267,6 +267,7 @@ import {
   type UnregisteredElementRemoval,
 } from "./types.js";
 import { makeUidRemapper, type UidRemapper } from "./uid.js";
+import { bufferOf } from "../dataset/bytes.js";
 
 const TAG_PATIENT_IDENTITY_REMOVED: Tag = "00120062";
 const TAG_DEIDENTIFICATION_METHOD: Tag = "00120063";
@@ -828,7 +829,7 @@ function insertedSequence(tag: Tag, items: readonly Item[], encoding: BodyEncodi
  * re-scanned a run of pad bytes from every position in it, quadratic in a length the file chooses.
  */
 function decodeCreator(el: Element): string {
-  return trimTrailingPad(el.rawBytes).toString("latin1").trim();
+  return trimTrailingPad(bufferOf(el.rawBytes)).toString("latin1").trim();
 }
 
 /** True when the (private) tag is a Private Creator data element `(gggg,00EE)`. */
@@ -977,7 +978,9 @@ function keepOrEmpty(
     emptyUndefinedVrElement(el, ctx, contextPath, out);
     return false;
   }
-  const run = findEmbeddedAttributes(el.rawBytes, el.vr, ctx.encoding, (t) => actsOnTag(t, ctx));
+  const run = findEmbeddedAttributes(bufferOf(el.rawBytes), el.vr, ctx.encoding, (t) =>
+    actsOnTag(t, ctx),
+  );
   if (run === undefined) {
     out.elements.set(el.tag, el);
     return true;
@@ -1586,7 +1589,7 @@ function declarationKey(group: number, creator: string): string {
  * time by {@link trimTrailingPad} as {@link decodeCreator} is.
  */
 function decodeEnumerated(el: Element): string {
-  return trimTrailingPad(el.rawBytes).toString("latin1").trim();
+  return trimTrailingPad(bufferOf(el.rawBytes)).toString("latin1").trim();
 }
 
 /**
@@ -1597,7 +1600,9 @@ function readUnsignedShorts(el: Element): readonly number[] {
   const values: number[] = [];
   for (let offset = 0; offset + 2 <= el.rawBytes.length; offset += 2) {
     values.push(
-      el.littleEndian ? el.rawBytes.readUInt16LE(offset) : el.rawBytes.readUInt16BE(offset),
+      el.littleEndian
+        ? bufferOf(el.rawBytes).readUInt16LE(offset)
+        : bufferOf(el.rawBytes).readUInt16BE(offset),
     );
   }
   return values;
@@ -2497,7 +2502,7 @@ function processElements(
         break;
       }
       case "U": {
-        const remapped = remapUidBytes(el.rawBytes, ctx.remap.map);
+        const remapped = remapUidBytes(bufferOf(el.rawBytes), ctx.remap.map);
         out.elements.set(el.tag, freshScalar(el, remapped, uidValueMultiplicity(remapped)));
         applied = "uid-remapped";
         break;
@@ -3070,10 +3075,10 @@ function addDeidentificationMethod(
     // changed is that it says so. An empty or padding-only prior is NOT
     // disclosed, because nothing was lost - the same bound the `LO` path applies
     // before it raises `DICOM_DEIDENT_METHOD_PRIOR_RETAINED`.
-    const lost = trimTrailingPad(existing.rawBytes).length > 0;
+    const lost = trimTrailingPad(bufferOf(existing.rawBytes)).length > 0;
     return { value: added, ...none, replacedNonLoPrior: lost };
   }
-  const kept = Buffer.from(trimTrailingPad(existing.rawBytes));
+  const kept = Buffer.from(trimTrailingPad(bufferOf(existing.rawBytes)));
   if (kept.length === 0) return { value: added, ...none };
 
   // 🛑 THE TRIM IS AT THE `equals`, PER VALUE, AND A FIFTH GRADED PASS IS WHY. A
@@ -3224,9 +3229,9 @@ function carriesCode(item: Item, code: DeidentificationMethodCode): boolean {
   const value = item.get(TAG_CODE_VALUE);
   if (designator === undefined || value === undefined) return false;
   return (
-    trimTrailingPad(designator.rawBytes).equals(
+    trimTrailingPad(bufferOf(designator.rawBytes)).equals(
       Buffer.from(code.codingSchemeDesignator, "latin1"),
-    ) && trimTrailingPad(value.rawBytes).equals(Buffer.from(code.codeValue, "latin1"))
+    ) && trimTrailingPad(bufferOf(value.rawBytes)).equals(Buffer.from(code.codeValue, "latin1"))
   );
 }
 
@@ -3241,7 +3246,8 @@ function holdsNonPadding(el: Element, encoding: BodyEncoding): boolean {
     isFullSpanElement(el, encoding) &&
     el.length !== UNDEFINED_LENGTH &&
     el.length <= el.rawBytes.length;
-  const value = headed ? el.rawBytes.subarray(el.rawBytes.length - el.length) : el.rawBytes;
+  const raw = bufferOf(el.rawBytes);
+  const value = headed ? raw.subarray(raw.length - el.length) : raw;
   return trimTrailingPad(value).length > 0;
 }
 
@@ -3306,7 +3312,7 @@ function hasUncleanedBurnedIn(ds: Dataset): boolean {
   if (!ds.has(TAG_PIXEL_DATA)) return false;
   const flag = ds.get(TAG_BURNED_IN_ANNOTATION);
   if (flag === undefined) return true;
-  return trimTrailingPad(flag.rawBytes).toString("latin1").trim().toUpperCase() !== "NO";
+  return trimTrailingPad(bufferOf(flag.rawBytes)).toString("latin1").trim().toUpperCase() !== "NO";
 }
 
 /**

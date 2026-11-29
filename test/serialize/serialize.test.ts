@@ -31,6 +31,7 @@ import { encapsulatedObject, jpipObject } from "../fixtures/encapsulated/objects
 import { buildDicom, type BuildDicomOptions } from "../_helpers/build-dicom.js";
 import { ENCAPSULATION_SET, JPIP_SET } from "../_helpers/ps35-section-a4.js";
 import { COSYTE_IMPLEMENTATION_CLASS_UID } from "../../src/serialize/file-meta.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -49,7 +50,7 @@ function elementsOf(ds: object): ReadonlyMap<Tag, Element> {
 function project(ds: Dataset): Map<string, { vr: VR; hex: string }> {
   const out = new Map<string, { vr: VR; hex: string }>();
   for (const [tag, el] of elementsOf(ds)) {
-    out.set(tag, { vr: el.vr, hex: el.rawBytes.toString("hex") });
+    out.set(tag, { vr: el.vr, hex: bufferOf(el.rawBytes).toString("hex") });
   }
   return out;
 }
@@ -77,8 +78,8 @@ function roundTrip(buf: Buffer): { out: Buffer; ds1: Dataset; ds2: Dataset } {
   const ds2 = parseDicom(out);
   expectSameElements(ds1, ds2);
   // Idempotency: serializing the re-parsed dataset reproduces the bytes.
-  expect(serializeDicom(ds2).equals(out)).toBe(true);
-  return { out, ds1, ds2 };
+  expect(bufferOf(serializeDicom(ds2)).equals(out)).toBe(true);
+  return { out: bufferOf(out), ds1, ds2 };
 }
 
 describe("serializeDicom - framing", () => {
@@ -88,8 +89,8 @@ describe("serializeDicom - framing", () => {
       elements: [{ tag: "00100020", vr: "LO", value: Buffer.from("ID01", "ascii") }],
     });
     const out = serializeDicom(parseDicom(buf));
-    expect(out.subarray(0, 128).equals(Buffer.alloc(128, 0x00))).toBe(true);
-    expect(out.subarray(128, 132).toString("ascii")).toBe("DICM");
+    expect(bufferOf(out.subarray(0, 128)).equals(Buffer.alloc(128, 0x00))).toBe(true);
+    expect(bufferOf(out.subarray(128, 132)).toString("ascii")).toBe("DICM");
   });
 
   it("computes a correct (0002,0000) File Meta group length", () => {
@@ -102,7 +103,7 @@ describe("serializeDicom - framing", () => {
     const out = serializeDicom(parseDicom(buf));
     // (0002,0000) is the first element after DICM: 8-byte header (UL short form)
     // then a 4-byte value = the declared group length.
-    const declared = out.readUInt32LE(132 + 8);
+    const declared = bufferOf(out).readUInt32LE(132 + 8);
     // The File Meta body is everything from just after (0002,0000) up to the
     // dataset; re-parse confirms no group-length mismatch warning fires.
     const ds = parseDicom(out);
@@ -126,10 +127,10 @@ describe("serializeDicom - as read, the default", () => {
     const out = serializeDicom(parseDicom(buf));
     // The File Meta group is rebuilt in both modes; the Data Set after it is not.
     const body = (bytes: Buffer): Buffer => bytes.subarray(132 + 12 + bytes.readUInt32LE(140));
-    expect(body(out).equals(body(buf))).toBe(true);
-    expect(body(serializeDicom(parseDicom(buf), { normalize: true })).equals(body(buf))).toBe(
-      false,
-    );
+    expect(body(bufferOf(out)).equals(body(buf))).toBe(true);
+    expect(
+      body(bufferOf(serializeDicom(parseDicom(buf), { normalize: true }))).equals(body(buf)),
+    ).toBe(false);
   });
 
   it("keeps the order a Data Set was read in, and normalize sorts it", () => {
@@ -145,8 +146,11 @@ describe("serializeDicom - as read, the default", () => {
       parseDicom(bytes)
         .elements()
         .map((el) => el.tag);
-    expect(tags(serializeDicom(ds))).toStrictEqual(["00100020", "00080060"]);
-    expect(tags(serializeDicom(ds, { normalize: true }))).toStrictEqual(["00080060", "00100020"]);
+    expect(tags(bufferOf(serializeDicom(ds)))).toStrictEqual(["00100020", "00080060"]);
+    expect(tags(bufferOf(serializeDicom(ds, { normalize: true })))).toStrictEqual([
+      "00080060",
+      "00100020",
+    ]);
   });
 
   it("writes an odd length it read at that length, and normalize pads it", () => {
@@ -253,12 +257,12 @@ describe("serializeDicom - short/long-form headers (PS3.5 §7.1.2)", () => {
       elements: [{ tag: "70011001", vr, value: Buffer.alloc(8, 0x01) }],
     });
     const out = serializeDicom(parseDicom(buf));
-    const vrIdx = out.lastIndexOf(Buffer.from(vr, "ascii"));
+    const vrIdx = bufferOf(out).lastIndexOf(Buffer.from(vr, "ascii"));
     expect(vrIdx).toBeGreaterThan(132);
     // 2 reserved bytes must be zero, then a 4-byte little-endian length = 8.
     expect(out[vrIdx + 2]).toBe(0x00);
     expect(out[vrIdx + 3]).toBe(0x00);
-    expect(out.readUInt32LE(vrIdx + 4)).toBe(8);
+    expect(bufferOf(out).readUInt32LE(vrIdx + 4)).toBe(8);
     // And it round-trips cleanly.
     roundTrip(buf);
   });
@@ -269,8 +273,8 @@ describe("serializeDicom - short/long-form headers (PS3.5 §7.1.2)", () => {
       elements: [{ tag: "00280010", vr: "US", value: Buffer.from([0x00, 0x02]) }],
     });
     const out = serializeDicom(parseDicom(buf));
-    const vrIdx = out.lastIndexOf(Buffer.from("US", "ascii"));
-    expect(out.readUInt16LE(vrIdx + 2)).toBe(2);
+    const vrIdx = bufferOf(out).lastIndexOf(Buffer.from("US", "ascii"));
+    expect(bufferOf(out).readUInt16LE(vrIdx + 2)).toBe(2);
     roundTrip(buf);
   });
 });
@@ -309,7 +313,7 @@ describe("serializeDicom - full-span passthrough (SQ / encapsulated PD)", () => 
     const before = elementsOf(ds1).get("0040A730")?.rawBytes;
     const after = ds2.get("0040A730")?.rawBytes;
     expect(before).toBeDefined();
-    expect(after?.equals(before as Buffer)).toBe(true);
+    expect(bufferOf(after)?.equals(before as Buffer)).toBe(true);
   });
 
   it("passes encapsulated pixel-data fragments through byte-for-byte", () => {
@@ -329,7 +333,7 @@ describe("serializeDicom - full-span passthrough (SQ / encapsulated PD)", () => 
     const { ds1, ds2 } = roundTrip(buf);
     const before = elementsOf(ds1).get("7FE00010")?.rawBytes;
     const after = ds2.get("7FE00010")?.rawBytes;
-    expect(after?.equals(before as Buffer)).toBe(true);
+    expect(bufferOf(after)?.equals(before as Buffer)).toBe(true);
     // The deadbeef fragment survives intact in the serialized output.
     expect((after as Buffer).includes(frag)).toBe(true);
   });
@@ -362,7 +366,7 @@ describe("serializeDicom - all four v1 transfer syntaxes round-trip", () => {
     // The deflated dataset body is not the raw element bytes - re-parse proves
     // it inflated correctly rather than being passed through uncompressed.
     const ds = parseDicom(out);
-    expect(ds.get("00100010")?.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(ds.get("00100010")?.rawBytes)?.toString("ascii")).toBe("DOE^JANE");
   });
 });
 
@@ -390,9 +394,9 @@ describe("serializeDicom - Implicit-LE defined-length SQ reconstruction", () => 
     const sq = ds2.get("0040A730");
     expect(sq?.vr).toBe("SQ");
     expect(before).toBeDefined();
-    expect(sq?.rawBytes.equals(before as Buffer)).toBe(true);
+    expect(bufferOf(sq?.rawBytes)?.equals(before as Buffer)).toBe(true);
     // The nested item's coded value survives inside the preserved SQ value.
-    expect(sq?.rawBytes.includes(Buffer.from("CODE", "ascii"))).toBe(true);
+    expect(bufferOf(sq?.rawBytes)?.includes(Buffer.from("CODE", "ascii"))).toBe(true);
   });
 });
 
@@ -425,11 +429,11 @@ describe("serializeDicom - Explicit BE long-form length byte order", () => {
       elements: [{ tag: "70011001", vr: "OB", value: Buffer.alloc(8, 0x01) }],
     });
     const out = serializeDicom(parseDicom(buf));
-    const vrIdx = out.lastIndexOf(Buffer.from("OB", "ascii"));
+    const vrIdx = bufferOf(out).lastIndexOf(Buffer.from("OB", "ascii"));
     expect(vrIdx).toBeGreaterThan(132);
     expect(out[vrIdx + 2]).toBe(0x00); // reserved
     expect(out[vrIdx + 3]).toBe(0x00);
-    expect(out.readUInt32BE(vrIdx + 4)).toBe(8); // big-endian length
+    expect(bufferOf(out).readUInt32BE(vrIdx + 4)).toBe(8); // big-endian length
     roundTrip(buf);
   });
 });
@@ -445,7 +449,7 @@ describe("serializeDicom - File Meta default injection (PS3.10 §7.1)", () => {
     expect(ds1.fileMeta?.implementationClassUID).toBeUndefined();
     const fm = parseDicom(serializeDicom(ds1)).fileMeta;
     expect(fm?.implementationClassUID).toBe(COSYTE_IMPLEMENTATION_CLASS_UID);
-    expect(fm?.fileMetaInformationVersion?.equals(Buffer.from([0x00, 0x01]))).toBe(true);
+    expect(bufferOf(fm?.fileMetaInformationVersion)?.equals(Buffer.from([0x00, 0x01]))).toBe(true);
   });
 });
 
@@ -458,7 +462,7 @@ describe("serializeDicom - immutability", () => {
     const ds = parseDicom(buf);
     const snapshot = Buffer.from(elementsOf(ds).get("00100020")?.rawBytes as Buffer);
     serializeDicom(ds);
-    expect(elementsOf(ds).get("00100020")?.rawBytes.equals(snapshot)).toBe(true);
+    expect(bufferOf(elementsOf(ds).get("00100020")?.rawBytes)?.equals(snapshot)).toBe(true);
   });
 });
 
@@ -531,9 +535,9 @@ describe("serializeDicom - non-modeled File Meta round-trip (lossless)", () => {
     ]);
     // Byte-exact golden: re-serializing the re-parsed dataset reproduces the
     // exact same bytes - the File Meta group round-trips byte-for-byte.
-    expect(serializeDicom(ds2).equals(out)).toBe(true);
+    expect(bufferOf(serializeDicom(ds2)).equals(out)).toBe(true);
     // The private-information bytes survive intact in the output.
-    expect(out.includes(priv)).toBe(true);
+    expect(bufferOf(out).includes(priv)).toBe(true);
   });
 
   /**
@@ -581,7 +585,7 @@ describe("serializeDicom - non-modeled File Meta round-trip (lossless)", () => {
       const after = (ds2.fileMeta?.extraElements ?? [])[i];
       expect(after?.tag).toBe(before.tag);
       expect(after?.vr).toBe(before.vr);
-      expect(after?.value.equals(before.value)).toBe(true);
+      expect(bufferOf(after?.value)?.equals(before.value)).toBe(true);
     }
     // The modeled identity elements are untouched on this path too.
     expect(ds2.fileMeta?.sourceApplicationEntityTitle).toBe("SEND_AE1");
@@ -590,7 +594,7 @@ describe("serializeDicom - non-modeled File Meta round-trip (lossless)", () => {
     expect(out.includes(privateInfo)).toBe(true);
 
     // Group 0004 survives at the root and inside the Sequence Item.
-    expect(ds2.get("00041130")?.rawBytes.toString("ascii")).toBe("FSET_ID1");
+    expect(bufferOf(ds2.get("00041130")?.rawBytes)?.toString("ascii")).toBe("FSET_ID1");
     const nested = ds2.get("00081115")?.items?.[0]?.elements() ?? [];
     expect(nested.map((el) => el.tag)).toContain("00041500");
     expect(out.includes(Buffer.from("FSET_ID1", "ascii"))).toBe(true);
@@ -613,7 +617,7 @@ describe("serializeDicom - non-modeled File Meta round-trip (lossless)", () => {
     });
 
     const out = serializeDicom(ds);
-    const tags = fileMetaTagsInOrder(out);
+    const tags = fileMetaTagsInOrder(bufferOf(out));
     expect(tags).toEqual([...tags].sort()); // strictly ascending
     // Both modeled and non-modeled tags are present.
     expect(tags).toEqual(["00020001", "00020002", "00020010", "00020012", "00020018", "00020102"]);
@@ -641,7 +645,7 @@ describe("serializeDicom - error taxonomy", () => {
       let out: Buffer | undefined;
       let thrown: unknown;
       try {
-        out = serializeDicom(ds);
+        out = bufferOf(serializeDicom(ds));
       } catch (err) {
         thrown = err;
       }
@@ -658,7 +662,7 @@ describe("serializeDicom writes every section A.4 encapsulation syntax", () => {
   /** The writer's outcome: the bytes it returned, or the error it threw. */
   function attempt(ds: Dataset): { out: Buffer | undefined; err: unknown } {
     try {
-      return { out: serializeDicom(ds), err: undefined };
+      return { out: bufferOf(serializeDicom(ds)), err: undefined };
     } catch (err) {
       return { out: undefined, err };
     }

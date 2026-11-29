@@ -31,6 +31,7 @@ import { type Tag } from "../dictionary/types.js";
 import { type Element } from "./element.js";
 import { type FileMeta } from "./file-meta.js";
 import { type Item } from "./item.js";
+import { bufferOf } from "./bytes.js";
 
 /**
  * Media Storage Directory Storage: the SOP Class a DICOMDIR declares in
@@ -158,7 +159,9 @@ const MALFORMED: OffsetValue = Object.freeze({ kind: "malformed" });
  */
 export function readOffsetValue(el: Element): OffsetValue {
   if (el.vr === "SQ" || el.length !== 4 || el.rawBytes.length !== 4) return MALFORMED;
-  const value = el.littleEndian ? el.rawBytes.readUInt32LE(0) : el.rawBytes.readUInt32BE(0);
+  const value = el.littleEndian
+    ? bufferOf(el.rawBytes).readUInt32LE(0)
+    : bufferOf(el.rawBytes).readUInt32BE(0);
   return value === 0 ? ZERO : { kind: "offset", value };
 }
 
@@ -250,7 +253,7 @@ export function directoryRecords(source: DirectorySource): DirectoryRecords {
  */
 function csValues(el: Element | undefined): readonly string[] | undefined {
   if (el === undefined) return undefined;
-  const text = stripTrailingPad(el.rawBytes.toString("latin1"));
+  const text = stripTrailingPad(bufferOf(el.rawBytes).toString("latin1"));
   return Object.freeze(text === "" ? [] : text.split("\\").map(trimSpaces));
 }
 

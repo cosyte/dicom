@@ -72,6 +72,7 @@ import {
   deidentMethodValueOverLength,
 } from "../../src/parser/warnings.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const SPECIFIC_CHARACTER_SET = "00080005" as Tag;
@@ -376,7 +377,9 @@ describe("a (0012,0063) the file encoded under another VR is replaced, and says 
       // Non-vacuity: the prior value really is on the parsed element, under the
       // VR under test, before anything is asserted about the output.
       expect(parsed.get(DEIDENT_METHOD)?.vr).toBe(vr);
-      expect(parsed.get(DEIDENT_METHOD)?.rawBytes.toString("latin1")).toContain("SMITHSON");
+      expect(bufferOf(parsed.get(DEIDENT_METHOD)?.rawBytes)?.toString("latin1")).toContain(
+        "SMITHSON",
+      );
 
       const { dataset, report } = deidentify(parsed);
       const codes = report.warnings.map((w) => w.code);
@@ -399,7 +402,9 @@ describe("a (0012,0063) the file encoded under another VR is replaced, and says 
     // Name-bearing payload, non-vacuity first.
     const parsed = buildWithPriorMethod({ vr: "SH" as VR, value: even(NAMED_PRIOR) });
     expect(NAMED_PRIOR).toContain("SMITHSON");
-    expect(parsed.get(DEIDENT_METHOD)?.rawBytes.toString("latin1")).toContain(NAMED_PRIOR);
+    expect(bufferOf(parsed.get(DEIDENT_METHOD)?.rawBytes)?.toString("latin1")).toContain(
+      NAMED_PRIOR,
+    );
 
     const warning = deidentify(parsed).report.warnings.find(
       (w) => w.code === WARNING_CODES.DICOM_DEIDENT_METHOD_NOT_LO,
@@ -543,7 +548,7 @@ describe("an over-long Value this run did not compose is written through, and SA
     expect(named.length).toBeGreaterThan(LO_VALUE_MAX_CHARS);
 
     const parsed = buildWithPriorMethod({ vr: "LO" as VR, value: even(named) });
-    expect(parsed.get(DEIDENT_METHOD)?.rawBytes.toString("latin1")).toContain(named);
+    expect(bufferOf(parsed.get(DEIDENT_METHOD)?.rawBytes)?.toString("latin1")).toContain(named);
     const { dataset, report } = deidentify(parsed);
     // The payload really does reach the output, so the warning is about bytes
     // that are actually there.
@@ -666,7 +671,7 @@ describe("an over-long Value this run did not compose is written through, and SA
         ],
       }),
     );
-    expect(parsed.get(SPECIFIC_CHARACTER_SET)?.rawBytes.toString("latin1").trim()).toBe(
+    expect(bufferOf(parsed.get(SPECIFIC_CHARACTER_SET)?.rawBytes)?.toString("latin1").trim()).toBe(
       "ISO_IR 192",
     );
 
@@ -709,7 +714,7 @@ describe("an over-long Value this run did not compose is written through, and SA
         ],
       }),
     );
-    expect(parsed.get(SPECIFIC_CHARACTER_SET)?.rawBytes.toString("latin1")).toContain(
+    expect(bufferOf(parsed.get(SPECIFIC_CHARACTER_SET)?.rawBytes)?.toString("latin1")).toContain(
       "ISO 2022 IR 100",
     );
     // Non-vacuity: the parse is clean, so this is a conformant file rather than

@@ -14,7 +14,7 @@ four typed, fail-safe views (`patient`, `study`, `series`, `image`); everything 
 its `(group,element)` tag.
 
 `@cosyte/dicom` is **metadata-first**: it reads the header, decodes typed values, and exposes pixel
-data as a raw `Buffer`. It never decodes pixels, and it is not a DIMSE/DICOMweb client. See
+data as raw bytes, a `Uint8Array`. It never decodes pixels, and it is not a DIMSE/DICOMweb client. See
 [Troubleshooting](./troubleshooting.md) for the explicit non-goals.
 
 > Every object below is **synthetic**: an invented patient ("Jane Doe"), obviously-fake UIDs and an

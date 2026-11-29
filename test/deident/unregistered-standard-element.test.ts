@@ -46,6 +46,7 @@ import {
   type BuildDicomElement,
   type BuildDicomSqElement,
 } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
@@ -196,16 +197,16 @@ describe("the root Data Set", () => {
       expect(isRegisteredTag(UNREGISTERED)).toBe(false);
       const parsed = parseDicom(build([leaf(UNREGISTERED, "LO")], ts));
       // Precondition: the element really reached the de-identifier carrying the name.
-      expect(carries(parsed.get(UNREGISTERED)?.rawBytes ?? Buffer.alloc(0), NAME_PARTS[0])).toBe(
-        true,
-      );
+      expect(
+        carries(bufferOf(parsed.get(UNREGISTERED)?.rawBytes) ?? Buffer.alloc(0), NAME_PARTS[0]),
+      ).toBe(true);
 
       const { dataset } = deidentify(parsed);
       expect(dataset.has(UNREGISTERED)).toBe(false);
 
       const out = serializeDicom(dataset);
       expect(parseDicom(out).has(UNREGISTERED)).toBe(false);
-      for (const part of NAME_PARTS) expect(carries(out, part), part).toBe(false);
+      for (const part of NAME_PARTS) expect(carries(bufferOf(out), part), part).toBe(false);
     },
   );
 
@@ -219,7 +220,8 @@ describe("the root Data Set", () => {
       const { dataset } = deidentify(parseDicom(build([leaf(REGISTERED_UNLISTED, "LO")], ts)));
       const out = serializeDicom(dataset);
       expect(parseDicom(out).has(REGISTERED_UNLISTED), ts).toBe(true);
-      for (const part of NAME_PARTS) expect(carries(out, part), `${ts}: ${part}`).toBe(true);
+      for (const part of NAME_PARTS)
+        expect(carries(bufferOf(out), part), `${ts}: ${part}`).toBe(true);
     }
   });
 });
@@ -327,7 +329,7 @@ describe("one and two Sequence Items down", () => {
 
       const out = serializeDicom(dataset);
       expect(holders(parseDicom(out, { profile: PROFILE }), UNREGISTERED)).toEqual([]);
-      for (const part of NAME_PARTS) expect(carries(out, part), part).toBe(false);
+      for (const part of NAME_PARTS) expect(carries(bufferOf(out), part), part).toBe(false);
     },
   );
 
@@ -341,7 +343,8 @@ describe("one and two Sequence Items down", () => {
         profile: PROFILE,
       });
       const out = serializeDicom(dataset);
-      for (const part of NAME_PARTS) expect(carries(out, part), `${c.label}: ${part}`).toBe(true);
+      for (const part of NAME_PARTS)
+        expect(carries(bufferOf(out), part), `${c.label}: ${part}`).toBe(true);
     }
   });
 });
@@ -361,7 +364,7 @@ describe("inside a listed SQ cleaned under CleanStructuredContent", () => {
 
     const out = serializeDicom(dataset);
     expect(holders(parseDicom(out), UNREGISTERED)).toEqual([]);
-    for (const part of NAME_PARTS) expect(carries(out, part), part).toBe(false);
+    for (const part of NAME_PARTS) expect(carries(bufferOf(out), part), part).toBe(false);
   });
 
   it("and a registered unlisted attribute in the same place, which a walk would keep, is gone too", () => {
@@ -370,7 +373,7 @@ describe("inside a listed SQ cleaned under CleanStructuredContent", () => {
     for (const part of NAME_PARTS) expect(carries(raw, part), part).toBe(true);
     const { dataset } = deidentify(parseDicom(raw), { retain: ["CleanStructuredContent"] });
     const out = serializeDicom(dataset);
-    for (const part of NAME_PARTS) expect(carries(out, part), part).toBe(false);
+    for (const part of NAME_PARTS) expect(carries(bufferOf(out), part), part).toBe(false);
   });
 });
 
@@ -381,7 +384,8 @@ describe("keyed on the tag, never on the VR", () => {
     const { dataset, report } = deidentify(parsed);
     expect(dataset.has(UNREGISTERED)).toBe(false);
     expect(report.unregisteredElementRemovalCount).toBe(1);
-    for (const part of NAME_PARTS) expect(carries(serializeDicom(dataset), part), part).toBe(false);
+    for (const part of NAME_PARTS)
+      expect(carries(bufferOf(serializeDicom(dataset)), part), part).toBe(false);
   });
 
   it("removes one read as UN under Implicit VR Little Endian", () => {
@@ -537,7 +541,8 @@ describe("past the findings cap", () => {
         .filter((el) => el.tag.startsWith("4854")),
     ).toEqual([]);
     // The last Item is far past the cap and its elements are gone from the bytes too.
-    for (const part of NAME_PARTS) expect(carries(serializeDicom(dataset), part), part).toBe(false);
+    for (const part of NAME_PARTS)
+      expect(carries(bufferOf(serializeDicom(dataset)), part), part).toBe(false);
     expect(report.warnings.filter((w) => w.code === CODE)).toHaveLength(1);
   });
 });
@@ -547,7 +552,9 @@ describe("a registered attribute Table E.1-1 does not list", () => {
     const parsed = parseDicom(build([leaf(REGISTERED_UNLISTED, "LO")]));
     const before = parsed.get(REGISTERED_UNLISTED)?.rawBytes;
     const { dataset, report } = deidentify(parsed);
-    expect(dataset.get(REGISTERED_UNLISTED)?.rawBytes.equals(before ?? Buffer.alloc(1))).toBe(true);
+    expect(
+      bufferOf(dataset.get(REGISTERED_UNLISTED)?.rawBytes)?.equals(before ?? Buffer.alloc(1)),
+    ).toBe(true);
     expect(report.unregisteredElementRemovals).toEqual([]);
     expect(report.unregisteredElementRemovalCount).toBe(0);
     expect(report.warnings).toEqual([]);
@@ -573,7 +580,7 @@ describe("masked registry families", () => {
     const after = dataset.get(tag)?.rawBytes;
     return {
       kept: after !== undefined,
-      same: after !== undefined && before !== undefined && after.equals(before),
+      same: after !== undefined && before !== undefined && bufferOf(after).equals(before),
       count: report.unregisteredElementRemovalCount,
     };
   }
@@ -599,7 +606,9 @@ describe("a registered element carried as UN", () => {
     expect(parsed.get(REGISTERED_UNLISTED)?.vr).toBe("UN");
     const before = parsed.get(REGISTERED_UNLISTED)?.rawBytes;
     const { dataset, report } = deidentify(parsed);
-    expect(dataset.get(REGISTERED_UNLISTED)?.rawBytes.equals(before ?? Buffer.alloc(1))).toBe(true);
+    expect(
+      bufferOf(dataset.get(REGISTERED_UNLISTED)?.rawBytes)?.equals(before ?? Buffer.alloc(1)),
+    ).toBe(true);
     expect(report.unregisteredElementRemovals).toEqual([]);
     expect(report.unregisteredElementRemovalCount).toBe(0);
   });
@@ -625,7 +634,8 @@ describe("an unregistered Sequence", () => {
     expect(report.unregisteredElementRemovalCount).toBe(1);
     expect(report.unauditableSequences).toEqual([]);
     expect(codes(report)).not.toContain(WARNING_CODES.DICOM_DEIDENT_SEQUENCE_NOT_AUDITABLE);
-    for (const part of NAME_PARTS) expect(carries(serializeDicom(dataset), part), part).toBe(false);
+    for (const part of NAME_PARTS)
+      expect(carries(bufferOf(serializeDicom(dataset)), part), part).toBe(false);
   });
 
   it("with no Items materialized, built through the public Element constructor, is removed the same way", () => {
@@ -663,7 +673,9 @@ describe("group lengths and group 0004 are not this rule's", () => {
     const before = parsed.get(GROUP_LENGTH)?.rawBytes;
     expect(before).toBeDefined();
     const { dataset, report } = deidentify(parsed);
-    expect(dataset.get(GROUP_LENGTH)?.rawBytes.equals(before ?? Buffer.alloc(1))).toBe(true);
+    expect(bufferOf(dataset.get(GROUP_LENGTH)?.rawBytes)?.equals(before ?? Buffer.alloc(1))).toBe(
+      true,
+    );
     expect(report.unregisteredElementRemovals).toEqual([]);
     expect(report.unregisteredElementRemovalCount).toBe(0);
   });

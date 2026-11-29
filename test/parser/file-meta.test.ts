@@ -13,6 +13,7 @@ import { parseDicom } from "../../src/parser/index.js";
 import { parsePart10Header } from "../../src/parser/part10-header.js";
 import { type ParseContext } from "../../src/parser/types.js";
 import { WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 function ctxFor(buffer: Buffer): { ctx: ParseContext; emitted: DicomParseWarning[] } {
   const emitted: DicomParseWarning[] = [];
@@ -87,10 +88,10 @@ describe("parseFileMeta - non-modeled element preservation (lossless round-trip)
     expect(extras.map((e) => e.tag)).toEqual(["00020017", "00020102"]);
     const ae = extras.find((e) => e.tag === "00020017");
     expect(ae?.vr).toBe("AE");
-    expect(ae?.value.toString("ascii")).toBe("SEND_AE ");
+    expect(bufferOf(ae?.value)?.toString("ascii")).toBe("SEND_AE ");
     const priv = extras.find((e) => e.tag === "00020102");
     expect(priv?.vr).toBe("OB");
-    expect(priv?.value.equals(Buffer.from([0xde, 0xad, 0xbe, 0xef]))).toBe(true);
+    expect(bufferOf(priv?.value)?.equals(Buffer.from([0xde, 0xad, 0xbe, 0xef]))).toBe(true);
     expect(ctx.warnings).toHaveLength(0);
   });
 

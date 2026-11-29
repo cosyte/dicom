@@ -154,6 +154,7 @@ import {
 } from "../../src/index.js";
 import { WARNING_MESSAGES } from "../../src/parser/warnings.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const IMPLICIT_LE = "1.2.840.10008.1.2";
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -463,7 +464,7 @@ describe("the PHI leak a bound would open", () => {
 
     // `true` on the refused branch, inside output stamped
     // `PatientIdentityRemoved=YES`.
-    expect(serializeDicom(dataset).includes(Buffer.from(SECRET, "ascii"))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from(SECRET, "ascii"))).toBe(false);
   });
 
   it("removes it for the RIGHT reason - a control that reds if the creator is at the root", () => {
@@ -498,7 +499,7 @@ describe("the PHI leak a bound would open", () => {
       { tag: PRIVATE_TAG, applied: "removed", reason: "unenumerable" },
     ]);
     expect(dataset.has("00090010")).toBe(true);
-    expect(serializeDicom(dataset).includes(Buffer.from(SECRET, "ascii"))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from(SECRET, "ascii"))).toBe(false);
   });
 });
 
@@ -970,7 +971,7 @@ describe("the reading is untouched, which IS the bar", () => {
     // object `origin/main` gives it, so no de-identification action can move.
     const ds = parseDicom(fixture(EXPLICIT_LE, TRAILING_ON_WIRE));
 
-    expect(ds.get("00100010")?.rawBytes.toString("latin1")).toBe(ROOT_NAME);
+    expect(bufferOf(ds.get("00100010")?.rawBytes)?.toString("latin1")).toBe(ROOT_NAME);
     expect(ds.get(TRAILING)).toBeUndefined();
     expect([...(ds.get(CARRIER)?.items?.[0]?.elements() ?? [])].map((el) => el.tag)).toEqual([
       ITEM_TAG,
@@ -985,7 +986,9 @@ describe("the reading is untouched, which IS the bar", () => {
     const { dataset, report } = deidentify(parseDicom(fixture(EXPLICIT_LE, TRAILING_ON_WIRE)));
 
     expect(report.attributes.filter((a) => a.tag === TRAILING)).toHaveLength(1);
-    expect(serializeDicom(dataset).includes(Buffer.from(TRAILING_VALUE, "ascii"))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from(TRAILING_VALUE, "ascii"))).toBe(
+      false,
+    );
   });
 
   it("reports it under a contextPath naming the item the reading put it in", () => {
@@ -1029,11 +1032,13 @@ describe("the reading is untouched, which IS the bar", () => {
     for (const sqDelta of [-2, -4, -6, -8, -10, -12, -14, -16, -18, -20, -22]) {
       const ds = parseDicom(fixture(EXPLICIT_LE, 0, sqDelta));
 
-      expect(ds.get("00100010")?.rawBytes.toString("latin1")).toBe(ROOT_NAME);
-      expect(ds.get(TRAILING)?.rawBytes.toString("latin1").trimEnd()).toBe(TRAILING_VALUE);
-      expect(ds.get(CARRIER)?.items?.[0]?.get(ITEM_TAG)?.rawBytes.toString("latin1")).toBe(
-        ITEM_VALUE,
+      expect(bufferOf(ds.get("00100010")?.rawBytes)?.toString("latin1")).toBe(ROOT_NAME);
+      expect(bufferOf(ds.get(TRAILING)?.rawBytes)?.toString("latin1").trimEnd()).toBe(
+        TRAILING_VALUE,
       );
+      expect(
+        bufferOf(ds.get(CARRIER)?.items?.[0]?.get(ITEM_TAG)?.rawBytes)?.toString("latin1"),
+      ).toBe(ITEM_VALUE);
     }
   });
 
@@ -1041,7 +1046,9 @@ describe("the reading is untouched, which IS the bar", () => {
     const { dataset, report } = deidentify(parseDicom(fixture(EXPLICIT_LE, 0, -6)));
 
     expect(report.attributes.some((a) => a.tag === TRAILING)).toBe(true);
-    expect(serializeDicom(dataset).includes(Buffer.from(TRAILING_VALUE, "ascii"))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from(TRAILING_VALUE, "ascii"))).toBe(
+      false,
+    );
   });
 
   it("still refuses an item declaring past the end of the buffer", () => {
@@ -1134,7 +1141,7 @@ describe("where it deliberately says nothing", () => {
     // change; `dicom#50`'s behavior is the pin.
     const ds = parseDicom(fixture(IMPLICIT_LE, TRAILING_ON_WIRE));
 
-    expect(ds.get(TRAILING)?.rawBytes.toString("latin1").trimEnd()).toBe(TRAILING_VALUE);
+    expect(bufferOf(ds.get(TRAILING)?.rawBytes)?.toString("latin1").trimEnd()).toBe(TRAILING_VALUE);
     expect(ds.warnings.map((w) => w.code)).toContain(WARNING_CODES.DICOM_SQ_NOT_DESCENDED);
     expect(ds.warnings.map((w) => w.code)).not.toContain(
       WARNING_CODES.DICOM_ITEM_CROSSES_SEQUENCE_END,
@@ -1230,9 +1237,9 @@ describe("no-loss controls (green on base by design)", () => {
   it("leaves a well-formed defined-length SQ exactly as it was", () => {
     const ds = parseDicom(fixture(EXPLICIT_LE, 0));
 
-    expect(ds.get(TRAILING)?.rawBytes.toString("latin1").trimEnd()).toBe(TRAILING_VALUE);
+    expect(bufferOf(ds.get(TRAILING)?.rawBytes)?.toString("latin1").trimEnd()).toBe(TRAILING_VALUE);
     expect(ds.get(CARRIER)?.items).toHaveLength(1);
-    expect(ds.get(CARRIER)?.items?.[0]?.get(ITEM_TAG)?.rawBytes.toString("latin1")).toBe(
+    expect(bufferOf(ds.get(CARRIER)?.items?.[0]?.get(ITEM_TAG)?.rawBytes)?.toString("latin1")).toBe(
       ITEM_VALUE,
     );
     expect(ds.warnings).toHaveLength(0);
@@ -1257,8 +1264,8 @@ describe("no-loss controls (green on base by design)", () => {
       }),
     );
 
-    expect(ds.get(TRAILING)?.rawBytes.toString("latin1").trimEnd()).toBe(TRAILING_VALUE);
-    expect(ds.get(CARRIER)?.items?.[0]?.get(ITEM_TAG)?.rawBytes.toString("latin1")).toBe(
+    expect(bufferOf(ds.get(TRAILING)?.rawBytes)?.toString("latin1").trimEnd()).toBe(TRAILING_VALUE);
+    expect(bufferOf(ds.get(CARRIER)?.items?.[0]?.get(ITEM_TAG)?.rawBytes)?.toString("latin1")).toBe(
       ITEM_VALUE,
     );
     // An item ending exactly at the sequence's declared end is conformant, and
@@ -1283,8 +1290,8 @@ describe("no-loss controls (green on base by design)", () => {
       }),
     );
 
-    expect(ds.get(TRAILING)?.rawBytes.toString("latin1").trimEnd()).toBe(TRAILING_VALUE);
-    expect(ds.get(CARRIER)?.items?.[0]?.get(ITEM_TAG)?.rawBytes.toString("latin1")).toBe(
+    expect(bufferOf(ds.get(TRAILING)?.rawBytes)?.toString("latin1").trimEnd()).toBe(TRAILING_VALUE);
+    expect(bufferOf(ds.get(CARRIER)?.items?.[0]?.get(ITEM_TAG)?.rawBytes)?.toString("latin1")).toBe(
       ITEM_VALUE,
     );
     expect(ds.warnings.map((w) => w.code)).not.toContain(
@@ -1321,11 +1328,9 @@ describe("no-loss controls (green on base by design)", () => {
 
     expect(ds.warnings).toHaveLength(0);
     expect(
-      ds
-        .get(CARRIER)
-        ?.items?.[0]?.get("00081140")
-        ?.items?.[0]?.get(ITEM_TAG)
-        ?.rawBytes.toString("latin1"),
+      bufferOf(
+        ds.get(CARRIER)?.items?.[0]?.get("00081140")?.items?.[0]?.get(ITEM_TAG)?.rawBytes,
+      )?.toString("latin1"),
     ).toBe(ITEM_VALUE);
   });
 });

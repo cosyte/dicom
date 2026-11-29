@@ -31,14 +31,15 @@ import { parseDicom, serializeDicom } from "../../src/index.js";
 import { propertyRun } from "../_helpers/property.js";
 
 import { encodeModel, recoverableInput, wellFormedModel } from "./_arbitraries.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 /** Read the bytes leniently and write them back, in the latin1 wire form. */
 function normalize(wire: string): string {
-  return serializeDicom(parseDicom(Buffer.from(wire, "latin1"))).toString("latin1");
+  return bufferOf(serializeDicom(parseDicom(Buffer.from(wire, "latin1")))).toString("latin1");
 }
 
 /** Whether the normalizer accepts the bytes: neither the parser nor the writer refuses them. */
-function normalizes(bytes: Buffer): boolean {
+function normalizes(bytes: Uint8Array): boolean {
   try {
     serializeDicom(parseDicom(bytes));
     return true;
@@ -51,7 +52,7 @@ describe("dicom conformance: idempotent normalize (write(read(x)) is a fixed poi
   it("re-normalizing a written well-formed file changes no byte", () => {
     const { seed } = propertyRun("idempotent normalize: well-formed files");
     idempotentNormalizeProperty<string>({
-      arbitrary: wellFormedModel().map((model) => encodeModel(model).toString("latin1")),
+      arbitrary: wellFormedModel().map((model) => bufferOf(encodeModel(model)).toString("latin1")),
       normalize,
       seed,
     });
@@ -62,7 +63,7 @@ describe("dicom conformance: idempotent normalize (write(read(x)) is a fixed poi
     idempotentNormalizeProperty<string>({
       arbitrary: recoverableInput()
         .filter(normalizes)
-        .map((bytes) => bytes.toString("latin1")),
+        .map((bytes) => bufferOf(bytes).toString("latin1")),
       normalize,
       seed,
     });

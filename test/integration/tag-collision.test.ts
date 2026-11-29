@@ -58,6 +58,7 @@ import { DicomParseError, WARNING_CODES, parseDicom } from "../../src/index.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import { strict as strictProfile } from "../../src/profiles/index.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const IMPLICIT_LE = "1.2.840.10008.1.2";
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -108,8 +109,8 @@ describe("a Data Set that holds one tag twice", () => {
     // The reading is unchanged and is asserted, not assumed: last wins, and the
     // first element's value is not anywhere in the object.
     const survivor = ds.get(PATIENT_ID);
-    expect(survivor?.rawBytes.toString("latin1")).toBe(val(SECOND).toString("latin1"));
-    expect([...ds.elements()].map((el) => el.rawBytes.toString("latin1"))).not.toContain(
+    expect(bufferOf(survivor?.rawBytes)?.toString("latin1")).toBe(val(SECOND).toString("latin1"));
+    expect([...ds.elements()].map((el) => bufferOf(el.rawBytes).toString("latin1"))).not.toContain(
       val(FIRST).toString("latin1"),
     );
 
@@ -132,7 +133,9 @@ describe("a Data Set that holds one tag twice", () => {
       }),
     );
     expect(collisions(ds)).toBe(0);
-    expect(ds.get(PATIENT_ID)?.rawBytes.toString("latin1")).toBe(val(FIRST).toString("latin1"));
+    expect(bufferOf(ds.get(PATIENT_ID)?.rawBytes)?.toString("latin1")).toBe(
+      val(FIRST).toString("latin1"),
+    );
   });
 
   it("the count follows the file: three collisions on one tag report three times", () => {
@@ -181,7 +184,9 @@ describe("a Data Set that holds one tag twice", () => {
     );
     expect(collisions(ds)).toBe(1);
     const item = ds.get(CONTENT_SEQUENCE)?.items?.[0];
-    expect(item?.get(PATIENT_ID)?.rawBytes.toString("latin1")).toBe(val(SECOND).toString("latin1"));
+    expect(bufferOf(item?.get(PATIENT_ID)?.rawBytes)?.toString("latin1")).toBe(
+      val(SECOND).toString("latin1"),
+    );
     const warning = ds.warnings.find(
       (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_TAG_IN_DATA_SET,
     );
@@ -244,7 +249,7 @@ describe("the collision an under-declared length produces, which is the ordinary
       // some warning exists somewhere.
       const honest = parseDicom(ejectFixture(ts, 0, 0));
       expect(collisions(honest)).toBe(0);
-      expect(honest.get(PATIENT_ID)?.rawBytes.toString("latin1")).toBe(
+      expect(bufferOf(honest.get(PATIENT_ID)?.rawBytes)?.toString("latin1")).toBe(
         val(FIRST).toString("latin1"),
       );
       expect(honest.get(CONTENT_SEQUENCE)?.items?.[0]?.get(PATIENT_ID)).toBeDefined();
@@ -253,7 +258,7 @@ describe("the collision an under-declared length produces, which is the ordinary
       expect(collisions(lying)).toBe(1);
       // The substitution itself, unchanged by this change: the root now reads the
       // Item's value. What is new is that the object says so.
-      expect(lying.get(PATIENT_ID)?.rawBytes.toString("latin1")).toBe(
+      expect(bufferOf(lying.get(PATIENT_ID)?.rawBytes)?.toString("latin1")).toBe(
         val(SECOND).toString("latin1"),
       );
       const warning = lying.warnings.find(
@@ -312,7 +317,7 @@ describe("the collision an under-declared length produces, which is the ordinary
     const survivor = lying.get(CONTENT_SEQUENCE);
     expect(survivor?.vr).toBe("LO");
     expect(survivor?.items).toBeUndefined();
-    expect(survivor?.rawBytes.toString("latin1")).toBe(
+    expect(bufferOf(survivor?.rawBytes)?.toString("latin1")).toBe(
       val("EJECTED-OVER-THE-SQ").toString("latin1"),
     );
   });
@@ -396,11 +401,15 @@ describe("the diagnostic itself", () => {
       (el) => el.byteOffset === warning?.position.byteOffset,
     );
     expect(rootMatches.map((el) => el.tag)).toStrictEqual(["00080008"]);
-    expect(rootMatches[0]?.rawBytes.toString("latin1")).toBe(val("ORIGINAL").toString("latin1"));
+    expect(bufferOf(rootMatches[0]?.rawBytes)?.toString("latin1")).toBe(
+      val("ORIGINAL").toString("latin1"),
+    );
     // The element actually destroyed is inside the item, under a different tag.
     const item = collided.get(CONTENT_SEQUENCE)?.items?.[0];
     expect(item?.get(PATIENT_ID)?.byteOffset).toBe(warning?.position.byteOffset);
-    expect(item?.get(PATIENT_ID)?.rawBytes.toString("latin1")).toBe(val(SECOND).toString("latin1"));
+    expect(bufferOf(item?.get(PATIENT_ID)?.rawBytes)?.toString("latin1")).toBe(
+      val(SECOND).toString("latin1"),
+    );
     expect(warning?.position.contextPath).toBeUndefined();
   });
 
@@ -459,7 +468,7 @@ describe("the diagnostic itself", () => {
 
     // Nothing was lost on that file: the sequence was not descended, so both
     // values are still in the object as bytes.
-    const raw = ds.get(CONTENT_SEQUENCE)?.rawBytes.toString("latin1") ?? "";
+    const raw = bufferOf(ds.get(CONTENT_SEQUENCE)?.rawBytes)?.toString("latin1") ?? "";
     expect(raw).toContain(FIRST);
     expect(raw).toContain(SECOND);
     expect(ds.get(CONTENT_SEQUENCE)?.items).toBeUndefined();

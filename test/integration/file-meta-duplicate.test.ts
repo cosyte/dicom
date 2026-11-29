@@ -54,6 +54,7 @@ import { DicomParseError, WARNING_CODES, parseDicom, serializeDicom } from "../.
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import { WARNING_MESSAGES, duplicateFileMetaElement } from "../../src/parser/warnings.js";
 import { buildDicom, type BuildDicomElement } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const IMPLICIT_LE = "1.2.840.10008.1.2";
@@ -143,9 +144,9 @@ describe("a File Meta group that carries one modeled (0002,xxxx) tag twice", () 
     // never asks it for a second copy and `extraElements` excludes the tag.
     const residue = (ds.fileMeta?.extraElements ?? []).map((e) => e.tag);
     expect(residue).not.toContain(TS_UID);
-    expect((ds.fileMeta?.extraElements ?? []).map((e) => e.value.toString("latin1"))).not.toContain(
-      val(IMPLICIT_LE).toString("latin1"),
-    );
+    expect(
+      (ds.fileMeta?.extraElements ?? []).map((e) => bufferOf(e.value).toString("latin1")),
+    ).not.toContain(val(IMPLICIT_LE).toString("latin1"));
   });
 
   it("the stakes: only the ORDER of two Transfer Syntax UIDs decides how the whole dataset reads", () => {
@@ -156,7 +157,7 @@ describe("a File Meta group that carries one modeled (0002,xxxx) tag twice", () 
 
     const read = (buf: Buffer): string | null => {
       try {
-        return parseDicom(buf).get(PATIENT_NAME)?.rawBytes.toString("latin1") ?? null;
+        return bufferOf(parseDicom(buf).get(PATIENT_NAME)?.rawBytes)?.toString("latin1") ?? null;
       } catch {
         return null;
       }
@@ -194,7 +195,7 @@ describe("a File Meta group that carries one modeled (0002,xxxx) tag twice", () 
     // "silent" is "nothing was dropped" and not "the check missed it".
     const kept = (ds.fileMeta?.extraElements ?? [])
       .filter((e) => e.tag === PRIVATE_INFORMATION)
-      .map((e) => e.value.toString("latin1"));
+      .map((e) => bufferOf(e.value).toString("latin1"));
     expect(kept).toEqual([first.toString("latin1"), second.toString("latin1")]);
   });
 
@@ -213,7 +214,7 @@ describe("a File Meta group that carries one modeled (0002,xxxx) tag twice", () 
 
     const kept = (again.fileMeta?.extraElements ?? [])
       .filter((e) => e.tag === PRIVATE_INFORMATION)
-      .map((e) => e.value.toString("latin1"));
+      .map((e) => bufferOf(e.value).toString("latin1"));
     expect(kept).toEqual([first.toString("latin1"), second.toString("latin1")]);
     expect(fmDuplicates(again.warnings)).toHaveLength(0);
   });
@@ -333,7 +334,7 @@ describe("the warning MESSAGE is not itself a PHI surface", () => {
     // element that is dropped, and in the dataset. `dicom#55`'s pinning test asserted
     // an absence over a payload with no name in it and proved nothing.
     expect(dropped.toString("latin1")).toContain("SMITHSON");
-    expect(ds.get(PATIENT_NAME)?.rawBytes.toString("latin1")).toContain("SMITHSON");
+    expect(bufferOf(ds.get(PATIENT_NAME)?.rawBytes)?.toString("latin1")).toContain("SMITHSON");
 
     const warning = ds.warnings.find(
       (w) => w.code === WARNING_CODES.DICOM_DUPLICATE_FILE_META_ELEMENT,

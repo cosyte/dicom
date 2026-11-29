@@ -35,6 +35,7 @@ import {
   type BuildDicomSqElement,
 } from "../_helpers/build-dicom.js";
 import { SEED_CORPUS } from "../property/_seed-corpus.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -224,7 +225,7 @@ function roundTrip(
   const out = serializeDicom(fromDicomJson(json, { fileMeta, sequenceLength }), {
     normalize: true,
   });
-  return { json, out };
+  return { json, out: bufferOf(out) };
 }
 
 function refusalOf(fn: () => unknown): string | undefined {
@@ -351,7 +352,9 @@ describe("Part 10 to JSON to Part 10 is byte-identical", () => {
       resolveBulkData: (uri) => store.get(uri),
     });
     expect(
-      serializeDicom(back, { normalize: true }).equals(serializeDicom(ds, { normalize: true })),
+      bufferOf(serializeDicom(back, { normalize: true })).equals(
+        serializeDicom(ds, { normalize: true }),
+      ),
     ).toBe(true);
     expect(refusalOf(() => fromDicomJson(json, { fileMeta: ds.fileMeta as FileMeta }))).toBe(
       DICOM_JSON_ERROR_CODES.DICOM_JSON_BULK_DATA_UNRESOLVED,
@@ -419,7 +422,7 @@ describe("the fuzz seed corpus round trip", () => {
     let written: Buffer;
     try {
       ds = parseDicom(seed.bytes);
-      written = serializeDicom(ds, { normalize: true });
+      written = bufferOf(serializeDicom(ds, { normalize: true }));
     } catch {
       outcomes[seed.name] = "not-written";
       continue;
@@ -644,7 +647,7 @@ describe("fromDicomJson with no options", () => {
   it("writes the same bytes as an empty options object", () => {
     const json = { "00100020": { vr: "LO", Value: ["SYN-000123"] } } as const;
     expect(
-      serializeDicom(fromDicomJson(json), { normalize: true }).equals(
+      bufferOf(serializeDicom(fromDicomJson(json), { normalize: true })).equals(
         serializeDicom(fromDicomJson(json, {}), { normalize: true }),
       ),
     ).toBe(true);

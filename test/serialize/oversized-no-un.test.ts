@@ -39,6 +39,7 @@ import {
 } from "../../src/index.js";
 import { Element } from "../../src/dataset/element.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -151,7 +152,7 @@ describe("DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR: a value past 65,534 bytes where
     it(`${name}: a Private Creator of exactly 65,534 bytes keeps LO and the short form`, () => {
       const back = parseDicom(serializeDicom(parseDicom(longCreator(ts, 65_534))));
       expect(back.get(PRIVATE_CREATOR)?.vr).toBe("LO");
-      expect(back.get(PRIVATE_CREATOR)?.rawBytes.equals(markerValue(65_534))).toBe(true);
+      expect(bufferOf(back.get(PRIVATE_CREATOR)?.rawBytes)?.equals(markerValue(65_534))).toBe(true);
     });
 
     it(`${name}: an over-long private element that is not a creator is still written as UN`, () => {
@@ -177,7 +178,9 @@ describe("DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR: a value past 65,534 bytes where
       const back = parseDicom(out).get(STUDY_DESCRIPTION);
       expect(back?.vr).toBe("UN");
       expect(back?.rawBytes.length).toBe(65_536);
-      expect(back?.rawBytes.subarray(0, 65_535).equals(Buffer.alloc(65_535, 0x41))).toBe(true);
+      expect(bufferOf(back?.rawBytes.subarray(0, 65_535))?.equals(Buffer.alloc(65_535, 0x41))).toBe(
+        true,
+      );
     });
   }
 

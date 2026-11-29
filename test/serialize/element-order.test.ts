@@ -41,6 +41,7 @@ import {
   type BuildDicomOptions,
   type BuildDicomSqElement,
 } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -339,7 +340,7 @@ describe("the root Data Set is emitted in ascending order", () => {
     expect(isAscending(tagsOf(ds))).toBe(false);
     const back = parseDicom(serializeDicom(ds, { normalize: true }));
     expect(tagsOf(back)).toEqual(["00080016", "00080060", "00100020", "00200013"]);
-    expect(back.get("00080016")?.rawBytes.equals(value)).toBe(true);
+    expect(bufferOf(back.get("00080016")?.rawBytes)?.equals(value)).toBe(true);
   });
 
   it.each(ALL_TS)("the elements deidentify() inserted, under %s", (ts) => {
@@ -425,7 +426,7 @@ describe("every Item's Data Set is emitted ascending, at every depth up to the b
     expect(inner.cp246Promoted).not.toBe(true);
     expect(inner.items?.length).toBe(1);
 
-    const out = serializeDicom(src, { normalize: true });
+    const out = bufferOf(serializeDicom(src, { normalize: true }));
     for (const back of [parseDicom(out), parseDicom(out, { profile: ACME_SQ_PROFILE })]) {
       expect(tagsOf(back.get(CONTENT_SEQ)?.items?.[0])).toEqual([
         "00080100",
@@ -497,7 +498,7 @@ describe("Items keep their source order", () => {
     );
     const back = parseDicom(serializeDicom(src, { normalize: true }));
     const code = (d: Dataset | undefined): string | undefined =>
-      d?.get("00080100")?.rawBytes.toString("latin1").trimEnd();
+      bufferOf(d?.get("00080100")?.rawBytes)?.toString("latin1").trimEnd();
 
     const items = back.get(CONTENT_SEQ)?.items ?? [];
     expect(items.map(code)).toEqual(["ITEM_0", "ITEM_1", "ITEM_2"]);
@@ -538,8 +539,8 @@ function expectSameContent(a: Dataset, b: Dataset, path: string): void {
         );
       });
     } else {
-      expect(eb.rawBytes.toString("hex"), `${path}/${tag}: value bytes`).toBe(
-        ea.rawBytes.toString("hex"),
+      expect(bufferOf(eb.rawBytes).toString("hex"), `${path}/${tag}: value bytes`).toBe(
+        bufferOf(ea.rawBytes).toString("hex"),
       );
     }
   }
@@ -585,7 +586,7 @@ describe("an out-of-order source is emitted ascending with nothing dropped, adde
     );
     expect(dataSetsOf(src).filter((d) => isAscending(d.tags))).toEqual([]);
 
-    const out = serializeDicom(src, { normalize: true });
+    const out = bufferOf(serializeDicom(src, { normalize: true }));
     const back = parseDicom(out);
     expect(dataSetsOf(back).filter((d) => !isAscending(d.tags))).toEqual([]);
     expectSameContent(src, back, "root");
@@ -621,7 +622,7 @@ describe("an out-of-order source is emitted ascending with nothing dropped, adde
       parseDicom(serializeDicom(src, { normalize: true })).get(CONTENT_SEQ),
       "read back",
     );
-    expect(after.rawBytes.equals(before.rawBytes)).toBe(true);
+    expect(bufferOf(after.rawBytes).equals(before.rawBytes)).toBe(true);
   });
 
   it("a level the reader rolled back at the bound keeps its value bytes, and the levels above it are ordered, under Implicit VR LE", () => {
@@ -655,7 +656,7 @@ describe("an out-of-order source is emitted ascending with nothing dropped, adde
     expect(dataSetsOf(src).filter((d) => d.depth > 0 && isAscending(d.tags))).toEqual([]);
 
     const back = parseDicom(serializeDicom(src, { normalize: true }));
-    expect(level64(back).rawBytes.equals(level64(src).rawBytes)).toBe(true);
+    expect(bufferOf(level64(back).rawBytes).equals(level64(src).rawBytes)).toBe(true);
     const sets = dataSetsOf(back);
     expect(Math.max(...sets.map((d) => d.depth))).toBe(NESTING_DEPTH_LIMIT - 1);
     expect(sets.filter((d) => !isAscending(d.tags))).toEqual([]);
@@ -747,8 +748,8 @@ describe("an out-of-order source is emitted ascending with nothing dropped, adde
           trailingBytes: trailing,
         }),
       );
-      const out = serializeDicom(src, { normalize: true });
-      expect(bodyOf(out, ts).subarray(-trailing.length).equals(trailing)).toBe(true);
+      const out = bufferOf(serializeDicom(src, { normalize: true }));
+      expect(bodyOf(bufferOf(out), ts).subarray(-trailing.length).equals(trailing)).toBe(true);
       expectSameContent(src, parseDicom(out), "root");
     },
   );
@@ -787,8 +788,8 @@ describe("an already-ascending source is re-emitted byte-identical after File Me
         },
       ],
     });
-    const out = serializeDicom(parseDicom(buf), { normalize: true });
-    expect(bodyOf(out, TS_EXPLICIT_LE).equals(bodyOf(buf, TS_EXPLICIT_LE))).toBe(true);
+    const out = bufferOf(serializeDicom(parseDicom(buf), { normalize: true }));
+    expect(bodyOf(bufferOf(out), TS_EXPLICIT_LE).equals(bodyOf(buf, TS_EXPLICIT_LE))).toBe(true);
   });
 
   it("Implicit VR LE with a defined-length Sequence", () => {
@@ -813,8 +814,8 @@ describe("an already-ascending source is re-emitted byte-identical after File Me
         },
       ],
     });
-    const out = serializeDicom(parseDicom(buf), { normalize: true });
-    expect(bodyOf(out, TS_IMPLICIT_LE).equals(bodyOf(buf, TS_IMPLICIT_LE))).toBe(true);
+    const out = bufferOf(serializeDicom(parseDicom(buf), { normalize: true }));
+    expect(bodyOf(bufferOf(out), TS_IMPLICIT_LE).equals(bodyOf(buf, TS_IMPLICIT_LE))).toBe(true);
   });
 
   it("Implicit VR LE with a private Sequence a Profile resolved inside an Item", () => {
@@ -823,8 +824,8 @@ describe("an already-ascending source is re-emitted byte-identical after File Me
     const inner = must(src.get(CONTENT_SEQ)?.items?.[0]?.get(PRIVATE_SQ), "private Sequence");
     expect(inner.cp246Promoted).not.toBe(true);
     expect(inner.items?.length).toBe(1);
-    const out = serializeDicom(src, { normalize: true });
-    expect(bodyOf(out, TS_IMPLICIT_LE).equals(bodyOf(buf, TS_IMPLICIT_LE))).toBe(true);
+    const out = bufferOf(serializeDicom(src, { normalize: true }));
+    expect(bodyOf(bufferOf(out), TS_IMPLICIT_LE).equals(bodyOf(buf, TS_IMPLICIT_LE))).toBe(true);
   });
 });
 
@@ -856,9 +857,9 @@ describe("a tag an Item carries twice is kept twice", () => {
         }),
       );
       const survivor = (ds: Dataset): string | undefined =>
-        ds.get(CONTENT_SEQ)?.items?.[0]?.get("00100020")?.rawBytes.toString("latin1");
-      const out = serializeDicom(src, { normalize: true });
-      const body = bodyOf(out, ts);
+        bufferOf(ds.get(CONTENT_SEQ)?.items?.[0]?.get("00100020")?.rawBytes)?.toString("latin1");
+      const out = bufferOf(serializeDicom(src, { normalize: true }));
+      const body = bodyOf(bufferOf(out), ts);
       const first = body.indexOf(Buffer.from("DUP-FIRST", "latin1"));
       const last = body.indexOf(Buffer.from("DUP-LAST", "latin1"));
       const code = body.indexOf(Buffer.from("CODE", "latin1"));
@@ -893,7 +894,9 @@ describe("a tag an Item carries twice is kept twice", () => {
       );
       const src = parseDicom(buildDicom({ transferSyntax: ts, elements: [], trailingBytes: span }));
       expect(src.get(CONTENT_SEQ)?.items?.[0]?.get(CONTENT_SEQ)?.items?.length).toBe(1);
-      expect(bodyOf(serializeDicom(src, { normalize: true }), ts).equals(span)).toBe(true);
+      expect(bodyOf(bufferOf(serializeDicom(src, { normalize: true })), ts).equals(span)).toBe(
+        true,
+      );
     },
   );
 });
@@ -914,7 +917,7 @@ describe("a Sequence whose Item stream cannot be walked to its end is emitted un
     const ds = handDataset(ts, [sq.el]);
     let out: Buffer | undefined;
     expect(() => {
-      out = serializeDicom(ds, { normalize: true });
+      out = bufferOf(serializeDicom(ds, { normalize: true }));
     }).not.toThrow();
     return bodyOf(must(out, "output"), ts);
   }
@@ -1072,9 +1075,9 @@ describe("a value whose on-wire VR is not SQ is emitted unchanged", () => {
       }),
     );
     const before = must(src.get("7FE00010"), "pixel data").rawBytes;
-    const out = serializeDicom(src, { normalize: true });
+    const out = bufferOf(serializeDicom(src, { normalize: true }));
     expect(tagsOf(parseDicom(out))).toEqual(["00080060", "7FE00010"]);
-    const body = bodyOf(out, ts);
+    const body = bodyOf(bufferOf(out), ts);
     expect(body.subarray(body.length - before.length).equals(before)).toBe(true);
   });
 
@@ -1091,7 +1094,7 @@ describe("a value whose on-wire VR is not SQ is emitted unchanged", () => {
     expect(promoted.cp246Promoted).toBe(true);
     const back = parseDicom(serializeDicom(src, { normalize: true }));
     const reread = must(back.get(PRIVATE_TAG), "promoted element read back");
-    expect(reread.rawBytes.equals(promoted.rawBytes)).toBe(true);
+    expect(bufferOf(reread.rawBytes).equals(promoted.rawBytes)).toBe(true);
     // Its Item is still in source order: the writer did not open it.
     expect(tagsOf(reread.items?.[0])).toEqual(["0040A040", "00080100"]);
     expect(tagsOf(back)).toEqual([PRIVATE_TAG, "00100020"]);
@@ -1118,13 +1121,13 @@ describe("a value whose on-wire VR is not SQ is emitted unchanged", () => {
         }),
       );
       const before = must(src.get(CONTENT_SEQ)?.items?.[0]?.get(PRIVATE_TAG), "nested UN");
-      const out = serializeDicom(src, { normalize: true });
-      expect(bodyOf(out, ts).includes(un)).toBe(true);
+      const out = bufferOf(serializeDicom(src, { normalize: true }));
+      expect(bodyOf(bufferOf(out), ts).includes(un)).toBe(true);
       const back = parseDicom(out);
       const outerItem = back.get(CONTENT_SEQ)?.items?.[0];
       expect(tagsOf(outerItem)).toEqual(["00080100", PRIVATE_TAG, "0040A040"]);
       const after = must(outerItem?.get(PRIVATE_TAG), "nested UN read back");
-      expect(after.rawBytes.equals(before.rawBytes)).toBe(true);
+      expect(bufferOf(after.rawBytes).equals(before.rawBytes)).toBe(true);
       expect(tagsOf(after.items?.[0])).toEqual(["0040A040", "00080100"]);
     },
   );
@@ -1147,8 +1150,8 @@ describe("a value whose on-wire VR is not SQ is emitted unchanged", () => {
         }),
       );
       expect(src.get(PRIVATE_TAG)?.vr).toBe("UN");
-      const out = serializeDicom(src, { normalize: true });
-      expect(bodyOf(out, ts).subarray(-opaque.length).equals(opaque)).toBe(true);
+      const out = bufferOf(serializeDicom(src, { normalize: true }));
+      expect(bodyOf(bufferOf(out), ts).subarray(-opaque.length).equals(opaque)).toBe(true);
       const back = parseDicom(out);
       expect(tagsOf(back)).toEqual(["00100020", PRIVATE_TAG]);
       expectSameContent(src, back, "root");
@@ -1178,8 +1181,8 @@ describe("nothing the parsed items carry beyond rawBytes is emitted", () => {
     // The bytes are out of order and carry every other element the model holds.
     const cleanItem = wireItem(w, outOfOrderBody(w, "CODE"));
     const leaky = sqElement(ts, CONTENT_SEQ, wireSq(w, CONTENT_SEQ, cleanItem), false, [leakyItem]);
-    const out = serializeDicom(handDataset(ts, [leaky]), { normalize: true });
-    const body = bodyOf(out, ts);
+    const out = bufferOf(serializeDicom(handDataset(ts, [leaky]), { normalize: true }));
+    const body = bodyOf(bufferOf(out), ts);
     expect(body.includes(Buffer.from(CANARY, "latin1"))).toBe(false);
     // The model disagrees with the bytes, so the Item is emitted as its bytes read.
     expect(tagsOf(parseDicom(out).get(CONTENT_SEQ)?.items?.[0])).toEqual(["0040A040", "00080100"]);
@@ -1191,7 +1194,10 @@ describe("nothing the parsed items carry beyond rawBytes is emitted", () => {
     );
     const renamedSpan = wireSq(w, CONTENT_SEQ, otherName);
     const renamed = sqElement(ts, CONTENT_SEQ, renamedSpan, false, [leakyItem]);
-    const renamedBody = bodyOf(serializeDicom(handDataset(ts, [renamed]), { normalize: true }), ts);
+    const renamedBody = bodyOf(
+      bufferOf(serializeDicom(handDataset(ts, [renamed]), { normalize: true })),
+      ts,
+    );
     expect(renamedBody.includes(Buffer.from(CANARY, "latin1"))).toBe(false);
     expect(renamedBody.equals(renamedSpan)).toBe(true);
 
@@ -1206,7 +1212,10 @@ describe("nothing the parsed items carry beyond rawBytes is emitted", () => {
       itemOf([leaf(w, "0040A040", "CS", pad("TEXT")), leaf(w, "00080100", "SH", pad("CODE"))]),
       extraItem,
     ]);
-    const extraBody = bodyOf(serializeDicom(handDataset(ts, [extra]), { normalize: true }), ts);
+    const extraBody = bodyOf(
+      bufferOf(serializeDicom(handDataset(ts, [extra]), { normalize: true })),
+      ts,
+    );
     expect(extraBody.includes(Buffer.from(CANARY, "latin1"))).toBe(false);
     expect(extraBody.equals(cleanSpan)).toBe(true);
 
@@ -1218,7 +1227,10 @@ describe("nothing the parsed items carry beyond rawBytes is emitted", () => {
     const carried = sqElement(ts, CONTENT_SEQ, wireSq(w, CONTENT_SEQ, carriedItem), false, [
       leakyItem,
     ]);
-    const controlBody = bodyOf(serializeDicom(handDataset(ts, [carried]), { normalize: true }), ts);
+    const controlBody = bodyOf(
+      bufferOf(serializeDicom(handDataset(ts, [carried]), { normalize: true })),
+      ts,
+    );
     expect(controlBody.includes(Buffer.from(CANARY, "latin1"))).toBe(true);
   });
 });
@@ -1306,7 +1318,7 @@ describe("Sequence bytes nested past NESTING_DEPTH_LIMIT", () => {
     const el = deepModel(span, unit, undefinedLength);
     let out: Buffer | undefined;
     expect(() => {
-      out = serializeDicom(handDataset(TS_EXPLICIT_LE, [el]), { normalize: true });
+      out = bufferOf(serializeDicom(handDataset(TS_EXPLICIT_LE, [el]), { normalize: true }));
     }).not.toThrow();
     const body = bodyOf(must(out, "output"), TS_EXPLICIT_LE);
     expect(body.length).toBe(span.length);
@@ -1335,7 +1347,7 @@ describe("Sequence bytes nested past NESTING_DEPTH_LIMIT", () => {
 function snapshotOf(ds: Dataset, path = "root"): string[] {
   const out: string[] = [];
   for (const el of ds.elements()) {
-    out.push(`${path}/${el.tag}=${el.rawBytes.toString("hex")}`);
+    out.push(`${path}/${el.tag}=${bufferOf(el.rawBytes).toString("hex")}`);
     (el.items ?? []).forEach((item, i) => {
       out.push(...snapshotOf(item, `${path}/${el.tag}[${String(i)}]`));
     });
@@ -1377,7 +1389,7 @@ describe("the input Dataset is left unchanged", () => {
       }),
     );
     const before = snapshotOf(src);
-    const out = serializeDicom(src, { normalize: true });
+    const out = bufferOf(serializeDicom(src, { normalize: true }));
     // The output did re-order, so the call exercised the path that could mutate.
     expect(dataSetsOf(parseDicom(out)).filter((d) => !isAscending(d.tags))).toEqual([]);
     expect(snapshotOf(src)).toEqual(before);

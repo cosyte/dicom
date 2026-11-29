@@ -33,6 +33,7 @@ import {
   type BuildDicomElement,
   type BuildDicomSqItem,
 } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
 
@@ -216,8 +217,8 @@ function run(buf: Buffer, options: DeidentifyOptions): Outcome {
     unenumerable: report.unenumerablePrivateRemovals.map((removal) => removal.tag),
     warningCodes: report.warnings.map((warning) => warning.code),
     warningMessages: report.warnings.map((warning) => warning.message),
-    bytes: serializeDicom(dataset),
-    value: (tag: string): Buffer | undefined => dataset.get(tag)?.rawBytes,
+    bytes: bufferOf(serializeDicom(dataset)),
+    value: (tag: string): Buffer | undefined => bufferOf(dataset.get(tag)?.rawBytes),
   };
 }
 

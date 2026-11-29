@@ -52,6 +52,7 @@ import {
   urValueField,
 } from "../fixtures/encapsulated/objects.js";
 import { JPIP_SET } from "../_helpers/ps35-section-a4.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 /** Section A.6 and section A.11: the Data Set is Explicit VR LE. */
 const EXPLICIT_PAIR: readonly string[] = ["1.2.840.10008.1.2.4.94", "1.2.840.10008.1.2.4.204"];
@@ -174,7 +175,7 @@ describe("Pixel Data Provider URL (0028,7FE0) is surfaced exactly as the file ca
     const el = parseDicom(jpipObject({ transferSyntax: uid })).get(PIXEL_DATA_PROVIDER_URL_TAG);
     expect(el?.vr).toBe("UR");
     // Byte-identical to the Value Field the fixture wrote, as inflated for the Deflate pair.
-    expect(el?.rawBytes.equals(urValueField(DEFAULT_PROVIDER_URL))).toBe(true);
+    expect(bufferOf(el?.rawBytes)?.equals(urValueField(DEFAULT_PROVIDER_URL))).toBe(true);
     expect(el?.value).toStrictEqual({ kind: "text", value: DEFAULT_PROVIDER_URL });
   });
 });
@@ -256,7 +257,9 @@ describe("a missing URL or a forbidden Pixel Data still parses, and nothing is i
     expect(metadata(ds)).toStrictEqual(metadata(conformant));
     expect(ds.has("7FE00010")).toBe(true);
     expect(
-      ds.get(PIXEL_DATA_PROVIDER_URL_TAG)?.rawBytes.equals(urValueField(DEFAULT_PROVIDER_URL)),
+      bufferOf(ds.get(PIXEL_DATA_PROVIDER_URL_TAG)?.rawBytes)?.equals(
+        urValueField(DEFAULT_PROVIDER_URL),
+      ),
     ).toBe(true);
   });
 });

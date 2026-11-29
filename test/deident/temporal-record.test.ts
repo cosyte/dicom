@@ -68,6 +68,7 @@ import { DEIDENTIFY_OPTIONS, type DeidentifyOption } from "../../src/deident/typ
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import { COSYTE_IMPLEMENTATION_CLASS_UID } from "../../src/serialize/file-meta.js";
 import { buildDicom, type BuildDicomOptions } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 /** Media Storage Directory Storage - the one SOP Class the group-0004 carve-out is keyed to. */
@@ -204,7 +205,7 @@ describe("(0028,0303): the three states PS3.15 defines, and which option earns e
     expect(el).toBeDefined();
     expect(el?.vr).toBe("CS");
     expect(decodedValues(dataset, TEMPORAL)).toStrictEqual(["REMOVED"]);
-    expect(countHeaders(serializeDicom(dataset), TEMPORAL, "CS")).toBe(1);
+    expect(countHeaders(bufferOf(serializeDicom(dataset)), TEMPORAL, "CS")).toBe(1);
   });
 
   it("writes UNMODIFIED, VR CS, with the full-dates option active", () => {
@@ -213,7 +214,7 @@ describe("(0028,0303): the three states PS3.15 defines, and which option earns e
     expect(el).toBeDefined();
     expect(el?.vr).toBe("CS");
     expect(decodedValues(dataset, TEMPORAL)).toStrictEqual(["UNMODIFIED"]);
-    expect(countHeaders(serializeDicom(dataset), TEMPORAL, "CS")).toBe(1);
+    expect(countHeaders(bufferOf(serializeDicom(dataset)), TEMPORAL, "CS")).toBe(1);
   });
 
   it("writes MODIFIED, VR CS, with the modified-dates option active", () => {
@@ -222,7 +223,7 @@ describe("(0028,0303): the three states PS3.15 defines, and which option earns e
     expect(el).toBeDefined();
     expect(el?.vr).toBe("CS");
     expect(decodedValues(dataset, TEMPORAL)).toStrictEqual(["MODIFIED"]);
-    expect(countHeaders(serializeDicom(dataset), TEMPORAL, "CS")).toBe(1);
+    expect(countHeaders(bufferOf(serializeDicom(dataset)), TEMPORAL, "CS")).toBe(1);
   });
 
   it("the states are distinguishable, and each matches what the run did to the dates", () => {
@@ -242,13 +243,17 @@ describe("(0028,0303): the three states PS3.15 defines, and which option earns e
     expect(hasAnyDateOrTime(off)).toBe(false);
     // `DA`/`TM` decode to `dates`/`times` rather than `strings`, so the real
     // values are read off the wire bytes here.
-    expect(full.get(STUDY_DATE)?.rawBytes.toString("latin1").trim()).toBe("20240115");
-    expect(full.get(STUDY_TIME)?.rawBytes.toString("latin1").trim()).toBe("101500");
+    expect(bufferOf(full.get(STUDY_DATE)?.rawBytes)?.toString("latin1").trim()).toBe("20240115");
+    expect(bufferOf(full.get(STUDY_TIME)?.rawBytes)?.toString("latin1").trim()).toBe("101500");
     // 🩺 The modified-dates column says `C` on the rows the full-dates column
     // says `K`, so the real values are NOT in this output: the declaration and
     // the resolution move together, which is what makes MODIFIED readable.
-    expect(modified.get(STUDY_DATE)?.rawBytes.toString("latin1").trim()).not.toBe("20240115");
-    expect(modified.get(STUDY_TIME)?.rawBytes.toString("latin1").trim()).not.toBe("101500");
+    expect(bufferOf(modified.get(STUDY_DATE)?.rawBytes)?.toString("latin1").trim()).not.toBe(
+      "20240115",
+    );
+    expect(bufferOf(modified.get(STUDY_TIME)?.rawBytes)?.toString("latin1").trim()).not.toBe(
+      "101500",
+    );
   });
 
   it("the published temporal option is unchanged in both respects", () => {
@@ -257,8 +262,8 @@ describe("(0028,0303): the three states PS3.15 defines, and which option earns e
     // and it still writes UNMODIFIED.
     const { dataset, report } = deidentify(buildDated(), { retain: [TEMPORAL_OPTION] });
     expect(decodedValues(dataset, TEMPORAL)).toStrictEqual(["UNMODIFIED"]);
-    expect(dataset.get(STUDY_DATE)?.rawBytes.toString("latin1").trim()).toBe("20240115");
-    expect(dataset.get(STUDY_TIME)?.rawBytes.toString("latin1").trim()).toBe("101500");
+    expect(bufferOf(dataset.get(STUDY_DATE)?.rawBytes)?.toString("latin1").trim()).toBe("20240115");
+    expect(bufferOf(dataset.get(STUDY_TIME)?.rawBytes)?.toString("latin1").trim()).toBe("101500");
     expect(report.retained).toStrictEqual([TEMPORAL_OPTION]);
     // ...and it carries no claim about a transformation, which is the other
     // branch's disclosure and must not leak onto this one.
@@ -437,7 +442,7 @@ describe("(0028,0303): a value the source already carried is REPLACED, never joi
           expect(dataset.get(TEMPORAL)?.rawBytes.includes(0x5c), label).toBe(false);
           expect(dataset.get(TEMPORAL)?.vr, label).toBe("CS");
           if (!nested) {
-            expect(countHeaders(serializeDicom(dataset), TEMPORAL, "CS"), label).toBe(1);
+            expect(countHeaders(bufferOf(serializeDicom(dataset)), TEMPORAL, "CS"), label).toBe(1);
           }
           swept++;
         }
@@ -457,14 +462,14 @@ describe("(0028,0303): a value the source already carried is REPLACED, never joi
     const { dataset } = deidentify(ds);
     expect(decodedValues(dataset, TEMPORAL)).toStrictEqual(["REMOVED"]);
     expect(dataset.get(TEMPORAL)?.rawBytes.includes(0x5c)).toBe(false);
-    expect(countHeaders(serializeDicom(dataset), TEMPORAL, "CS")).toBe(1);
+    expect(countHeaders(bufferOf(serializeDicom(dataset)), TEMPORAL, "CS")).toBe(1);
   });
 
   it("replaces in the other direction too, so the value is the run's and not the file's", () => {
     const ds = buildDated([{ tag: TEMPORAL, vr: "CS", value: pad("REMOVED") }]);
     const { dataset } = deidentify(ds, { retain: [TEMPORAL_OPTION] });
     expect(decodedValues(dataset, TEMPORAL)).toStrictEqual(["UNMODIFIED"]);
-    expect(countHeaders(serializeDicom(dataset), TEMPORAL, "CS")).toBe(1);
+    expect(countHeaders(bufferOf(serializeDicom(dataset)), TEMPORAL, "CS")).toBe(1);
   });
 
   it("contrast: (0012,0063) DOES join, so the replace here is a choice and not an accident", () => {
@@ -490,7 +495,7 @@ describe("(0028,0303): a value the source already carried is REPLACED, never joi
     const { dataset } = deidentify(buildDated());
     const twice = Buffer.concat([serializeDicom(dataset), serializeDicom(dataset)]);
     expect(countHeaders(twice, TEMPORAL, "CS")).toBe(2);
-    expect(countHeaders(serializeDicom(dataset), "00100010", "PN")).toBe(1);
+    expect(countHeaders(bufferOf(serializeDicom(dataset)), "00100010", "PN")).toBe(1);
   });
 });
 
@@ -506,8 +511,8 @@ describe("(0028,0303): a prior element this run cannot take at face value", () =
     const { dataset } = deidentify(ds);
     expect(dataset.get(TEMPORAL)?.vr).toBe("CS");
     expect(decodedValues(dataset, TEMPORAL)).toStrictEqual(["REMOVED"]);
-    expect(countHeaders(serializeDicom(dataset), TEMPORAL, "CS")).toBe(1);
-    expect(countHeaders(serializeDicom(dataset), TEMPORAL, "LO")).toBe(0);
+    expect(countHeaders(bufferOf(serializeDicom(dataset)), TEMPORAL, "CS")).toBe(1);
+    expect(countHeaders(bufferOf(serializeDicom(dataset)), TEMPORAL, "LO")).toBe(0);
   });
 
   it("a prior value outside the standard's three-value vocabulary is replaced", () => {
@@ -516,7 +521,9 @@ describe("(0028,0303): a prior element this run cannot take at face value", () =
 
     const { dataset } = deidentify(ds, { retain: [TEMPORAL_OPTION] });
     expect(decodedValues(dataset, TEMPORAL)).toStrictEqual(["UNMODIFIED"]);
-    expect(serializeDicom(dataset).includes(Buffer.from("SHIFTED", "latin1"))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from("SHIFTED", "latin1"))).toBe(
+      false,
+    );
   });
 
   it("a prior value that is both wrong-VR and out-of-vocabulary is still replaced", () => {
@@ -524,7 +531,9 @@ describe("(0028,0303): a prior element this run cannot take at face value", () =
     const { dataset } = deidentify(ds);
     expect(dataset.get(TEMPORAL)?.vr).toBe("CS");
     expect(decodedValues(dataset, TEMPORAL)).toStrictEqual(["REMOVED"]);
-    expect(serializeDicom(dataset).includes(Buffer.from("MAYBE-KEPT", "latin1"))).toBe(false);
+    expect(bufferOf(serializeDicom(dataset)).includes(Buffer.from("MAYBE-KEPT", "latin1"))).toBe(
+      false,
+    );
   });
 });
 
@@ -562,7 +571,7 @@ describe("(0028,0303): a nested occurrence does not become the object's declarat
     expect(decodedValues(dataset, TEMPORAL)).toStrictEqual(["REMOVED"]);
 
     const nested = dataset.get(REF_SERIES_SQ)?.items?.[0]?.get(TEMPORAL);
-    expect(nested?.rawBytes.toString("latin1").trim()).toBe("UNMODIFIED");
+    expect(bufferOf(nested?.rawBytes)?.toString("latin1").trim()).toBe("UNMODIFIED");
   });
 });
 
@@ -573,7 +582,7 @@ describe("(0028,0303): what the run was permitted to do, not what the input held
 
     const { dataset } = deidentify(ds);
     expect(decodedValues(dataset, TEMPORAL)).toStrictEqual(["REMOVED"]);
-    expect(countHeaders(serializeDicom(dataset), TEMPORAL, "CS")).toBe(1);
+    expect(countHeaders(bufferOf(serializeDicom(dataset)), TEMPORAL, "CS")).toBe(1);
   });
 
   it("writes UNMODIFIED on the same dateless Data Set when the option is active", () => {
@@ -596,7 +605,7 @@ describe("(0028,0303): what the run was permitted to do, not what the input held
     const { dataset } = deidentify(ds, { retain: [TEMPORAL_MODIFIED_OPTION] });
     expect(dataset.get(TEMPORAL)?.vr).toBe("CS");
     expect(decodedValues(dataset, TEMPORAL)).toStrictEqual(["MODIFIED"]);
-    expect(countHeaders(serializeDicom(dataset), TEMPORAL, "CS")).toBe(1);
+    expect(countHeaders(bufferOf(serializeDicom(dataset)), TEMPORAL, "CS")).toBe(1);
   });
 });
 
@@ -610,7 +619,7 @@ describe("(0028,0303): de-identifying an already de-identified object", () => {
     const second = deidentify(parseDicom(serializeDicom(first))).dataset;
     expect(decodedValues(second, TEMPORAL)).toStrictEqual(["REMOVED"]);
     expect(second.get(TEMPORAL)?.rawBytes.includes(0x5c)).toBe(false);
-    expect(countHeaders(serializeDicom(second), TEMPORAL, "CS")).toBe(1);
+    expect(countHeaders(bufferOf(serializeDicom(second)), TEMPORAL, "CS")).toBe(1);
   });
 
   it("and in the other order, so neither state is a special case", () => {
@@ -619,7 +628,7 @@ describe("(0028,0303): de-identifying an already de-identified object", () => {
       retain: [TEMPORAL_OPTION],
     }).dataset;
     expect(decodedValues(second, TEMPORAL)).toStrictEqual(["UNMODIFIED"]);
-    expect(countHeaders(serializeDicom(second), TEMPORAL, "CS")).toBe(1);
+    expect(countHeaders(bufferOf(serializeDicom(second)), TEMPORAL, "CS")).toBe(1);
   });
 
   it("is a fixed point when the state does not change: four passes, one element, one value", () => {
@@ -627,7 +636,7 @@ describe("(0028,0303): de-identifying an already de-identified object", () => {
     for (let pass = 0; pass < 4; pass++) {
       ds = parseDicom(serializeDicom(deidentify(ds).dataset));
       expect(decodedValues(ds, TEMPORAL)).toStrictEqual(["REMOVED"]);
-      expect(countHeaders(serializeDicom(ds), TEMPORAL, "CS")).toBe(1);
+      expect(countHeaders(bufferOf(serializeDicom(ds)), TEMPORAL, "CS")).toBe(1);
     }
   });
 });
@@ -649,7 +658,7 @@ describe("(0028,0303): survives serialize-then-reparse, with no pad in the compa
     expect(soleValue(reparsed, TEMPORAL)).toBe("REMOVED");
     // The pad is really there: 7 characters occupy 8 on-wire bytes.
     expect(el?.rawBytes.length).toBe(8);
-    expect(el?.rawBytes.toString("latin1")).toBe("REMOVED ");
+    expect(bufferOf(el?.rawBytes)?.toString("latin1")).toBe("REMOVED ");
   });
 
   it("UNMODIFIED compares equal after a round trip, and needs no pad", () => {
@@ -660,7 +669,7 @@ describe("(0028,0303): survives serialize-then-reparse, with no pad in the compa
     expect(el?.vr).toBe("CS");
     expect(soleValue(reparsed, TEMPORAL)).toBe("UNMODIFIED");
     expect(el?.rawBytes.length).toBe(10);
-    expect(el?.rawBytes.toString("latin1")).toBe("UNMODIFIED");
+    expect(bufferOf(el?.rawBytes)?.toString("latin1")).toBe("UNMODIFIED");
   });
 
   it("MODIFIED compares equal after a round trip, and needs no pad", () => {
@@ -671,7 +680,7 @@ describe("(0028,0303): survives serialize-then-reparse, with no pad in the compa
     expect(el?.vr).toBe("CS");
     expect(soleValue(reparsed, TEMPORAL)).toBe("MODIFIED");
     expect(el?.rawBytes.length).toBe(8);
-    expect(el?.rawBytes.toString("latin1")).toBe("MODIFIED");
+    expect(bufferOf(el?.rawBytes)?.toString("latin1")).toBe("MODIFIED");
   });
 
   it("the round trip raises no warning, on any state", () => {
@@ -752,7 +761,7 @@ describe("(0028,0303) beside the other PS3.15 §E.1.1 rules on this path", () =>
 
       expect(decodedValues(dataset, TEMPORAL)).toStrictEqual([want]);
       expect(dataset.get(TEMPORAL)?.vr).toBe("CS");
-      expect(countHeaders(serializeDicom(dataset), TEMPORAL, "CS")).toBe(1);
+      expect(countHeaders(bufferOf(serializeDicom(dataset)), TEMPORAL, "CS")).toBe(1);
     }
   });
 
@@ -778,7 +787,7 @@ describe("(0028,0303) beside the other PS3.15 §E.1.1 rules on this path", () =>
       expect(dataset.has("00041130")).toBe(true);
 
       expect(decodedValues(dataset, TEMPORAL)).toStrictEqual([want]);
-      expect(countHeaders(serializeDicom(dataset), TEMPORAL, "CS")).toBe(1);
+      expect(countHeaders(bufferOf(serializeDicom(dataset)), TEMPORAL, "CS")).toBe(1);
     }
   });
 
@@ -806,7 +815,7 @@ describe("(0028,0303) beside the other PS3.15 §E.1.1 rules on this path", () =>
       const reparsed = parseDicom(bytes);
       expect(reparsed.get(TEMPORAL)?.vr).toBe("CS");
       expect(soleValue(reparsed, TEMPORAL)).toBe(want);
-      expect(countHeaders(bytes, TEMPORAL, "CS")).toBe(1);
+      expect(countHeaders(bufferOf(bytes), TEMPORAL, "CS")).toBe(1);
       expect(reparsed.warnings.map((w) => w.code)).toStrictEqual([]);
     }
   });

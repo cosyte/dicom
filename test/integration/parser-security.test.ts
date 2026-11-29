@@ -35,6 +35,7 @@ import { makeEmitter } from "../../src/parser/emit.js";
 import { OFFSET_FRAMES } from "../../src/parser/errors.js";
 import { type ParseContext } from "../../src/parser/types.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 // ---------------------------------------------------------------------------
 // Test-only structural accessor for parsed Dataset._elements (mirrors the
@@ -362,7 +363,7 @@ describe("Security: Buffer-slice retention", () => {
     const el = elementsOf(ds).get("00100010");
     expect(el).toBeDefined();
     if (el === undefined) return;
-    expect(el.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(el.rawBytes).toString("ascii")).toBe("DOE^JANE");
 
     // Find the value bytes in the source and mutate them.
     const valueOffset = buf.indexOf(value);
@@ -370,7 +371,7 @@ describe("Security: Buffer-slice retention", () => {
     buf[valueOffset] = "X".charCodeAt(0); // replace 'D' with 'X'
 
     // With zero-copy view, the parsed Element observes the mutation.
-    expect(el.rawBytes.toString("ascii")).toBe("XOE^JANE");
+    expect(bufferOf(el.rawBytes).toString("ascii")).toBe("XOE^JANE");
   });
 
   it("copyValues=true: rawBytes is detached; mutating the source does NOT mutate the parsed Element", () => {
@@ -383,14 +384,14 @@ describe("Security: Buffer-slice retention", () => {
     const el = elementsOf(ds).get("00100010");
     expect(el).toBeDefined();
     if (el === undefined) return;
-    expect(el.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(el.rawBytes).toString("ascii")).toBe("DOE^JANE");
 
     const valueOffset = buf.indexOf(value);
     expect(valueOffset).toBeGreaterThan(0);
     buf[valueOffset] = "X".charCodeAt(0);
 
     // With copy, the parsed Element keeps its own bytes.
-    expect(el.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(el.rawBytes).toString("ascii")).toBe("DOE^JANE");
   });
 
   it("copyValues=true under Deflated-LE: rawBytes detached from inflated buffer", () => {
@@ -408,8 +409,8 @@ describe("Security: Buffer-slice retention", () => {
     if (elCopy === undefined || elView === undefined) return;
 
     // Both yield the same value bytes regardless of copy mode.
-    expect(elCopy.rawBytes.toString("ascii")).toBe("DEFLATE^TEST");
-    expect(elView.rawBytes.toString("ascii")).toBe("DEFLATE^TEST");
+    expect(bufferOf(elCopy.rawBytes).toString("ascii")).toBe("DEFLATE^TEST");
+    expect(bufferOf(elView.rawBytes).toString("ascii")).toBe("DEFLATE^TEST");
     // The underlying ArrayBuffers differ - copyValues=true detaches into a
     // fresh allocation (Buffer.from), copyValues=false views the inflated
     // buffer (Buffer.subarray).

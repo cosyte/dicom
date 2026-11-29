@@ -37,6 +37,7 @@ import {
 } from "../_helpers/build-dicom.js";
 import { applyMutations, type Mutation } from "../property/_mutate.js";
 import { DICOM_TOKENS, SEED_CORPUS } from "../property/_seed-corpus.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 /** The parts of the package the record reads: head's `src/index.ts`, or a base tree's. */
 export type OutputApi = Pick<
@@ -366,9 +367,9 @@ function readOptions(api: OutputApi): readonly (readonly [string, Dicom.ParseOpt
  * The writer always writes the File Meta group length, so the body starts after it.
  */
 function writtenBytes(api: OutputApi, ds: Dicom.Dataset): Buffer {
-  const out = api.serializeDicom(ds);
+  const out = bufferOf(api.serializeDicom(ds));
   if (ds.fileMeta?.transferSyntaxUID !== TS_DEFLATED_LE) return out;
-  const bodyStart = 144 + out.readUInt32LE(140);
+  const bodyStart = 144 + bufferOf(out).readUInt32LE(140);
   return Buffer.concat([out.subarray(0, bodyStart), inflateRawSync(out.subarray(bodyStart))]);
 }
 
@@ -397,7 +398,7 @@ export function recordOf(api: OutputApi, doc: CorpusDocument): Plain {
   const written = r.attempt(() => writtenBytes(api, ds));
   record["write"] = written;
   try {
-    const out = api.serializeDicom(ds);
+    const out = bufferOf(api.serializeDicom(ds));
     record["reread"] = new Recorder(api).dataset(api.parseDicom(out), false);
   } catch (err) {
     record["reread"] = new Recorder(api).error(err);

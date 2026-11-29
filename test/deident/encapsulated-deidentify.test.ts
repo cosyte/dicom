@@ -27,6 +27,7 @@ import {
   explicitLeTwin,
 } from "../fixtures/encapsulated/objects.js";
 import { ENCAPSULATION_SET } from "../_helpers/ps35-section-a4.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 /** One element as the comparison sees it: tag, VR and value bytes, with its items at every depth. */
 interface Shape {
@@ -40,7 +41,7 @@ function shape(ds: Dataset): Shape[] {
   return ds.elements().map((el) => ({
     tag: el.tag,
     vr: el.vr,
-    bytes: el.rawBytes.toString("hex"),
+    bytes: bufferOf(el.rawBytes).toString("hex"),
     ...(el.items !== undefined ? { items: el.items.map((item) => shape(item)) } : {}),
   }));
 }
@@ -49,7 +50,10 @@ function shape(ds: Dataset): Shape[] {
 function allValues(ds: Dataset): Buffer[] {
   return ds
     .elements()
-    .flatMap((el) => [el.rawBytes, ...(el.items ?? []).flatMap((item) => allValues(item))]);
+    .flatMap((el) => [
+      bufferOf(el.rawBytes),
+      ...(el.items ?? []).flatMap((item) => allValues(item)),
+    ]);
 }
 
 /** The report with every `byteOffset` removed at any depth, and Maps as entry lists. */
@@ -85,8 +89,8 @@ describe("deidentify() on every section A.4 syntax equals its Explicit-LE twin",
     const twinSource = parseDicom(explicitLeTwin({ transferSyntax: uid }));
 
     // Mutation control: the planted name and identifier are there before the run.
-    expect(source.get("00100010")?.rawBytes.equals(NAME)).toBe(true);
-    expect(source.get("00100020")?.rawBytes.equals(ID)).toBe(true);
+    expect(bufferOf(source.get("00100010")?.rawBytes)?.equals(NAME)).toBe(true);
+    expect(bufferOf(source.get("00100020")?.rawBytes)?.equals(ID)).toBe(true);
 
     const run = deidentify(source);
     const twin = deidentify(twinSource);
@@ -105,8 +109,10 @@ describe("deidentify() on every section A.4 syntax equals its Explicit-LE twin",
     // The fragments are the input's, byte for byte.
     const before = readPixelDataFragments(source);
     const after = readPixelDataFragments(run.dataset);
-    expect(after?.basicOffsetTable?.equals(before?.basicOffsetTable ?? Buffer.alloc(1))).toBe(true);
-    expect(after?.fragments.map((f) => f.toString("hex"))).toStrictEqual([
+    expect(
+      bufferOf(after?.basicOffsetTable)?.equals(before?.basicOffsetTable ?? Buffer.alloc(1)),
+    ).toBe(true);
+    expect(after?.fragments.map((f) => bufferOf(f).toString("hex"))).toStrictEqual([
       DEFAULT_FRAGMENT.toString("hex"),
     ]);
 

@@ -18,6 +18,7 @@ import { DicomParseError } from "../../src/parser/errors.js";
 import { parseDicom } from "../../src/parser/index.js";
 import { WARNING_CODES } from "../../src/parser/warnings.js";
 import { serializeDicom } from "../../src/serialize/serialize.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 /**
  * Reach the protected `_elements` map for verification. Tests cast through a
@@ -45,7 +46,7 @@ describe("parseImplicitLE - Implicit VR LE happy path", () => {
     expect(el?.vr).toBe("PN");
     expect(el?.length).toBe(8);
     expect(el?.byteOffset).toBeGreaterThan(0);
-    expect(el?.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(el?.rawBytes)?.toString("ascii")).toBe("DOE^JANE");
   });
 
   it("Element.byteOffset points at the element header (not the value)", () => {
@@ -85,12 +86,12 @@ describe("parseImplicitLE - buffer-view vs copy", () => {
     const ds = parseDicom(buf, { copyValues: true });
     const el = elementsOf(ds).get("00100010");
     expect(el).toBeDefined();
-    const before = el?.rawBytes.toString("ascii");
+    const before = bufferOf(el?.rawBytes)?.toString("ascii");
     // Smash the source buffer where the value lived. With copyValues=true
     // the Element.rawBytes was Buffer.from(slice) (independent storage)
     // so the read-back must be unchanged.
     buf.fill(0xff, 0, buf.length);
-    expect(el?.rawBytes.toString("ascii")).toBe(before);
+    expect(bufferOf(el?.rawBytes)?.toString("ascii")).toBe(before);
   });
 
   it("default (copyValues=false): mutating the source DOES affect rawBytes (zero-copy view)", () => {
@@ -101,10 +102,10 @@ describe("parseImplicitLE - buffer-view vs copy", () => {
     const ds = parseDicom(buf);
     const el = elementsOf(ds).get("00100010");
     expect(el).toBeDefined();
-    const before = el?.rawBytes.toString("ascii");
+    const before = bufferOf(el?.rawBytes)?.toString("ascii");
     buf.fill(0xff, 0, buf.length);
     // Subarray view sees the mutation.
-    expect(el?.rawBytes.toString("ascii")).not.toBe(before);
+    expect(bufferOf(el?.rawBytes)?.toString("ascii")).not.toBe(before);
   });
 });
 
@@ -195,12 +196,12 @@ describe("parseImplicitLE - a registered tag whose PS3.6 row lists no VR", () =>
       const ds = parseDicom(buf);
       const el = elementsOf(ds).get(tag);
       expect(el?.vr).toBe("UN");
-      expect(el?.rawBytes.equals(value)).toBe(true);
+      expect(bufferOf(el?.rawBytes)?.equals(value)).toBe(true);
       expect(ds.warnings).toEqual([]);
       // Written back under the same transfer syntax, the value round-trips byte for byte.
       const again = elementsOf(parseDicom(serializeDicom(ds))).get(tag);
       expect(again?.vr).toBe("UN");
-      expect(again?.rawBytes.equals(value)).toBe(true);
+      expect(bufferOf(again?.rawBytes)?.equals(value)).toBe(true);
     },
   );
 });
@@ -257,7 +258,7 @@ describe("parseImplicitLE - undefined-length SQ descent (parseSequence)", () => 
     const el = elementsOf(ds).get("0040A730");
     expect(el?.vr).toBe("SQ");
     expect(el?.items).toHaveLength(1);
-    expect(el?.items?.[0]?.get("00080100")?.rawBytes.toString("latin1")).toBe("ABCD");
+    expect(bufferOf(el?.items?.[0]?.get("00080100")?.rawBytes)?.toString("latin1")).toBe("ABCD");
     expect(el?.vm).toBe(1);
   });
 
@@ -283,7 +284,7 @@ describe("parseImplicitLE - undefined-length SQ descent (parseSequence)", () => 
     const before = Buffer.from(el?.rawBytes ?? Buffer.alloc(0));
     // Smash the source; copied composite bytes must be unaffected.
     buf.fill(0xff, 0, buf.length);
-    expect(el?.rawBytes.equals(before)).toBe(true);
+    expect(bufferOf(el?.rawBytes)?.equals(before)).toBe(true);
   });
 });
 

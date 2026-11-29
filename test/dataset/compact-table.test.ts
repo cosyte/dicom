@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 
 import { Dataset, Element, Item, parseDicom } from "../../src/index.js";
 import { buildDicom, type BuildDicomElement } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -41,7 +42,7 @@ function mapOf(elements: readonly BuildDicomElement[]): Map<string, string> {
 }
 
 function valueText(el: Element | undefined): string | undefined {
-  return el?.rawBytes.toString("latin1").trimEnd();
+  return bufferOf(el?.rawBytes)?.toString("latin1").trimEnd();
 }
 
 describe("the model's shape", () => {

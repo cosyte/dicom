@@ -32,6 +32,7 @@ import { describe, expect, it } from "vitest";
 import { readTags } from "../../bench/dicom.bench.mjs";
 import { srDocument, worklistItem } from "../../bench/shapes.mjs";
 import { parseDicom, serializeDicom, type Dataset } from "../../src/index.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 /** Worklist entries in the count axis's base phase: about 25 ms of reading on a developer machine. */
 const COUNT = 500;
@@ -67,7 +68,7 @@ function assembleQuadratically(bytes: Buffer): Buffer {
 /** The parts of a Dataset a reader compares: its write, and its warnings in order. */
 function sameDataset(a: Dataset, b: Dataset): boolean {
   return (
-    serializeDicom(a).equals(serializeDicom(b)) &&
+    bufferOf(serializeDicom(a)).equals(serializeDicom(b)) &&
     a.warnings.map((w) => w.code).join() === b.warnings.map((w) => w.code).join()
   );
 }
@@ -97,7 +98,7 @@ function readTagsOptions(): ScalingGateOptions<Buffer, number> {
 function writeOptions(): ScalingGateOptions<Dataset, Buffer> {
   return {
     name: "@cosyte/dicom serializeDicom",
-    parse: (ds) => serializeDicom(ds),
+    parse: (ds) => bufferOf(serializeDicom(ds)),
     weigh: (bytes) => bytes.length,
     count: { n: COUNT, generate: (i) => parseDicom(worklistItem(i)) },
     size: {
@@ -148,7 +149,7 @@ describe("the scaling gate: serializeDicom", () => {
 
   it("has fixtures large enough for that gate to fail", () => {
     const report = assertScalingGateFires(writeOptions(), {
-      regressedParse: (ds) => assembleQuadratically(serializeDicom(ds)),
+      regressedParse: (ds) => assembleQuadratically(bufferOf(serializeDicom(ds))),
       equals: (a, b) => a.equals(b),
     });
     expect(report.margin).toBeGreaterThan(1);

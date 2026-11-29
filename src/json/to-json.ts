@@ -44,6 +44,7 @@ import {
   isSwappedBinaryVr,
   numberWidth,
 } from "./vr.js";
+import { bufferOf } from "../dataset/bytes.js";
 
 /** `0xFFFFFFFF` - the undefined-length sentinel (PS3.5 section 7.1.1). */
 const UNDEFINED_LENGTH = 0xffffffff;
@@ -91,7 +92,7 @@ export function textOf(
   undecodable: DicomJsonErrorCode = DICOM_JSON_ERROR_CODES.DICOM_JSON_MALFORMED_VALUE,
   fallback?: Fallback,
 ): string {
-  const bytes = el.rawBytes;
+  const bytes = bufferOf(el.rawBytes);
   if (!isCharsetVr(el.vr)) return bytes.toString("latin1");
   const declared = el.specificCharacterSet;
   const terms =
@@ -240,7 +241,7 @@ function scalarAttribute(
   fallback: Fallback | undefined,
 ): DicomJsonAttribute {
   const vr = el.vr;
-  const bytes = el.rawBytes;
+  const bytes = bufferOf(el.rawBytes);
   // An empty value has no form in question, whatever its VR: an empty SV or UV is written too.
   if (bytes.length === 0) return { vr };
   if (isBinaryVr(vr)) {

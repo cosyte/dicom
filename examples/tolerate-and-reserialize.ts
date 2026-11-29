@@ -27,7 +27,7 @@ console.log(
   read.warnings.map((w) => w.code),
 );
 
-const written = serializeDicom(read);
+const written = Buffer.from(serializeDicom(read));
 const reread = parseDicom(written);
 console.log(
   `Wrote ${String(written.length)} bytes, magic "${written.toString("ascii", 128, 132)}"`,

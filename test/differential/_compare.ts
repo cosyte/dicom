@@ -36,6 +36,7 @@ import {
   type Element,
   type FileMeta,
 } from "../../src/index.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 /** The value of one element, reduced. */
 export type Value =
@@ -150,11 +151,13 @@ function cosyteValue(el: Element, owner: Dataset): Value {
   }
   const width = NUMERIC_WIDTH[el.vr];
   if (width !== undefined) {
-    return bytesValue(el.littleEndian ? el.rawBytes : toLittleEndian(el.rawBytes, width));
+    return bytesValue(
+      el.littleEndian ? bufferOf(el.rawBytes) : toLittleEndian(bufferOf(el.rawBytes), width),
+    );
   }
-  if (ASCII_VRS.has(el.vr)) return bytesValue(stripPadBytes(el.rawBytes));
+  if (ASCII_VRS.has(el.vr)) return bytesValue(stripPadBytes(bufferOf(el.rawBytes)));
   if (TEXT_VRS.has(el.vr)) return { kind: "text", text: stripPadText(charsetText(el)) };
-  return bytesValue(el.rawBytes);
+  return bytesValue(bufferOf(el.rawBytes));
 }
 
 /** Our reading of one Data Set, reduced. */
@@ -163,7 +166,7 @@ export function cosyteNodes(ds: Dataset): Node[] {
     const value = cosyteValue(el, ds);
     return value.kind === "items"
       ? { tag: el.tag, vr: el.vr, value }
-      : { tag: el.tag, vr: el.vr, value, wire: bytesValue(el.rawBytes) };
+      : { tag: el.tag, vr: el.vr, value, wire: bytesValue(bufferOf(el.rawBytes)) };
   });
 }
 
@@ -176,7 +179,11 @@ export function cosyteMetaNodes(meta: FileMeta): Node[] {
     }
   };
   if (meta.fileMetaInformationVersion !== undefined) {
-    nodes.push({ tag: "00020001", vr: "OB", value: bytesValue(meta.fileMetaInformationVersion) });
+    nodes.push({
+      tag: "00020001",
+      vr: "OB",
+      value: bytesValue(bufferOf(meta.fileMetaInformationVersion)),
+    });
   }
   ascii("00020002", "UI", meta.mediaStorageSOPClassUID);
   ascii("00020003", "UI", meta.mediaStorageSOPInstanceUID);
@@ -193,11 +200,11 @@ export function cosyteMetaNodes(meta: FileMeta): Node[] {
   for (const extra of meta.extraElements ?? []) {
     const width = NUMERIC_WIDTH[extra.vr];
     let value: Value;
-    if (width !== undefined) value = bytesValue(extra.value);
-    else if (ASCII_VRS.has(extra.vr)) value = bytesValue(stripPadBytes(extra.value));
+    if (width !== undefined) value = bytesValue(bufferOf(extra.value));
+    else if (ASCII_VRS.has(extra.vr)) value = bytesValue(stripPadBytes(bufferOf(extra.value)));
     else if (TEXT_VRS.has(extra.vr)) {
-      value = { kind: "text", text: stripPadText(extra.value.toString("latin1")) };
-    } else value = bytesValue(extra.value);
+      value = { kind: "text", text: stripPadText(bufferOf(extra.value).toString("latin1")) };
+    } else value = bytesValue(bufferOf(extra.value));
     nodes.push({ tag: extra.tag, vr: extra.vr, value });
   }
   return nodes.sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));

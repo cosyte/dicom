@@ -23,6 +23,7 @@ import { describe, expect, it } from "vitest";
 import { Dataset, Element, parseDicom, serializeDicom, type Item } from "../../src/index.js";
 import { type Tag, type VR } from "../../src/dictionary/types.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -107,13 +108,15 @@ describe("a Sequence the walk refuses is written exactly as read", () => {
     const raw = ds.get(SEQUENCE)?.rawBytes;
     if (raw === undefined) throw new Error("fixture has no Sequence");
     // Rename (0008,0100) to (0008,0102) in the input, under the model.
-    const at = raw.indexOf(wireTag(EARLIER));
-    raw.writeUInt16LE(0x0102, at + 2);
+    const at = bufferOf(raw).indexOf(wireTag(EARLIER));
+    bufferOf(raw).writeUInt16LE(0x0102, at + 2);
 
     const written = serializeDicom(ds, { normalize: true });
 
-    expect(written.includes(raw)).toBe(true);
-    expect(written.indexOf(wireTag(LATER))).toBeLessThan(written.indexOf(wireTag("00080102")));
+    expect(bufferOf(written).includes(bufferOf(raw))).toBe(true);
+    expect(bufferOf(written).indexOf(wireTag(LATER))).toBeLessThan(
+      bufferOf(written).indexOf(wireTag("00080102")),
+    );
   });
 
   it("when an Item element's header declares a long-form VR its Item has no room for", () => {
@@ -123,24 +126,24 @@ describe("a Sequence the walk refuses is written exactly as read", () => {
     if (raw === undefined) throw new Error("fixture has no Sequence");
     // (0008,0100) SH "C1" is 10 bytes, the last element of its Item. As OB it needs a 12-byte
     // header, past the end of the Item.
-    const at = raw.indexOf(wireTag(EARLIER));
-    raw.write("OB", at + 4, "ascii");
+    const at = bufferOf(raw).indexOf(wireTag(EARLIER));
+    bufferOf(raw).write("OB", at + 4, "ascii");
 
     const written = serializeDicom(ds, { normalize: true });
 
-    expect(written.includes(raw)).toBe(true);
+    expect(bufferOf(written).includes(bufferOf(raw))).toBe(true);
   });
 
   it("when the Sequence's own bytes are too short to hold an element header", () => {
     const raw = Buffer.from([0x08, 0x00, 0x15, 0x11, 0x53, 0x51]);
     const written = serializeDicom(holding(sequenceElement(raw, [])), { normalize: true });
-    expect(written.subarray(written.length - raw.length).equals(raw)).toBe(true);
+    expect(bufferOf(written.subarray(written.length - raw.length)).equals(raw)).toBe(true);
   });
 
   it("when the Sequence's long-form header is cut short", () => {
     const raw = Buffer.concat([wireTag(SEQUENCE), Buffer.from("SQ", "ascii"), Buffer.alloc(4)]);
     const written = serializeDicom(holding(sequenceElement(raw, [])), { normalize: true });
-    expect(written.subarray(written.length - raw.length).equals(raw)).toBe(true);
+    expect(bufferOf(written.subarray(written.length - raw.length)).equals(raw)).toBe(true);
   });
 
   it("when the Sequence's on-wire VR is not SQ, whatever the model calls it", () => {
@@ -153,7 +156,7 @@ describe("a Sequence the walk refuses is written exactly as read", () => {
       normalize: true,
     });
 
-    expect(written.subarray(written.length - raw.length).equals(raw)).toBe(true);
+    expect(bufferOf(written.subarray(written.length - raw.length)).equals(raw)).toBe(true);
   });
 });
 
@@ -187,7 +190,10 @@ describe("an element whose own bytes do not show where it ends", () => {
 
   function writtenOrder(ds: Dataset): readonly number[] {
     const written = serializeDicom(ds, { normalize: true });
-    return [written.indexOf(wireTag("7FE00010")), written.indexOf(wireTag(TRAILING_PADDING))];
+    return [
+      bufferOf(written).indexOf(wireTag("7FE00010")),
+      bufferOf(written).indexOf(wireTag(TRAILING_PADDING)),
+    ];
   }
 
   it("the control: encapsulated Pixel Data that ends on its delimiter is ordered with the rest", () => {
@@ -202,9 +208,9 @@ describe("an element whose own bytes do not show where it ends", () => {
     if (raw === undefined) throw new Error("fixture has no Sequence");
     // The second fragment's Item tag becomes an Item Delimitation Item: not a fragment, and not
     // the Sequence Delimitation Item that would end the stream.
-    const pixelAt = raw.indexOf(wireTag("7FE00010"));
-    const secondItem = raw.indexOf(wireTag("FFFEE000"), pixelAt + 12 + 8);
-    raw.writeUInt16LE(0xe00d, secondItem + 2);
+    const pixelAt = bufferOf(raw).indexOf(wireTag("7FE00010"));
+    const secondItem = bufferOf(raw).indexOf(wireTag("FFFEE000"), pixelAt + 12 + 8);
+    bufferOf(raw).writeUInt16LE(0xe00d, secondItem + 2);
 
     const [pixelData, padding] = writtenOrder(ds);
 
@@ -240,6 +246,6 @@ describe("Implicit VR LE: an Item element in a repeating group", () => {
       ?.items?.[0];
 
     expect(item?.elements().map((el) => el.tag)).toEqual([REFERENCED_SOP, OVERLAY_ROWS]);
-    expect(item?.get(OVERLAY_ROWS)?.rawBytes.readUInt16LE(0)).toBe(512);
+    expect(bufferOf(item?.get(OVERLAY_ROWS)?.rawBytes)?.readUInt16LE(0)).toBe(512);
   });
 });

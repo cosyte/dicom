@@ -26,6 +26,7 @@ import {
 } from "../parser/fatals.js";
 import { type Dataset } from "./dataset.js";
 import { type Element } from "./element.js";
+import { bufferOf } from "./bytes.js";
 
 const PIXEL_DATA: Tag = "7FE00010";
 const UNDEFINED_LENGTH = 0xffffffff;
@@ -41,7 +42,7 @@ const SEQUENCE_DELIMITATION = 0xe0dd;
  * The Basic Offset Table and the fragments of one encapsulated Pixel Data
  * element, each as the raw bytes of its Item Value.
  *
- * Every `Buffer` here is a view over the element's own `Element.rawBytes`, with
+ * Every `Uint8Array` here is a view over the element's own `Element.rawBytes`, with
  * no Item header and no Sequence Delimitation Item in it, so it follows that
  * element's retention: a zero-copy view over your input by default, and a copy
  * that outlives it under `parseDicom(bytes, { copyValues: true })`.
@@ -63,14 +64,14 @@ export interface PixelDataFragments {
    * accept. `undefined` only when the Item stream holds no Item at all, which
    * A.4 does not permit; nothing is invented in its place.
    */
-  readonly basicOffsetTable: Buffer | undefined;
+  readonly basicOffsetTable: Uint8Array | undefined;
   /**
    * The Item Value of every Item after the Basic Offset Table, in file order.
    * Each is returned whole: its content is never read, so bytes inside a
    * fragment that happen to look like a delimiter are fragment bytes (A.4: a
    * decoder "may not scan for a Sequence Delimitation Item").
    */
-  readonly fragments: readonly Buffer[];
+  readonly fragments: readonly Uint8Array[];
 }
 
 /**
@@ -128,7 +129,7 @@ function isEncapsulated(el: Element): boolean {
 
 /** Walk the Item stream after the element header, taking each Item Value whole. */
 function walkItems(el: Element): PixelDataFragments {
-  const raw = el.rawBytes;
+  const raw = bufferOf(el.rawBytes);
   const frame: ParseFrame = { buffer: raw, name: OFFSET_FRAMES.VALUE_SLICE };
   const read16 = (at: number): number =>
     el.littleEndian ? raw.readUInt16LE(at) : raw.readUInt16BE(at);

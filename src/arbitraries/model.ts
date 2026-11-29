@@ -141,7 +141,7 @@ export function wellFormedModel(): Arbitrary<DicomModel> {
  * parseDicom(bytes).warnings.length; // 0
  * ```
  */
-export function encodeModel(model: DicomModel): Buffer {
+export function encodeModel(model: DicomModel): Uint8Array {
   const elements = Object.values(model.elements)
     .sort((a, b) => a.tag.localeCompare(b.tag))
     .map(({ tag, vr, valueHex }) => ({ tag, vr, value: Buffer.from(valueHex, "hex") }));

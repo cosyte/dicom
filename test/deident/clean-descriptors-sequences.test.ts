@@ -21,6 +21,7 @@ import { describe, expect, it } from "vitest";
 import { deidentify, parseDicom, serializeDicom } from "../../src/index.js";
 import { type Tag } from "../../src/dictionary/types.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 
@@ -85,7 +86,7 @@ describe("CleanDescriptors on a coded list", () => {
       // Nothing inside the list is audited, because nothing inside it is kept.
       expect(report.attributes.some((a) => a.contextPath !== undefined)).toBe(false);
 
-      const out = serializeDicom(dataset).toString("latin1");
+      const out = bufferOf(serializeDicom(dataset)).toString("latin1");
       expect(out).not.toContain(CODE_MEANING);
       expect(out).not.toContain("DOE^JANE");
       expect(out).not.toContain(CODE_VALUE);

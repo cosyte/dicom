@@ -32,6 +32,7 @@ import { makeEmitter } from "../../src/parser/emit.js";
 import { parseDicom } from "../../src/parser/index.js";
 import { type ParseContext } from "../../src/parser/types.js";
 import { WARNING_CODES, type DicomParseWarning } from "../../src/parser/warnings.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 interface DatasetWithElements {
   readonly _elements: ReadonlyMap<Tag, Element>;
@@ -70,7 +71,7 @@ describe("parseDeflatedLE - Deflated Explicit VR LE happy path", () => {
     expect(el).toBeDefined();
     expect(el?.vr).toBe("PN");
     expect(el?.length).toBe(8);
-    expect(el?.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(el?.rawBytes)?.toString("ascii")).toBe("DOE^JANE");
   });
 
   it("round-trips multiple elements (PN + UI)", () => {
@@ -86,7 +87,7 @@ describe("parseDeflatedLE - Deflated Explicit VR LE happy path", () => {
 
     const pn = elementsOf(ds).get("00100010");
     const ui = elementsOf(ds).get("00080018");
-    expect(pn?.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(pn?.rawBytes)?.toString("ascii")).toBe("DOE^JANE");
     expect(ui?.vr).toBe("UI");
   });
 });
@@ -266,8 +267,8 @@ describe("parseDeflatedLE - copyValues honored through inflated parse", () => {
     // Both modes must yield correct values - `copyValues` only controls
     // backing-buffer detachment (Buffer.from vs Buffer.subarray), not the
     // observable bytes.
-    expect(elView?.rawBytes.toString("ascii")).toBe("DOE^JANE");
-    expect(elCopy?.rawBytes.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(elView?.rawBytes)?.toString("ascii")).toBe("DOE^JANE");
+    expect(bufferOf(elCopy?.rawBytes)?.toString("ascii")).toBe("DOE^JANE");
     // copyValues=false yields a Buffer.subarray view - the underlying
     // ArrayBuffer is the inflated buffer (size = inflated dataset).
     // copyValues=true yields a Buffer.from copy - the underlying

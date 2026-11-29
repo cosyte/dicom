@@ -46,6 +46,7 @@ import {
 } from "../../src/index.js";
 import { buildDicom, type BuildDicomElement } from "../_helpers/build-dicom.js";
 import { checkProperty } from "../_helpers/property.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -237,7 +238,7 @@ describe("dicom conformance: DICOM JSON Model round trip", () => {
         }
         if (JSON.stringify(back) !== JSON.stringify(json)) return false;
         const again = serializeDicom(fromDicomJson(back as DicomJsonDataset, options));
-        return again.equals(bytes);
+        return bufferOf(again).equals(bytes);
       }),
     );
   });
@@ -563,7 +564,7 @@ describe("dicom conformance: DICOM JSON Model, exact or refused", () => {
         });
         if (refused !== undefined) return refused === code && !exact;
         if (!exact) return false;
-        return serializeDicom(back as ReturnType<typeof fromDicomJson>).equals(
+        return bufferOf(serializeDicom(back as ReturnType<typeof fromDicomJson>)).equals(
           serializeDicom(source),
         );
       }),

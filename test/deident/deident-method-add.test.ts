@@ -53,6 +53,7 @@ import {
   deidentMethodPriorRetained,
 } from "../../src/parser/warnings.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const PATIENT_NAME = "00100010" as Tag;
@@ -97,7 +98,10 @@ function buildWithPriorMethod(prior?: { readonly vr: VR; readonly value: Buffer 
  * {@link rawMethod} for anything about length, growth or idempotence.
  */
 function methodOf(ds: Dataset): string {
-  return (ds.get(DEIDENT_METHOD)?.rawBytes.toString("latin1") ?? "").replace(/[\0 ]+$/u, "");
+  return (bufferOf(ds.get(DEIDENT_METHOD)?.rawBytes)?.toString("latin1") ?? "").replace(
+    /[\0 ]+$/u,
+    "",
+  );
 }
 
 /** `(0012,0063)`'s Value Field exactly as it stands - pad bytes and all. */
@@ -157,7 +161,7 @@ describe("(0012,0063) is added to, never replaced", () => {
     const raw = Buffer.from([0x41, 0xc4, 0x42, 0x43]);
     const { dataset } = deidentify(buildWithPriorMethod({ vr: "LO" as VR, value: raw }));
     const out = dataset.get(DEIDENT_METHOD)?.rawBytes ?? Buffer.alloc(0);
-    expect(out.subarray(0, raw.length).equals(raw)).toBe(true);
+    expect(bufferOf(out.subarray(0, raw.length)).equals(raw)).toBe(true);
     expect(out[raw.length]).toBe(0x5c);
   });
 
@@ -254,8 +258,8 @@ describe("(0012,0063) is added to, never replaced", () => {
       }),
     );
     const out = deidentify(ds).dataset.get(PATIENT_IDENTITY_REMOVED);
-    expect(out?.rawBytes.toString("latin1").trim()).toBe("YES");
-    expect(out?.rawBytes.toString("latin1")).not.toContain(BACKSLASH);
+    expect(bufferOf(out?.rawBytes)?.toString("latin1").trim()).toBe("YES");
+    expect(bufferOf(out?.rawBytes)?.toString("latin1")).not.toContain(BACKSLASH);
   });
 
   it("the multi-valued result round-trips through the serializer", () => {
@@ -610,7 +614,9 @@ describe("what adding rather than replacing costs, disclosed", () => {
 
     // And the attribute the profile DOES list is still gone, so this is a
     // statement about (0012,0063) alone.
-    expect(dataset.get(PATIENT_NAME)?.rawBytes.toString("latin1") ?? "").not.toContain("SMITHSON");
+    expect(bufferOf(dataset.get(PATIENT_NAME)?.rawBytes)?.toString("latin1") ?? "").not.toContain(
+      "SMITHSON",
+    );
   });
 
   it("🩺 and the retention is REPORTED, so the stamp does not outrun the redaction", () => {
@@ -626,7 +632,9 @@ describe("what adding rather than replacing costs, disclosed", () => {
     );
 
     expect(methodOf(dataset)).toContain("SMITHSON");
-    expect(dataset.get(PATIENT_IDENTITY_REMOVED)?.rawBytes.toString("latin1").trim()).toBe("YES");
+    expect(
+      bufferOf(dataset.get(PATIENT_IDENTITY_REMOVED)?.rawBytes)?.toString("latin1").trim(),
+    ).toBe("YES");
     const warning = report.warnings.find(
       (w) => w.code === WARNING_CODES.DICOM_DEIDENT_METHOD_PRIOR_RETAINED,
     );

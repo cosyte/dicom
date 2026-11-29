@@ -13,6 +13,8 @@
 
 import { Buffer } from "node:buffer";
 
+import { bufferOf } from "./bytes.js";
+
 import { type Tag, type VR } from "../dictionary/types.js";
 import { type Item } from "./item.js";
 import { freezeTree } from "./freeze.js";
@@ -33,7 +35,7 @@ export interface ElementInit {
   readonly vr: VR;
   readonly vm: number;
   readonly length: number;
-  readonly rawBytes: Buffer;
+  readonly rawBytes: Uint8Array;
   readonly byteOffset: number;
   readonly privateCreator?: string;
   /**
@@ -103,7 +105,7 @@ let rangeEnd: (el: Element) => number;
  *   byteOffset: 200,
  *   littleEndian: true,
  * });
- * // el.tag === "00100010"; el.rawBytes is a Buffer of 8 bytes.
+ * // el.tag === "00100010"; el.rawBytes is a Uint8Array of 8 bytes.
  * // el.value.kind === "personName".
  * ```
  */
@@ -175,7 +177,7 @@ export class Element {
     this.vr = init.vr;
     this.vm = init.vm;
     this.length = init.length;
-    this.#rawBytes = init.rawBytes;
+    this.#rawBytes = bufferOf(init.rawBytes);
     this.byteOffset = init.byteOffset;
     this.privateCreator = init.privateCreator;
     this.cp246Promoted = init.cp246Promoted;
@@ -189,12 +191,20 @@ export class Element {
   }
 
   /**
-   * The element's bytes, as the parser read them: a zero-copy `Buffer.subarray`
+   * The element's bytes, as the parser read them: a zero-copy `Uint8Array`
    * view of the source buffer by default, made the first time it is read and
-   * the same Buffer every time after; a standalone copy under
-   * `{ copyValues: true }`. See the class doc.
+   * the same view every time after; a standalone copy under
+   * `{ copyValues: true }`. See the class doc. At run time under Node it is a
+   * `Buffer`, but the type is `Uint8Array`: wrap it with
+   * `Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)` for
+   * `Buffer` methods.
    */
-  public get rawBytes(): Buffer {
+  public get rawBytes(): Uint8Array {
+    return this.#bytes();
+  }
+
+  /** `rawBytes`, as the `Buffer` it is at run time. */
+  #bytes(): Buffer {
     let bytes = this.#rawBytes;
     if (bytes === undefined) {
       bytes = (this.#source as Buffer).subarray(this.#start, this.#end);

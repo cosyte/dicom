@@ -21,6 +21,7 @@ import {
   writeDatasetElement,
 } from "../../src/serialize/element.js";
 import { DicomSerializeError, SERIALIZE_ERROR_CODES } from "../../src/serialize/errors.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 function element(tag: string, vr: string, value: Buffer, length = value.length): Element {
   return new Element({
@@ -138,10 +139,10 @@ describe("writeDatasetElement", () => {
   for (const [name, el, digests] of CASES) {
     ENCODINGS.forEach((encoding, e) => {
       it(`${name}, ${encoding}: writes the bytes the writer wrote before, measured exactly`, () => {
-        const length = writeDatasetElement(el, encoding, el.rawBytes, undefined, 0);
+        const length = writeDatasetElement(el, encoding, bufferOf(el.rawBytes), undefined, 0);
         // Written at an offset into a larger buffer: nothing outside the element moves.
         const out = Buffer.alloc(length + 7, 0xee);
-        const written = writeDatasetElement(el, encoding, el.rawBytes, out, 3);
+        const written = writeDatasetElement(el, encoding, bufferOf(el.rawBytes), out, 3);
         expect(written).toBe(length);
         expect(out.subarray(0, 3).equals(Buffer.alloc(3, 0xee))).toBe(true);
         expect(out.subarray(3 + length).equals(Buffer.alloc(4, 0xee))).toBe(true);
@@ -160,7 +161,7 @@ describe("writeDatasetElement", () => {
 
   it("measures a hand-built VR too long for the scratch header, and writes what it measured", () => {
     const el = element("00091010", "ZZZZZZZZ", Buffer.alloc(4, 1));
-    const length = writeDatasetElement(el, "explicitLE", el.rawBytes, undefined, 0);
+    const length = writeDatasetElement(el, "explicitLE", bufferOf(el.rawBytes), undefined, 0);
     expect(length).toBe(4 + 8 + 6 + 4);
     expect(encodeDatasetElement(el, "explicitLE").toString("hex")).toBe(
       "09001010" + "5a".repeat(8) + "0000" + "04000000" + "01010101",
@@ -177,7 +178,8 @@ describe("writeDatasetElement", () => {
 
   it("refuses a Private Creator past 65,534 bytes when it measures, as the write does", () => {
     const el = element("00090010", "LO", Buffer.alloc(65_536, 0x41));
-    const measure = (): number => writeDatasetElement(el, "explicitLE", el.rawBytes, undefined, 0);
+    const measure = (): number =>
+      writeDatasetElement(el, "explicitLE", bufferOf(el.rawBytes), undefined, 0);
     expect(measure).toThrow(DicomSerializeError);
     try {
       measure();
@@ -191,10 +193,10 @@ describe("writeDatasetElement", () => {
   it("throws a header write's RangeError when it measures, before any output exists", () => {
     // A hand-built tag whose Group Number parses negative: the 16-bit write refuses it.
     const el = element("-0010010", "PN", Buffer.from("AB"));
-    expect(() => writeDatasetElement(el, "explicitLE", el.rawBytes, undefined, 0)).toThrow(
-      RangeError,
-    );
-    expect(() => writeDatasetElement(el, "implicit", el.rawBytes, undefined, 0)).toThrow(
+    expect(() =>
+      writeDatasetElement(el, "explicitLE", bufferOf(el.rawBytes), undefined, 0),
+    ).toThrow(RangeError);
+    expect(() => writeDatasetElement(el, "implicit", bufferOf(el.rawBytes), undefined, 0)).toThrow(
       RangeError,
     );
   });

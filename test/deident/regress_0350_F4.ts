@@ -31,6 +31,7 @@ import {
   type BuildDicomSqElement,
   type BuildDicomSqItem,
 } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..", "..");
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -91,11 +92,11 @@ const options: DeidentifyOptions = { retain: ["RetainSafePrivate"], profile };
 
 const declaredRun = deidentify(parseDicom(fixture(true)), options);
 const declaredOut = serializeDicom(declaredRun.dataset);
-const retainedWithDeclaration = declaredOut.includes(ascii(ORDINARY_SCALAR));
+const retainedWithDeclaration = bufferOf(declaredOut).includes(ascii(ORDINARY_SCALAR));
 
 const controlRun = deidentify(parseDicom(fixture(false)), options);
 const controlOut = serializeDicom(controlRun.dataset);
-const retainedWithoutDeclaration = controlOut.includes(ascii(ORDINARY_SCALAR));
+const retainedWithoutDeclaration = bufferOf(controlOut).includes(ascii(ORDINARY_SCALAR));
 
 console.log("MEASURED, on this branch, WITH a profile that vouches for (0009,1001):");
 console.log(

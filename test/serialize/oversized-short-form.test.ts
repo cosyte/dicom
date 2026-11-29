@@ -26,6 +26,7 @@ import { describe, expect, it } from "vitest";
 
 import { deidentify, parseDicom, serializeDicom } from "../../src/index.js";
 import { buildDicom } from "../_helpers/build-dicom.js";
+import { bufferOf } from "../../src/dataset/bytes.js";
 
 const TS_IMPLICIT_LE = "1.2.840.10008.1.2";
 const TS_EXPLICIT_LE = "1.2.840.10008.1.2.1";
@@ -70,7 +71,7 @@ describe("a value past 65,534 bytes in a 16-bit-length VR is written as UN (PS3.
       const out = serializeDicom(dataset);
       const back = parseDicom(out).get(SOP_INSTANCE_UID);
       expect(back?.vr).toBe("UN");
-      expect(back?.rawBytes.equals(remapped ?? Buffer.alloc(0))).toBe(true);
+      expect(bufferOf(back?.rawBytes)?.equals(remapped ?? Buffer.alloc(0))).toBe(true);
     });
 
     it(`${name}: a value read at the odd length FFFFH pads to 65,536 and goes out as UN`, () => {
@@ -81,11 +82,13 @@ describe("a value past 65,534 bytes in a 16-bit-length VR is written as UN (PS3.
       const back = parseDicom(out).get(STUDY_DESCRIPTION);
       expect(back?.vr).toBe("UN");
       expect(back?.rawBytes.length).toBe(65_536);
-      expect(back?.rawBytes.subarray(0, 65_535).equals(Buffer.alloc(65_535, 0x41))).toBe(true);
+      expect(bufferOf(back?.rawBytes.subarray(0, 65_535))?.equals(Buffer.alloc(65_535, 0x41))).toBe(
+        true,
+      );
       expect(back?.rawBytes[65_535]).toBe(0x20);
 
       // Still a fixed point: writing what was written changes nothing.
-      expect(serializeDicom(parseDicom(out)).equals(out)).toBe(true);
+      expect(bufferOf(serializeDicom(parseDicom(out))).equals(out)).toBe(true);
     });
 
     it(`${name}: a value of exactly 65,534 bytes keeps its own VR and the short form`, () => {
@@ -132,7 +135,7 @@ describe("a value past 65,534 bytes in a 16-bit-length VR is written as UN (PS3.
         .get(REFERENCED_SERIES_SEQUENCE)
         ?.items?.[0]?.get(REFERENCED_SOP_INSTANCE_UID);
       expect(nested?.vr).toBe("UN");
-      expect(nested?.rawBytes.equals(remapped?.rawBytes ?? Buffer.alloc(0))).toBe(true);
+      expect(bufferOf(nested?.rawBytes)?.equals(remapped?.rawBytes ?? Buffer.alloc(0))).toBe(true);
     });
   }
 
@@ -152,7 +155,8 @@ describe("a value past 65,534 bytes in a 16-bit-length VR is written as UN (PS3.
     expect(back?.vr).toBe("UN");
     const value = back?.rawBytes ?? Buffer.alloc(0);
     expect(value.length).toBe(65_536);
-    for (const k of [0, 1, 2, 255, 256, 32_766]) expect(value.readUInt16LE(k * 2)).toBe(k);
+    for (const k of [0, 1, 2, 255, 256, 32_766])
+      expect(bufferOf(value).readUInt16LE(k * 2)).toBe(k);
   });
 
   it.each([
@@ -184,7 +188,8 @@ describe("a value past 65,534 bytes in a 16-bit-length VR is written as UN (PS3.
       expect(back?.vr).toBe("UN");
       const value = back?.rawBytes ?? Buffer.alloc(0);
       for (const k of [0, 1, 2, 255, units - 1]) {
-        const read = stride === 4 ? value.readUInt32LE(k * 4) : value.readDoubleLE(k * 8);
+        const read =
+          stride === 4 ? bufferOf(value).readUInt32LE(k * 4) : bufferOf(value).readDoubleLE(k * 8);
         expect(read, `unit ${String(k)}`).toBe(k);
       }
     },
@@ -195,8 +200,8 @@ describe("a value past 65,534 bytes in a 16-bit-length VR is written as UN (PS3.
     const out = serializeDicom(dataset);
     const back = parseDicom(out).get(SOP_INSTANCE_UID);
     expect(back?.vr).toBe("UI");
-    expect(back?.rawBytes.equals(dataset.get(SOP_INSTANCE_UID)?.rawBytes ?? Buffer.alloc(0))).toBe(
-      true,
-    );
+    expect(
+      bufferOf(back?.rawBytes)?.equals(dataset.get(SOP_INSTANCE_UID)?.rawBytes ?? Buffer.alloc(0)),
+    ).toBe(true);
   });
 });
