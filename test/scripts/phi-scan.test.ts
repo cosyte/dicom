@@ -49,6 +49,7 @@ const EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const IMPLICIT_LE = "1.2.840.10008.1.2";
 const EXPLICIT_BE = "1.2.840.10008.1.2.2";
 const CARET = String.fromCharCode(0x5e);
+const DASH = String.fromCharCode(0x2d);
 /** A single-component name: no caret, so only the tag walk can see it. */
 const MONO_PN = VIOLATOR_PN.split(CARET)[0] ?? "";
 /** A recent DT value: a recent date, then a time. */
@@ -111,17 +112,24 @@ function nameAfterHalt(name: string): Buffer {
 }
 
 function allowList(
-  over: { names?: string[]; prefixes?: string[]; dates?: string[] } = {},
+  over: {
+    names?: string[];
+    prefixes?: string[];
+    dates?: string[];
+    ids?: string[];
+    addresses?: string[];
+    phones?: string[];
+  } = {},
 ): AllowList {
   return {
     names: new Set(),
     dobs: new Set(),
-    ids: new Set(),
+    ids: new Set(over.ids ?? []),
     emailDomains: new Set(),
-    addresses: new Set(),
+    addresses: new Set(over.addresses ?? []),
     cities: new Set(),
     zips: new Set(),
-    phones: new Set(),
+    phones: new Set(over.phones ?? []),
     emails: new Set(),
     fileEmails: new Map(),
     personNames: new Set(over.names ?? []),
@@ -329,6 +337,44 @@ describe("the tag walk", () => {
     // The control: every value and group declared.
     const clean = object([element("00100010", "PN", `${allowed}\\${allowed}=${allowed}=`)]);
     expect(detect("test/x.dcm", clean, allow)).toEqual([]);
+  });
+
+  it("reports an undeclared numeric patient ID, and clears a declared one", () => {
+    const id = ["4821", "93017"].join("");
+    for (const tag of ["00100020", "00101000"]) {
+      const buf = object([element(tag, "LO", `MRN${DASH}TEST\\${id}`)]);
+      expect(detect("test/x.dcm", buf)).toEqual([
+        { place: display(tag), rule: "identifier", offset: expect.any(Number) as number },
+      ]);
+      expect(detect("test/x.dcm", buf, allowList({ ids: [id] }))).toEqual([]);
+    }
+    // In a sequence item too, where Other Patient IDs Sequence carries one.
+    const seq = { tag: "00101002", items: [{ elements: [element("00100020", "LO", id)] }] };
+    expect(places(detect("test/x.dcm", object([seq])))).toEqual(["(0010,0020)"]);
+  });
+
+  it("reports an undeclared street address, and clears a declared one", () => {
+    const street = ["742", "Elmwood", "Ave"].join(" ");
+    const buf = object([element("00101040", "LO", `${street}, Springfield, ZZ`)]);
+    expect(detect("test/x.dcm", buf)).toEqual([
+      { place: "(0010,1040)", rule: "address", offset: expect.any(Number) as number },
+    ]);
+    expect(detect("test/x.dcm", buf, allowList({ addresses: [street.toLowerCase()] }))).toEqual([]);
+    // A value that does not start with a house number is not read as a street.
+    expect(detect("test/x.dcm", object([element("00101040", "LO", "UNKNOWN")]))).toEqual([]);
+  });
+
+  it("reports a phone number outside 555-0100 to 555-0199", () => {
+    const real = ["617", "555", "1212"].join(DASH);
+    for (const value of [real, `555${DASH}0142\\${real}`, ["555", "1234"].join(DASH)]) {
+      const buf = object([element("00102154", "SH", value)]);
+      expect(detect("test/x.dcm", buf), value).toEqual([
+        { place: "(0010,2154)", rule: "phone", offset: expect.any(Number) as number },
+      ]);
+    }
+    for (const value of [`555${DASH}0100`, `(617) 555${DASH}0199`, `+1 555 555 0142`]) {
+      expect(detect("test/x.dcm", object([element("00102154", "SH", value)])), value).toEqual([]);
+    }
   });
 
   it("reports a name split across two values", () => {

@@ -52,10 +52,13 @@ import type { AllowList, PhiDetector, PhiFinding, PhiRule } from "@cosyte/script
  *    `MAX_DEPTH`, stepping over the fragments of encapsulated Pixel Data. It checks every value of
  *    a multi-valued element, and every component group of a name, and reports a name under one of
  *    the tags in `PN_TAGS`, or under any element whose VR is PN (a private one included), that the
- *    allow-list does not declare, and a `DA` or `DT` value under `DA_TAGS` or `DT_TAGS` dated
- *    within the last 120 years and not declared `DATE:`. It stops at the first value it cannot
- *    step over (a length past the end, a VR that is not two letters, a sequence with no Item), and
- *    that is reported on stderr as PARTIAL, never as a clean read.
+ *    allow-list does not declare, a `DA` or `DT` value under `DA_TAGS` or `DT_TAGS` dated within
+ *    the last 120 years and not declared `DATE:`, a numeric patient ID (six digits or more, with
+ *    only spaces and dashes beside them) under `ID_TAGS` not declared `ID`, a patient address
+ *    whose street starts with a house number and is not declared `ADDRESS`, and a patient phone
+ *    number of seven digits or more whose last seven are outside 555-0100 to 555-0199. It stops at
+ *    the first value it cannot step over (a length past the end, a VR that is not two letters, a
+ *    sequence with no Item), and that is reported on stderr as PARTIAL, never as a clean read.
  * 2. THE TEXT SWEEP, on the bytes decoded as UTF-8, always, beside the tag walk: a `Family^Given`
  *    token not declared in the allow-list, and an ISO `YYYY-MM-DD` or standalone `YYYYMMDD` date
  *    within the last 120 years not declared `DATE:`. It is what still sees a name past a value the
@@ -70,11 +73,13 @@ import type { AllowList, PhiDetector, PhiFinding, PhiRule } from "@cosyte/script
  *    the text with string literals joined by `+` or as array elements, and from the text with JSON
  *    escapes decoded. One level only; the decoded bytes are not searched for base64 again.
  *
- * WHAT IT DOES NOT FIND: an MRN, an accession number, an institution name, a phone number, a
+ * WHAT IT DOES NOT FIND: a patient ID with a letter in it, an accession number, an institution
+ * name, an ID, address or phone number outside the tag walk or under another tag, a
  * single-component name outside the tag walk, a name a program assembles from parts other than
- * two literals joined by `+` (`["Family", "Given"].join("^")`), a name under a private tag in Implicit VR or under
- * `UN` (neither says the value is a name), or anything in a Deflated Data Set. The engine's floor
- * adds dashed SSNs and email addresses. A clean run says nothing about the other shapes.
+ * two literals joined by `+` (`["Family", "Given"].join("^")`), a name under a private tag in
+ * Implicit VR or under `UN` (neither says the value is a name), or anything in a Deflated Data
+ * Set. The engine's floor adds dashed SSNs and email addresses. A clean run says nothing about the
+ * other shapes.
  *
  * A finding is a declared place and a rule. The place is the tag (`(0010,0010)`), `(vr-PN)` for a
  * name under an element whose VR is PN and whose tag is not listed, `text`, or the same with
@@ -129,6 +134,20 @@ const DT_TAGS = new Set<string>([
   "0040A13A", // ReferencedDateTime
 ]);
 
+/** Patient ID and Other Patient IDs: a numeric value is read as a record number. */
+const ID_TAGS = new Set<string>([
+  "00100020", // PatientID
+  "00101000", // OtherPatientIDs
+]);
+/** Patient's Address: a value that starts with a house number is read as a street. */
+const ADDRESS_TAGS = new Set<string>([
+  "00101040", // PatientAddress
+]);
+/** Patient's Telephone Numbers. */
+const PHONE_TAGS = new Set<string>([
+  "00102154", // PatientTelephoneNumbers
+]);
+
 /** The tag whose date is a date of birth, reported under `birth-date` rather than `date`. */
 const BIRTH_DATE_TAG = "00100030";
 
@@ -169,7 +188,9 @@ function tagDisplay(key: string): string {
 
 /** Every place a finding may name, declared before any file is read. */
 const PLACES: readonly string[] = (() => {
-  const tags = [...PN_TAGS, ...DA_TAGS, ...DT_TAGS].map(tagDisplay);
+  const tags = [...PN_TAGS, ...DA_TAGS, ...DT_TAGS, ...ID_TAGS, ...ADDRESS_TAGS, ...PHONE_TAGS].map(
+    tagDisplay,
+  );
   const own = [...tags, PN_VR_PLACE, TEXT_PLACE];
   return [...own, ...own.map((p) => `${EMBEDDED_PREFIX}${p === TEXT_PLACE ? "-" : ""}${p}`)];
 })();
@@ -556,26 +577,101 @@ function* valuePieces(text: string, splitGroups: boolean): Generator<[number, nu
   }
 }
 
+/** Whether `piece` holds only digits, spaces and dashes, and at least six digits. */
+function isNumericId(piece: string): boolean {
+  let digits = 0;
+  for (let i = 0; i < piece.length; i += 1) {
+    const code = piece.charCodeAt(i);
+    if (isDigitCode(code)) digits += 1;
+    else if (code !== 0x20 && code !== 0x2d) return false;
+  }
+  return digits >= 6;
+}
+
+/** Whether `text` starts with a house number, then layout, then a letter: `12 Main St`. */
+function startsWithHouseNumber(text: string): boolean {
+  let i = 0;
+  while (i < text.length && isDigitCode(text.charCodeAt(i))) i += 1;
+  if (i === 0) return false;
+  const digitsEnd = i;
+  while (i < text.length && isSpaceCode(text.charCodeAt(i))) i += 1;
+  if (i === digitsEnd || i >= text.length) return false;
+  const code = text.charCodeAt(i);
+  return isUpperCode(code) || (code >= 0x61 && code <= 0x7a) || code > 0x7f;
+}
+
+/** The street line of an address value: the text before the first `^` or `,`, trimmed. */
+function streetOf(piece: string): string {
+  let end = 0;
+  while (end < piece.length) {
+    const code = piece.charCodeAt(end);
+    if (code === 0x5e || code === 0x2c) break;
+    end += 1;
+  }
+  return piece.slice(0, end).trim();
+}
+
+/** The digits of `piece`, in order. */
+function digitsOf(piece: string): string {
+  let digits = "";
+  for (let i = 0; i < piece.length; i += 1) {
+    if (isDigitCode(piece.charCodeAt(i))) digits += piece[i] ?? "";
+  }
+  return digits;
+}
+
+/** The rule one value of an element breaks, or `null` when it breaks none. */
+function ruleFor(kind: FieldKind, key: string, piece: string, allow: AllowList): PhiRule | null {
+  switch (kind) {
+    case "name":
+      return isPnAllowed(piece, allow) ? null : "name";
+    case "date":
+    case "datetime":
+      if (!isUndeclaredRecentDate(kind === "date" ? piece : piece.slice(0, 8), allow)) return null;
+      return key === BIRTH_DATE_TAG ? "birth-date" : "date";
+    case "id":
+      return isNumericId(piece) && !allow.ids.has(piece.toUpperCase()) ? "identifier" : null;
+    case "address": {
+      const street = streetOf(piece);
+      if (!startsWithHouseNumber(street)) return null;
+      const declared =
+        allow.addresses.has(street.toLowerCase()) || allow.addresses.has(piece.toLowerCase());
+      return declared ? null : "address";
+    }
+    case "phone": {
+      // A number of seven digits or more whose last seven are not 555-0100 to 555-0199.
+      const digits = digitsOf(piece);
+      if (digits.length < 7 || allow.phones.has(digits)) return null;
+      return digits.slice(-7).startsWith("55501") ? null : "phone";
+    }
+  }
+}
+
+/** What an element's value is read as. */
+type FieldKind = "name" | "date" | "datetime" | "id" | "address" | "phone";
+
+/** The kind of value an element carries, from its tag and its VR, or `null` for none. */
+function fieldKindOf(key: string, vr: string): FieldKind | null {
+  if (PN_TAGS.has(key) || vr === "PN") return "name";
+  if (DA_TAGS.has(key)) return "date";
+  if (DT_TAGS.has(key)) return "datetime";
+  if (ID_TAGS.has(key)) return "id";
+  if (ADDRESS_TAGS.has(key)) return "address";
+  if (PHONE_TAGS.has(key)) return "phone";
+  return null;
+}
+
 function inspectElement(sweep: Sweep, buf: Buffer, header: ElementHeader, embedded: boolean): void {
   const { group, element, vr, valueOffset, valueLength } = header;
   if (valueLength === UNDEFINED_LENGTH) return;
   const key = tagKey(group, element);
-  const isListedPn = PN_TAGS.has(key);
-  const isPn = isListedPn || vr === "PN";
-  const isDa = DA_TAGS.has(key);
-  const isDt = DT_TAGS.has(key);
-  if (!isPn && !isDa && !isDt) return;
+  const kind = fieldKindOf(key, vr);
+  if (kind === null) return;
   const value = decodeLatin1(buf, valueOffset, valueLength);
-  const tagPlace = isListedPn || isDa || isDt ? tagDisplay(key) : PN_VR_PLACE;
+  const tagPlace = kind === "name" && !PN_TAGS.has(key) ? PN_VR_PLACE : tagDisplay(key);
   const place = `${embedded ? EMBEDDED_PREFIX : ""}${tagPlace}`;
-  for (const [start, end] of valuePieces(value, isPn)) {
-    const piece = value.slice(start, end);
-    let rule: PhiRule | null = null;
-    if (isPn) {
-      if (!isPnAllowed(piece, sweep.allow)) rule = "name";
-    } else if (isUndeclaredRecentDate(isDa ? piece : piece.slice(0, 8), sweep.allow)) {
-      rule = key === BIRTH_DATE_TAG ? "birth-date" : "date";
-    }
+  for (const [start, end] of valuePieces(value, kind === "name")) {
+    const rule = ruleFor(kind, key, value.slice(start, end), sweep.allow);
     if (rule === null) continue;
     // One finding an element: its place and its first offending value are enough to find it.
     sweep.findings.push({ place, rule, offset: valueOffset + start });
