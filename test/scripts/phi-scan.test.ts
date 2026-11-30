@@ -851,6 +851,21 @@ describe.skipIf(UNDER_DENO)("the command", () => {
     expect(r.out).toContain("a value length that runs past the end of the object");
   });
 
+  it("drops a joined view's halt only when fewer bytes than one element header follow", () => {
+    const a = cleanObjectOfLengthMultipleOf3().toString("base64");
+    // Seven bytes cannot hold an element header; eight hold one whose VR is not two letters.
+    const seven = Buffer.from([0x09, 0x00, 0x10, 0x10, 0x7a, 0x7a, 0x04]);
+    const eight = Buffer.concat([seven, Buffer.from([0x00])]);
+    const joined = (rest: Buffer): string =>
+      `export const b =\n  "${a}" +\n  "${rest.toString("base64")}";\n`;
+    const short = scan(repo({ "test/split.ts": joined(seven) }));
+    expect(short.code, short.out).toBe(0);
+    expect(short.out).not.toContain("PARTIAL");
+    const header = scan(repo({ "test/split.ts": joined(eight) }));
+    expect(header.code, header.out).toBe(0);
+    expect(header.out).toContain("PARTIAL: test/split.ts");
+  });
+
   it("adds no PARTIAL line when a clean object's literal is followed by its encoding name", () => {
     const a = cleanObjectOfLengthMultipleOf3().toString("base64");
     const source = `export const buf = Buffer.from(\n  "${a}",\n  "base64",\n);\n`;
