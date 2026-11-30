@@ -38,8 +38,14 @@ Each shape is parsed, parsed then read tag by tag, and written. A reading report
 latency at p50, p95 and p99, allocations, peak heap, a long run for leaks, and the cold import with
 its gzip size. The peak heap is the V8 heap only, so Pixel Data, which is a `Buffer`, is not in it:
 `bench/profile.mjs` measures each large size's peak resident memory and single-call time in a fresh
-process, then profiles the hottest paths. `bench/budgets.mjs` judges each shape's peak memory
-against a budget.
+process, then profiles the hottest paths.
+
+`bench/budgets.json` holds the budgets: the most peak memory each benchmark may take, as a multiple
+of its input, the most each operation may allocate, and the cold import time and gzipped size of
+what an import loads. They were first written from readings on GitHub-hosted runners, with room
+above the highest. There is no throughput budget, because the runners' processors differ too much
+between readings. `cosyte-bench gate` judges a reading against the file, and `bench/budgets.mjs`
+prints each shape's peak memory as a table for reading.
 
 `test/perf/bench-shapes.test.ts` holds that every shape reads cleanly and writes back to its own
 bytes, so the benchmarks measure correct work.
@@ -51,8 +57,10 @@ bytes, so the benchmarks measure correct work.
 - **The scaling gates** (`test/perf/scaling-gate.perf.ts`) run in their own job on every pull
   request and fail when `parseDicom`, reading every tag or `serializeDicom` grows faster than its
   input.
-- **When `bench/` changes**, `.github/workflows/bench.yml` takes a full reading and a profile on a
-  GitHub-hosted runner, one job per shape, and keeps the results as artifacts. It is advisory too.
+- **On every pull request**, `.github/workflows/bench.yml` also takes a full reading and a profile
+  on a GitHub-hosted runner, one job per shape, keeps the results as artifacts, and runs the
+  budgets gate, which fails the job when a budget is broken or cannot be judged. It is not a
+  required check.
 
 ## Run them yourself
 
@@ -66,7 +74,8 @@ pnpm bench:profile --out bench-results/profile
 pnpm test:perf
 ```
 
-A reading names the machine it ran on. Compare readings from the same machine only.
+A reading names the machine it ran on. Compare readings from the same machine only. The budgets
+gate reads only a reading taken on a GitHub-hosted runner, so it runs in CI, not here.
 
 ## Current numbers
 

@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 1,
+  "kind": "budgets",
+  "description": "First budgets, from two readings of main on GitHub-hosted runners (Node 22): each peak multiple and allocation is 1.25 times the higher reading, rounded up; the cold import and gzipped size have room for runner and build drift. No throughput limit: runner CPUs differ by up to half between readings.",
+  "rules": [
+    {
+      "benchmark": "parseDicom: worklist item",
+      "peakMultiple": {
+        "small": 20
+      }
+    },
+    {
+      "benchmark": "parseDicom, then read tags: worklist item",
+      "peakMultiple": {
+        "small": 64
+      }
+    },
+    {
+      "benchmark": "serializeDicom: worklist item",
+      "peakMultiple": {
+        "small": 8
+      }
+    },
+    {
+      "benchmark": "parseDicom: SR, header only",
+      "peakMultiple": {
+        "small": 20,
+        "medium": 16,
+        "large": 9
+      }
+    },
+    {
+      "benchmark": "parseDicom, then read tags: SR, header only",
+      "peakMultiple": {
+        "small": 64,
+        "medium": 52,
+        "large": 24
+      }
+    },
+    {
+      "benchmark": "serializeDicom: SR, header only",
+      "peakMultiple": {
+        "small": 1.75,
+        "medium": 1.5,
+        "large": 1.5
+      }
+    },
+    {
+      "benchmark": "parseDicom: CT",
+      "peakMultiple": {
+        "medium": 0.25,
+        "large": 0.25
+      }
+    },
+    {
+      "benchmark": "parseDicom, then read tags: CT",
+      "peakMultiple": {
+        "medium": 0.5,
+        "large": 0.25
+      }
+    },
+    {
+      "benchmark": "serializeDicom: CT",
+      "peakMultiple": {
+        "medium": 1.5,
+        "large": 1.5
+      }
+    },
+    {
+      "benchmark": "parseDicom: worklist item",
+      "size": "1 KiB",
+      "allocBytesPerOp": 14700
+    },
+    {
+      "benchmark": "parseDicom, then read tags: worklist item",
+      "size": "1 KiB",
+      "allocBytesPerOp": 41900
+    },
+    {
+      "benchmark": "serializeDicom: worklist item",
+      "size": "1 KiB",
+      "allocBytesPerOp": 9800
+    },
+    {
+      "benchmark": "parseDicom: SR, header only",
+      "size": "50 measurements, 26 KiB",
+      "allocBytesPerOp": 353000
+    },
+    {
+      "benchmark": "parseDicom: SR, header only",
+      "size": "1,000 measurements, 503 KiB",
+      "allocBytesPerOp": 6150000
+    },
+    {
+      "benchmark": "parseDicom: SR, header only",
+      "size": "10,000 measurements, 4.9 MiB",
+      "allocBytesPerOp": 47800000
+    },
+    {
+      "benchmark": "parseDicom, then read tags: SR, header only",
+      "size": "50 measurements, 26 KiB",
+      "allocBytesPerOp": 1300000
+    },
+    {
+      "benchmark": "parseDicom, then read tags: SR, header only",
+      "size": "1,000 measurements, 503 KiB",
+      "allocBytesPerOp": 24100000
+    },
+    {
+      "benchmark": "parseDicom, then read tags: SR, header only",
+      "size": "10,000 measurements, 4.9 MiB",
+      "allocBytesPerOp": 233000000
+    },
+    {
+      "benchmark": "serializeDicom: SR, header only",
+      "size": "50 measurements, 26 KiB",
+      "allocBytesPerOp": 42300
+    },
+    {
+      "benchmark": "serializeDicom: SR, header only",
+      "size": "1,000 measurements, 503 KiB",
+      "allocBytesPerOp": 654000
+    },
+    {
+      "benchmark": "serializeDicom: SR, header only",
+      "size": "10,000 measurements, 4.9 MiB",
+      "allocBytesPerOp": 6450000
+    },
+    {
+      "benchmark": "parseDicom: CT",
+      "size": "single frame, 514 KiB",
+      "allocBytesPerOp": 75900
+    },
+    {
+      "benchmark": "parseDicom: CT",
+      "size": "20 frames, 10 MiB",
+      "allocBytesPerOp": 150000
+    },
+    {
+      "benchmark": "parseDicom: CT",
+      "size": "200 frames, 100 MiB",
+      "allocBytesPerOp": 817000
+    },
+    {
+      "benchmark": "parseDicom, then read tags: CT",
+      "size": "single frame, 514 KiB",
+      "allocBytesPerOp": 128000
+    },
+    {
+      "benchmark": "parseDicom, then read tags: CT",
+      "size": "20 frames, 10 MiB",
+      "allocBytesPerOp": 381000
+    },
+    {
+      "benchmark": "parseDicom, then read tags: CT",
+      "size": "200 frames, 100 MiB",
+      "allocBytesPerOp": 2840000
+    },
+    {
+      "benchmark": "serializeDicom: CT",
+      "size": "single frame, 514 KiB",
+      "allocBytesPerOp": 675000
+    },
+    {
+      "benchmark": "serializeDicom: CT",
+      "size": "20 frames, 10 MiB",
+      "allocBytesPerOp": 13200000
+    },
+    {
+      "benchmark": "serializeDicom: CT",
+      "size": "200 frames, 100 MiB",
+      "allocBytesPerOp": 132000000
+    }
+  ],
+  "import": {
+    "maxColdImportMs": 25,
+    "maxGzipBytes": 204800
+  }
+}

@@ -47,27 +47,46 @@ import type { AllowList, PhiDetector, PhiFinding, PhiRule } from "@cosyte/script
  *
  * 1. THE TAG WALK, on any file that starts as a Part 10 object (128-byte preamble and `DICM`, or a
  *    File Meta group at byte 0 for a preamble-less stream). It reads the File Meta group and the
- *    Data Set in Explicit or Implicit VR Little Endian and reports a value under one of the tags in
- *    `PN_TAGS` that the allow-list does not declare, and a `DA` or `DT` value under `DA_TAGS` or
- *    `DT_TAGS` dated within the last 120 years and not declared `DATE:`. It does not descend into a
- *    sequence: it stops at the first value it cannot step over (an undefined length, a length past
- *    the end, a VR that is not two letters), and that is reported on stderr as PARTIAL, never as a
+ *    Data Set in Explicit VR Little Endian, Implicit VR Little Endian or Explicit VR Big Endian,
+ *    and descends into every sequence, defined or undefined in length, to any depth up to
+ *    `MAX_DEPTH`, stepping over the fragments of encapsulated Pixel Data. It checks every value of
+ *    a multi-valued element, and every component group of a name, and reports a name under one of
+ *    the tags in `PN_TAGS`, or under any element whose VR is PN (a private one included), that the
+ *    allow-list does not declare, a `DA` or `DT` value under `DA_TAGS` or `DT_TAGS` dated within
+ *    the last 120 years and not declared `DATE:`, a numeric patient ID (six digits or more, with
+ *    only spaces and dashes beside them) under `ID_TAGS` not declared `ID`, a patient address
+ *    whose street starts with a house number (one letter may follow it) and is not declared
+ *    `ADDRESS`, and a patient phone value of seven digits or more that is not wholly in 555-0100
+ *    to 555-0199 (more than eleven digits, or a run of seven or more outside the block). It
+ *    stops at the first value it cannot step over (a length past the end, a VR that is not two
+ *    letters, a sequence with no Item), and that is reported on stderr as PARTIAL, never as a
  *    clean read.
  * 2. THE TEXT SWEEP, on the bytes decoded as UTF-8, always, beside the tag walk: a `Family^Given`
  *    token not declared in the allow-list, and an ISO `YYYY-MM-DD` or standalone `YYYYMMDD` date
- *    within the last 120 years not declared `DATE:`. It is what still sees a name behind a sequence
- *    the tag walk stopped at.
+ *    within the last 120 years not declared `DATE:`. It is what still sees a name past a value the
+ *    tag walk stopped at. It also reads three views of the file, each naming the file's own line:
+ *    the text with the boundary between two string literals joined by `+` removed, so
+ *    `"Family^" + "Given"` reads as one token; the text with JSON's `\uXXXX` and `\/` escapes
+ *    decoded; and the bytes decoded as UTF-16, little and big endian, when they carry a byte order
+ *    mark or a caret in UTF-16. A finding a view repeats (the same value, rule and line) is
+ *    reported once; two different values are always two findings.
  * 3. THE EMBEDDED SWEEP: every base64 run of 16 or more characters that decodes to a Part 10
  *    object gets the tag walk and the text sweep over the decoded bytes. A doc fixture is such a
- *    run, and to the text sweep it is one long token. One level only; the decoded bytes are not
- *    searched for base64 again.
+ *    run, and to the text sweep it is one long token. The runs are read from the file's text, from
+ *    the text with string literals joined by `+` or as array elements, and from the text with JSON
+ *    escapes decoded. One level only; the decoded bytes are not searched for base64 again.
  *
- * WHAT IT DOES NOT FIND: an MRN, an accession number, an institution name, a phone number, or a
- * single-component name outside the tag walk. The engine's floor adds dashed SSNs and email
- * addresses. A clean run says nothing about the other shapes.
+ * WHAT IT DOES NOT FIND: a patient ID with a letter in it, an accession number, an institution
+ * name, an ID, address or phone number outside the tag walk or under another tag, a
+ * single-component name outside the tag walk, a name a program assembles from parts other than
+ * two literals joined by `+` (`["Family", "Given"].join("^")`), a name under a private tag in
+ * Implicit VR or under `UN` (neither says the value is a name), or anything in a Deflated Data
+ * Set. The engine's floor adds dashed SSNs and email addresses. A clean run says nothing about the
+ * other shapes.
  *
- * A finding is a declared place and a rule. The place is the tag (`(0010,0010)`), `text`, or the
- * same with `embedded` in front for a decoded object, and its offset (into the decoded object, for
+ * A finding is a declared place and a rule. The place is the tag (`(0010,0010)`), `(vr-PN)` for a
+ * name under an element whose VR is PN and whose tag is not listed, `text`, or the same with
+ * `embedded` in front for a decoded object, and its offset (into the decoded object, for
  * an embedded one) or line locates it. The engine accepts no other field, so no finding can carry
  * the value it found.
  *
@@ -75,7 +94,8 @@ import type { AllowList, PhiDetector, PhiFinding, PhiRule } from "@cosyte/script
  * written for the patterns they replaced (named on each), because a matched subject stays readable
  * from `RegExp.input` and `RegExp.lastMatch`, which are process globals. The engine's own floor
  * still uses patterns, so the process as a whole does not hold that property; the detector does
- * not add to it. `test/scripts/phi-scan-matchers.test.ts` holds each scanner to its pattern.
+ * not add to it. `test/scripts/phi-scan-matchers.test.ts` holds each scanner to its pattern, and
+ * `test/scripts/phi-scan-no-regexp.test.ts` fails on any `RegExp` this file builds or names.
  */
 
 /** A date this many years old or newer is treated as possibly a real one. */
@@ -117,14 +137,44 @@ const DT_TAGS = new Set<string>([
   "0040A13A", // ReferencedDateTime
 ]);
 
+/** Patient ID and Other Patient IDs: a numeric value is read as a record number. */
+const ID_TAGS = new Set<string>([
+  "00100020", // PatientID
+  "00101000", // OtherPatientIDs
+]);
+/** Patient's Address: a value that starts with a house number is read as a street. */
+const ADDRESS_TAGS = new Set<string>([
+  "00101040", // PatientAddress
+]);
+/** Patient's Telephone Numbers. */
+const PHONE_TAGS = new Set<string>([
+  "00102154", // PatientTelephoneNumbers
+]);
+
 /** The tag whose date is a date of birth, reported under `birth-date` rather than `date`. */
 const BIRTH_DATE_TAG = "00100030";
 
 // VRs that use the long form length encoding in Explicit VR LE: 2 reserved bytes + 4-byte length.
-const LONG_FORM_VRS = new Set<string>(["OB", "OW", "OF", "OD", "OL", "SQ", "UT", "UN", "UC", "UR"]);
+const LONG_FORM_VRS = new Set<string>([
+  "OB",
+  "OD",
+  "OF",
+  "OL",
+  "OV",
+  "OW",
+  "SQ",
+  "SV",
+  "UC",
+  "UN",
+  "UR",
+  "UT",
+  "UV",
+]);
 
 /** The place a text-sweep finding names, on the file's own bytes and on a decoded object. */
 const TEXT_PLACE = "text";
+/** The place of a name under an element whose VR is PN and whose tag `PN_TAGS` does not list. */
+const PN_VR_PLACE = "(vr-PN)";
 const EMBEDDED_PREFIX = "embedded";
 
 function tagKey(group: number, element: number): string {
@@ -141,8 +191,10 @@ function tagDisplay(key: string): string {
 
 /** Every place a finding may name, declared before any file is read. */
 const PLACES: readonly string[] = (() => {
-  const tags = [...PN_TAGS, ...DA_TAGS, ...DT_TAGS].map(tagDisplay);
-  const own = [...tags, TEXT_PLACE];
+  const tags = [...PN_TAGS, ...DA_TAGS, ...DT_TAGS, ...ID_TAGS, ...ADDRESS_TAGS, ...PHONE_TAGS].map(
+    tagDisplay,
+  );
+  const own = [...tags, PN_VR_PLACE, TEXT_PLACE];
   return [...own, ...own.map((p) => `${EMBEDDED_PREFIX}${p === TEXT_PLACE ? "-" : ""}${p}`)];
 })();
 
@@ -372,11 +424,35 @@ export function* pnRuns(text: string): Generator<[number, number]> {
 interface ElementHeader {
   group: number;
   element: number;
+  /** The VR the header carries, or `UN` in Implicit VR, where no header carries one. */
   vr: string;
   valueOffset: number;
+  /** `0xFFFFFFFF` for an undefined length. */
   valueLength: number;
-  nextOffset: number;
+  /** Where the next element starts, or `null` for an undefined length. */
+  nextOffset: number | null;
 }
+
+/** How a run of elements is encoded. The File Meta group is always Explicit VR Little Endian. */
+interface Syntax {
+  readonly implicit: boolean;
+  readonly bigEndian: boolean;
+}
+
+const EXPLICIT_LE_SYNTAX: Syntax = { implicit: false, bigEndian: false };
+const IMPLICIT_LE_SYNTAX: Syntax = { implicit: true, bigEndian: false };
+const EXPLICIT_BE_SYNTAX: Syntax = { implicit: false, bigEndian: true };
+
+const UNDEFINED_LENGTH = 0xffffffff;
+/** The group of the Item and delimitation tags. */
+const ITEM_GROUP = 0xfffe;
+const ITEM = 0xe000;
+const ITEM_DELIMITER = 0xe00d;
+const SEQUENCE_DELIMITER = 0xe0dd;
+/** Pixel Data `(7FE0,0010)`: undefined in length, it holds fragments, not a Data Set. */
+const PIXEL_DATA_KEY = "7FE00010";
+/** How deep the walk follows nested sequences before it stops and says so. */
+const MAX_DEPTH = 64;
 
 /**
  * Why the tag walk stopped short of an object's end. Each is a literal: the bytes at a halt are
@@ -385,9 +461,12 @@ interface ElementHeader {
 const HALT_REASONS = {
   truncatedHeader: "a header the remaining bytes cannot hold",
   vrNotTwoLetters: "a header whose VR field is not two uppercase letters",
-  undefinedLength: "an undefined-length value (0xFFFFFFFF)",
   valuePastEnd: "a value length that runs past the end of the object",
-  noAdvance: "a header that does not advance the walk",
+  unexpectedItem: "an Item or delimitation tag where a Data Element belongs",
+  notAnItem: "a sequence value that holds something other than an Item",
+  unclosed: "an undefined-length value with no delimitation item before its end",
+  undefinedNotSequence: "an undefined-length value that is neither a sequence nor Pixel Data",
+  tooDeep: "sequences nested deeper than the walk follows",
   tailTooShort: "a tail too short to hold an element header",
 } as const;
 
@@ -395,42 +474,44 @@ type HaltReason = (typeof HALT_REASONS)[keyof typeof HALT_REASONS];
 
 type ElementRead = { ok: true; header: ElementHeader } | { ok: false; reason: HaltReason };
 
-function readElementExplicit(buf: Buffer, offset: number): ElementRead {
-  if (offset + 8 > buf.length) return { ok: false, reason: HALT_REASONS.truncatedHeader };
-  const group = buf.readUInt16LE(offset);
-  const element = buf.readUInt16LE(offset + 2);
-  const vr = buf.toString("ascii", offset + 4, offset + 6);
-  if (!isTwoUpperLetters(vr)) return { ok: false, reason: HALT_REASONS.vrNotTwoLetters };
-  let valueOffset: number;
-  let valueLength: number;
-  if (LONG_FORM_VRS.has(vr)) {
-    if (offset + 12 > buf.length) return { ok: false, reason: HALT_REASONS.truncatedHeader };
-    valueLength = buf.readUInt32LE(offset + 8);
-    valueOffset = offset + 12;
-  } else {
-    valueLength = buf.readUInt16LE(offset + 6);
-    valueOffset = offset + 8;
-  }
-  if (valueLength === 0xffffffff) return { ok: false, reason: HALT_REASONS.undefinedLength };
-  const nextOffset = valueOffset + valueLength;
-  if (nextOffset > buf.length) return { ok: false, reason: HALT_REASONS.valuePastEnd };
-  return { ok: true, header: { group, element, vr, valueOffset, valueLength, nextOffset } };
+function readU16(buf: Buffer, offset: number, bigEndian: boolean): number {
+  return bigEndian ? buf.readUInt16BE(offset) : buf.readUInt16LE(offset);
 }
 
-function readElementImplicit(buf: Buffer, offset: number): ElementRead {
-  if (offset + 8 > buf.length) return { ok: false, reason: HALT_REASONS.truncatedHeader };
-  const group = buf.readUInt16LE(offset);
-  const element = buf.readUInt16LE(offset + 2);
-  const valueLength = buf.readUInt32LE(offset + 4);
-  if (valueLength === 0xffffffff) return { ok: false, reason: HALT_REASONS.undefinedLength };
-  const valueOffset = offset + 8;
-  const nextOffset = valueOffset + valueLength;
-  if (nextOffset > buf.length) return { ok: false, reason: HALT_REASONS.valuePastEnd };
-  const key = tagKey(group, element);
+function readU32(buf: Buffer, offset: number, bigEndian: boolean): number {
+  return bigEndian ? buf.readUInt32BE(offset) : buf.readUInt32LE(offset);
+}
+
+/** Where a value of `length` bytes at `valueOffset` ends, or `null` for an undefined length. */
+function valueEnd(valueOffset: number, length: number): number | null {
+  return length === UNDEFINED_LENGTH ? null : valueOffset + length;
+}
+
+/** Read the element header at `offset`, within a run of elements that ends at `end`. */
+function readElement(buf: Buffer, offset: number, end: number, syntax: Syntax): ElementRead {
+  if (offset + 8 > end) return { ok: false, reason: HALT_REASONS.truncatedHeader };
+  const group = readU16(buf, offset, syntax.bigEndian);
+  const element = readU16(buf, offset + 2, syntax.bigEndian);
   let vr = "UN";
-  if (PN_TAGS.has(key)) vr = "PN";
-  else if (DA_TAGS.has(key)) vr = "DA";
-  else if (DT_TAGS.has(key)) vr = "DT";
+  let valueOffset = offset + 8;
+  let valueLength: number;
+  if (syntax.implicit) {
+    valueLength = readU32(buf, offset + 4, syntax.bigEndian);
+  } else {
+    vr = buf.toString("ascii", offset + 4, offset + 6);
+    if (!isTwoUpperLetters(vr)) return { ok: false, reason: HALT_REASONS.vrNotTwoLetters };
+    if (LONG_FORM_VRS.has(vr)) {
+      if (offset + 12 > end) return { ok: false, reason: HALT_REASONS.truncatedHeader };
+      valueLength = readU32(buf, offset + 8, syntax.bigEndian);
+      valueOffset = offset + 12;
+    } else {
+      valueLength = readU16(buf, offset + 6, syntax.bigEndian);
+    }
+  }
+  const nextOffset = valueEnd(valueOffset, valueLength);
+  if (nextOffset !== null && nextOffset > end) {
+    return { ok: false, reason: HALT_REASONS.valuePastEnd };
+  }
   return { ok: true, header: { group, element, vr, valueOffset, valueLength, nextOffset } };
 }
 
@@ -473,32 +554,385 @@ function fileMetaStart(buf: Buffer): number | null {
   return null;
 }
 
+/**
+ * A finding, with the value it was raised on. The value stays inside this file: it tells apart two
+ * findings at one place, so a view's repeat of a finding is dropped and two values never are. The
+ * detector returns only `finding`.
+ */
+interface Found {
+  readonly finding: PhiFinding;
+  readonly value: string;
+}
+
 /** What one detector call collects. */
 interface Sweep {
   readonly allow: AllowList;
-  readonly findings: PhiFinding[];
-  /** The reasons the tag walk stopped early in this file, for the PARTIAL line. */
-  readonly halts: Set<HaltReason>;
+  readonly found: Found[];
+  /** The reasons the tag walk stopped early, each with the lowest offset it was raised at. */
+  readonly halts: Map<HaltReason, number>;
+}
+
+/** Record that the tag walk stopped early at `at`. */
+function halt(sweep: Sweep, reason: HaltReason, at: number): void {
+  const before = sweep.halts.get(reason);
+  if (before === undefined || at < before) sweep.halts.set(reason, at);
+}
+
+/**
+ * The `[start, end)` offsets of each value in a multi-valued string, split on the `\` delimiter
+ * and, for a person name, on the `=` between its component groups, with each piece's trailing
+ * padding dropped. Empty pieces are left out.
+ */
+function* valuePieces(text: string, splitGroups: boolean): Generator<[number, number]> {
+  let start = 0;
+  for (let i = 0; i <= text.length; i += 1) {
+    const code = i < text.length ? text.charCodeAt(i) : -1;
+    if (code !== -1 && code !== 0x5c && !(splitGroups && code === 0x3d)) continue;
+    const piece = trimTrailingPad(text.slice(start, i));
+    let lead = 0;
+    while (lead < piece.length && piece.charCodeAt(lead) === 0x20) lead += 1;
+    if (lead < piece.length) yield [start + lead, start + piece.length];
+    start = i + 1;
+  }
+}
+
+/** Whether `piece` holds only digits, spaces and dashes, and at least six digits. */
+function isNumericId(piece: string): boolean {
+  let digits = 0;
+  for (let i = 0; i < piece.length; i += 1) {
+    const code = piece.charCodeAt(i);
+    if (isDigitCode(code)) digits += 1;
+    else if (code !== 0x20 && code !== 0x2d) return false;
+  }
+  return digits >= 6;
+}
+
+/** Whether `code` is a letter: ASCII, or any character past ASCII. */
+function isLetterCode(code: number): boolean {
+  return isUpperCode(code) || (code >= 0x61 && code <= 0x7a) || code > 0x7f;
+}
+
+/**
+ * Whether `text` starts with a house number, then layout, then a letter or a digit: `12 Main St`,
+ * `12B Elm St`, `1234 5th Ave`. The house number may end in one letter.
+ */
+function startsWithHouseNumber(text: string): boolean {
+  let i = 0;
+  while (i < text.length && isDigitCode(text.charCodeAt(i))) i += 1;
+  if (i === 0) return false;
+  if (i < text.length && isLetterCode(text.charCodeAt(i))) i += 1;
+  const numberEnd = i;
+  while (i < text.length && isSpaceCode(text.charCodeAt(i))) i += 1;
+  if (i === numberEnd || i >= text.length) return false;
+  const code = text.charCodeAt(i);
+  return isLetterCode(code) || isDigitCode(code);
+}
+
+/** The maximal runs of consecutive digits in `piece`. */
+function digitRuns(piece: string): string[] {
+  const runs: string[] = [];
+  let run = "";
+  for (let i = 0; i <= piece.length; i += 1) {
+    const code = i < piece.length ? piece.charCodeAt(i) : -1;
+    if (code !== -1 && isDigitCode(code)) {
+      run += piece[i] ?? "";
+      continue;
+    }
+    if (run.length > 0) runs.push(run);
+    run = "";
+  }
+  return runs;
+}
+
+/** Whether seven digits are 555-0100 to 555-0199. */
+function isFictionalSeven(seven: string): boolean {
+  return seven.length === 7 && seven.startsWith("55501");
+}
+
+/**
+ * Whether a phone value is one the fictional block covers: at most eleven digits in all (a country
+ * code of one digit, an area code and the number), the last seven in 555-0100 to 555-0199, and
+ * every run of seven or more consecutive digits ending in that block too.
+ */
+function isFictionalPhone(piece: string): boolean {
+  const digits = digitsOf(piece);
+  if (digits.length > 11 || !isFictionalSeven(digits.slice(-7))) return false;
+  return digitRuns(piece).every((run) => run.length < 7 || isFictionalSeven(run.slice(-7)));
+}
+
+/** The street line of an address value: the text before the first `^` or `,`, trimmed. */
+function streetOf(piece: string): string {
+  let end = 0;
+  while (end < piece.length) {
+    const code = piece.charCodeAt(end);
+    if (code === 0x5e || code === 0x2c) break;
+    end += 1;
+  }
+  return piece.slice(0, end).trim();
+}
+
+/** The digits of `piece`, in order. */
+function digitsOf(piece: string): string {
+  let digits = "";
+  for (let i = 0; i < piece.length; i += 1) {
+    if (isDigitCode(piece.charCodeAt(i))) digits += piece[i] ?? "";
+  }
+  return digits;
+}
+
+/** The rule one value of an element breaks, or `null` when it breaks none. */
+function ruleFor(kind: FieldKind, key: string, piece: string, allow: AllowList): PhiRule | null {
+  switch (kind) {
+    case "name":
+      return isPnAllowed(piece, allow) ? null : "name";
+    case "date":
+    case "datetime":
+      if (!isUndeclaredRecentDate(kind === "date" ? piece : piece.slice(0, 8), allow)) return null;
+      return key === BIRTH_DATE_TAG ? "birth-date" : "date";
+    case "id":
+      return isNumericId(piece) && !allow.ids.has(piece.toUpperCase()) ? "identifier" : null;
+    case "address": {
+      const street = streetOf(piece);
+      if (!startsWithHouseNumber(street)) return null;
+      const declared =
+        allow.addresses.has(street.toLowerCase()) || allow.addresses.has(piece.toLowerCase());
+      return declared ? null : "address";
+    }
+    case "phone": {
+      // A value of seven digits or more that the fictional block does not cover.
+      const digits = digitsOf(piece);
+      if (digits.length < 7 || allow.phones.has(digits)) return null;
+      return isFictionalPhone(piece) ? null : "phone";
+    }
+  }
+}
+
+/** What an element's value is read as. */
+type FieldKind = "name" | "date" | "datetime" | "id" | "address" | "phone";
+
+/** The kind of value an element carries, from its tag and its VR, or `null` for none. */
+function fieldKindOf(key: string, vr: string): FieldKind | null {
+  if (PN_TAGS.has(key) || vr === "PN") return "name";
+  if (DA_TAGS.has(key)) return "date";
+  if (DT_TAGS.has(key)) return "datetime";
+  if (ID_TAGS.has(key)) return "id";
+  if (ADDRESS_TAGS.has(key)) return "address";
+  if (PHONE_TAGS.has(key)) return "phone";
+  return null;
 }
 
 function inspectElement(sweep: Sweep, buf: Buffer, header: ElementHeader, embedded: boolean): void {
   const { group, element, vr, valueOffset, valueLength } = header;
+  if (valueLength === UNDEFINED_LENGTH) return;
   const key = tagKey(group, element);
-  const isPn = (vr === "PN" || PN_TAGS.has(key)) && PN_TAGS.has(key);
-  const isDa = (vr === "DA" || DA_TAGS.has(key)) && DA_TAGS.has(key);
-  const isDt = (vr === "DT" || DT_TAGS.has(key)) && DT_TAGS.has(key);
-  if (!isPn && !isDa && !isDt) return;
-  const value = trimTrailingPad(decodeLatin1(buf, valueOffset, valueLength));
-  if (value.length === 0) return;
-  let rule: PhiRule | null = null;
-  if (isPn) {
-    if (!isPnAllowed(value, sweep.allow)) rule = "name";
-  } else if (isUndeclaredRecentDate(isDa ? value : value.slice(0, 8), sweep.allow)) {
-    rule = key === BIRTH_DATE_TAG ? "birth-date" : "date";
+  const kind = fieldKindOf(key, vr);
+  if (kind === null) return;
+  const value = decodeLatin1(buf, valueOffset, valueLength);
+  const tagPlace = kind === "name" && !PN_TAGS.has(key) ? PN_VR_PLACE : tagDisplay(key);
+  const place = `${embedded ? EMBEDDED_PREFIX : ""}${tagPlace}`;
+  for (const [start, end] of valuePieces(value, kind === "name")) {
+    const piece = value.slice(start, end);
+    const rule = ruleFor(kind, key, piece, sweep.allow);
+    if (rule === null) continue;
+    // One finding an element: its place and its first offending value are enough to find it.
+    sweep.found.push({ finding: { place, rule, offset: valueOffset + start }, value: piece });
+    return;
   }
-  if (rule === null) return;
-  const place = `${embedded ? EMBEDDED_PREFIX : ""}${tagDisplay(key)}`;
-  sweep.findings.push({ place, rule, offset: valueOffset });
+}
+
+/** Whether the value at `offset` starts with an Item tag, as a sequence encoded in `syntax` does. */
+function startsWithItem(buf: Buffer, offset: number, end: number, syntax: Syntax): boolean {
+  return (
+    offset + 8 <= end &&
+    readU16(buf, offset, syntax.bigEndian) === ITEM_GROUP &&
+    readU16(buf, offset + 2, syntax.bigEndian) === ITEM
+  );
+}
+
+/** Where a walk over a run of elements ended. */
+type WalkEnd =
+  /** It reached the end of its run. */
+  | { kind: "end" }
+  /** It met an Item Delimitation Item; the walk resumes after it. */
+  | { kind: "closed"; next: number }
+  /** It stopped early, and the reason is recorded. */
+  | { kind: "halted" };
+
+/**
+ * Walk the Data Elements in `[start, end)` and inspect each, descending into every sequence.
+ * Inside an undefined-length Item (`inItem`) an Item Delimitation Item ends the run.
+ */
+function walkElements(
+  sweep: Sweep,
+  buf: Buffer,
+  start: number,
+  end: number,
+  syntax: Syntax,
+  embedded: boolean,
+  depth: number,
+  inItem: boolean,
+): WalkEnd {
+  let offset = start;
+  while (offset + 8 <= end) {
+    if (readU16(buf, offset, syntax.bigEndian) === ITEM_GROUP) {
+      if (inItem && readU16(buf, offset + 2, syntax.bigEndian) === ITEM_DELIMITER) {
+        return { kind: "closed", next: offset + 8 };
+      }
+      halt(sweep, HALT_REASONS.unexpectedItem, offset);
+      return { kind: "halted" };
+    }
+    const result = readElement(buf, offset, end, syntax);
+    if (!result.ok) {
+      halt(sweep, result.reason, offset);
+      return { kind: "halted" };
+    }
+    const { header } = result;
+    inspectElement(sweep, buf, header, embedded);
+    const next = descend(sweep, buf, header, end, syntax, embedded, depth);
+    if (next === null) return { kind: "halted" };
+    offset = next;
+  }
+  if (offset < end) {
+    halt(sweep, HALT_REASONS.tailTooShort, offset);
+    return { kind: "halted" };
+  }
+  return { kind: "end" };
+}
+
+/**
+ * Step over one element's value, walking it first when it is a sequence. Returns where the next
+ * element starts, or `null` when the walk cannot go on past it.
+ *
+ * A value is a sequence when its VR is `SQ`, when it is undefined in length (Implicit VR names no
+ * VR, and a `UN` value of undefined length is a sequence encoded in Implicit VR Little Endian),
+ * and when a defined-length value in Implicit VR or under `UN` starts with an Item tag.
+ */
+function descend(
+  sweep: Sweep,
+  buf: Buffer,
+  header: ElementHeader,
+  end: number,
+  syntax: Syntax,
+  embedded: boolean,
+  depth: number,
+): number | null {
+  const { vr, valueOffset, nextOffset } = header;
+  const inner = vr === "UN" && !syntax.implicit ? IMPLICIT_LE_SYNTAX : syntax;
+  if (nextOffset === null) {
+    if (tagKey(header.group, header.element) === PIXEL_DATA_KEY || vr === "OB" || vr === "OW") {
+      return skipFragments(sweep, buf, valueOffset, end, syntax);
+    }
+    if (vr !== "SQ" && vr !== "UN") {
+      halt(sweep, HALT_REASONS.undefinedNotSequence, valueOffset);
+      return null;
+    }
+    return walkSequence(sweep, buf, valueOffset, end, true, inner, embedded, depth + 1);
+  }
+  const isSequence =
+    vr === "SQ" ||
+    ((syntax.implicit || vr === "UN") && startsWithItem(buf, valueOffset, nextOffset, inner));
+  if (isSequence) {
+    walkSequence(sweep, buf, valueOffset, nextOffset, false, inner, embedded, depth + 1);
+  }
+  return nextOffset;
+}
+
+/**
+ * Walk the Items of a sequence in `[start, end)`. An undefined-length sequence ends at its
+ * Sequence Delimitation Item, and the return is where the next element starts; a defined-length
+ * one ends at `end`. Returns `null` when the walk cannot find the sequence's end.
+ */
+function walkSequence(
+  sweep: Sweep,
+  buf: Buffer,
+  start: number,
+  end: number,
+  undefinedLength: boolean,
+  syntax: Syntax,
+  embedded: boolean,
+  depth: number,
+): number | null {
+  if (depth > MAX_DEPTH) {
+    halt(sweep, HALT_REASONS.tooDeep, start);
+    return null;
+  }
+  let offset = start;
+  while (offset + 8 <= end) {
+    const group = readU16(buf, offset, syntax.bigEndian);
+    const element = readU16(buf, offset + 2, syntax.bigEndian);
+    const length = readU32(buf, offset + 4, syntax.bigEndian);
+    if (group === ITEM_GROUP && element === SEQUENCE_DELIMITER) {
+      if (undefinedLength) return offset + 8;
+      // A stray one in a defined-length sequence ends nothing: the length says where it ends.
+      offset += 8;
+      continue;
+    }
+    if (group !== ITEM_GROUP || element !== ITEM) {
+      halt(sweep, HALT_REASONS.notAnItem, offset);
+      return null;
+    }
+    const itemStart = offset + 8;
+    const itemEnd = valueEnd(itemStart, length);
+    if (itemEnd === null) {
+      const walked = walkElements(sweep, buf, itemStart, end, syntax, embedded, depth, true);
+      if (walked.kind !== "closed") {
+        if (walked.kind === "end") halt(sweep, HALT_REASONS.unclosed, end);
+        return null;
+      }
+      offset = walked.next;
+      continue;
+    }
+    if (itemEnd > end) {
+      halt(sweep, HALT_REASONS.valuePastEnd, offset);
+      return null;
+    }
+    walkElements(sweep, buf, itemStart, itemEnd, syntax, embedded, depth, false);
+    offset = itemEnd;
+  }
+  if (undefinedLength || offset < end) {
+    halt(sweep, undefinedLength ? HALT_REASONS.unclosed : HALT_REASONS.tailTooShort, offset);
+    return null;
+  }
+  return end;
+}
+
+/**
+ * Step over the fragments of encapsulated Pixel Data, which are bytes, not elements, to its
+ * Sequence Delimitation Item. Returns where the next element starts, or `null`.
+ */
+function skipFragments(
+  sweep: Sweep,
+  buf: Buffer,
+  start: number,
+  end: number,
+  syntax: Syntax,
+): number | null {
+  let offset = start;
+  while (offset + 8 <= end) {
+    const group = readU16(buf, offset, syntax.bigEndian);
+    const element = readU16(buf, offset + 2, syntax.bigEndian);
+    const length = readU32(buf, offset + 4, syntax.bigEndian);
+    if (group === ITEM_GROUP && element === SEQUENCE_DELIMITER) return offset + 8;
+    if (group !== ITEM_GROUP || element !== ITEM) {
+      halt(sweep, HALT_REASONS.notAnItem, offset);
+      return null;
+    }
+    const next = valueEnd(offset + 8, length);
+    if (next === null || next > end) {
+      halt(sweep, HALT_REASONS.valuePastEnd, offset);
+      return null;
+    }
+    offset = next;
+  }
+  halt(sweep, HALT_REASONS.unclosed, offset);
+  return null;
+}
+
+/** The Data Set's encoding, from the Transfer Syntax UID in the File Meta group. */
+function syntaxOf(transferSyntax: string): Syntax {
+  if (transferSyntax === "1.2.840.10008.1.2") return IMPLICIT_LE_SYNTAX;
+  if (transferSyntax === "1.2.840.10008.1.2.2") return EXPLICIT_BE_SYNTAX;
+  return EXPLICIT_LE_SYNTAX;
 }
 
 /**
@@ -512,34 +946,20 @@ function scanDicom(sweep: Sweep, buf: Buffer, embedded: boolean): void {
   let transferSyntax = "1.2.840.10008.1.2.1"; // Explicit VR LE until (0002,0010) says otherwise
   while (offset + 8 <= buf.length) {
     if (buf.readUInt16LE(offset) !== 0x0002) break;
-    const result = readElementExplicit(buf, offset);
+    const result = readElement(buf, offset, buf.length, EXPLICIT_LE_SYNTAX);
     if (!result.ok) break;
     const { header } = result;
+    if (header.nextOffset === null) break;
+    const next = header.nextOffset;
     if (header.group === 0x0002 && header.element === 0x0010 && header.vr === "UI") {
       transferSyntax = trimTrailingNuls(
         decodeLatin1(buf, header.valueOffset, header.valueLength),
       ).trim();
     }
     inspectElement(sweep, buf, header, embedded);
-    offset = header.nextOffset;
+    offset = next;
   }
-  const implicit = transferSyntax === "1.2.840.10008.1.2";
-  let stoppedOn: HaltReason | null = null;
-  while (offset + 8 <= buf.length) {
-    const result = implicit ? readElementImplicit(buf, offset) : readElementExplicit(buf, offset);
-    if (!result.ok) {
-      stoppedOn = result.reason;
-      break;
-    }
-    const { header } = result;
-    inspectElement(sweep, buf, header, embedded);
-    if (header.nextOffset <= offset || header.nextOffset > buf.length) {
-      stoppedOn = header.nextOffset <= offset ? HALT_REASONS.noAdvance : HALT_REASONS.valuePastEnd;
-      break;
-    }
-    offset = header.nextOffset;
-  }
-  if (offset < buf.length) sweep.halts.add(stoppedOn ?? HALT_REASONS.tailTooShort);
+  walkElements(sweep, buf, offset, buf.length, syntaxOf(transferSyntax), embedded, 0, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -565,51 +985,320 @@ function lineStartsOf(text: string): number[] {
 }
 
 /**
- * The text sweep over `content`. On the file's own text a finding carries its line; on a decoded
- * object it carries its offset into that object, the only frame its position has.
+ * A view of a file's text that maps each of its characters back to the file's own text, so a
+ * finding in the view names the line it is on in the file.
  */
-function scanText(sweep: Sweep, content: string, embedded: boolean): void {
-  const place = embedded ? `${EMBEDDED_PREFIX}-${TEXT_PLACE}` : TEXT_PLACE;
-  let starts: number[] | null = null;
-  const push = (rule: PhiRule, offset: number): void => {
-    if (embedded) {
-      sweep.findings.push({ place, rule, offset });
-      return;
-    }
-    starts ??= lineStartsOf(content);
-    sweep.findings.push({ place, rule, line: lineAt(starts, offset) });
+interface MappedView {
+  readonly text: string;
+  /** For each character of `text`, its index in the file's text. */
+  readonly origin: readonly number[];
+}
+
+/** Where a text sweep's findings go, and how their positions are told. */
+interface TextTarget {
+  readonly place: string;
+  /** Collects the findings; the caller decides which to keep. */
+  readonly out: Found[];
+  /** The line a position in the swept text is on, or `null` to give the offset instead. */
+  readonly lineOf: ((offset: number) => number) | null;
+}
+
+/** The text sweep over `content`. */
+function scanText(allow: AllowList, content: string, target: TextTarget): void {
+  const push = (rule: PhiRule, offset: number, value: string): void => {
+    const finding: PhiFinding =
+      target.lineOf === null
+        ? { place: target.place, rule, offset }
+        : { place: target.place, rule, line: target.lineOf(offset) };
+    target.out.push({ finding, value });
   };
   for (const index of isoDateRuns(content)) {
     const full = content.slice(index, index + 10);
     const compact = `${full.slice(0, 4)}${full.slice(5, 7)}${full.slice(8, 10)}`;
-    if (sweep.allow.dates.has(compact)) continue;
-    if (Number(full.slice(0, 4)) >= CUTOFF_YEAR) push("date", index);
+    if (allow.dates.has(compact)) continue;
+    if (Number(full.slice(0, 4)) >= CUTOFF_YEAR) push("date", index, full);
   }
   for (const index of compactDateRuns(content)) {
     const full = content.slice(index, index + 8);
-    if (sweep.allow.dates.has(full)) continue;
+    if (allow.dates.has(full)) continue;
     const month = Number(full.slice(4, 6));
     const day = Number(full.slice(6, 8));
     if (month < 1 || month > 12 || day < 1 || day > 31) continue;
-    if (Number(full.slice(0, 4)) >= CUTOFF_YEAR) push("date", index);
+    if (Number(full.slice(0, 4)) >= CUTOFF_YEAR) push("date", index, full);
   }
   for (const [start, end] of pnRuns(content)) {
-    if (!isPnAllowed(content.slice(start, end), sweep.allow)) push("name", start);
+    const name = content.slice(start, end);
+    if (!isPnAllowed(name, allow)) push("name", start, name);
   }
+}
+
+/** The text sweep over a decoded object: a finding carries its offset into that object. */
+function scanEmbeddedText(sweep: Sweep, content: string): void {
+  const place = `${EMBEDDED_PREFIX}-${TEXT_PLACE}`;
+  scanText(sweep.allow, content, { place, out: sweep.found, lineOf: null });
+}
+
+function isQuoteCode(code: number): boolean {
+  return code === 0x22 || code === 0x27 || code === 0x60; // " ' `
+}
+
+function isHexCode(code: number): boolean {
+  return isDigitCode(code) || (code >= 0x41 && code <= 0x46) || (code >= 0x61 && code <= 0x66);
+}
+
+/** Spaces, tabs and line ends, which may sit between two string literals. */
+function isLayoutCode(code: number): boolean {
+  return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d;
+}
+
+/**
+ * The text with each boundary between two string literals removed, so a value written as two
+ * literals reads as one: `"A" + "B"` reads `"AB"`, and with `commas`, `["A", "B"]` reads `["AB"]`
+ * too. A boundary is a quote, optional layout, a `+` (or a `,`), optional layout, and a quote. It
+ * is a view, not a parser, so it also joins text that is not a literal; `null` when it joins none.
+ */
+export function joinLiterals(text: string, commas: boolean): MappedView | null {
+  const n = text.length;
+  let out = "";
+  const origin: number[] = [];
+  let joined = false;
+  let copied = 0;
+  for (let i = 0; i < n; i += 1) {
+    if (!isQuoteCode(text.charCodeAt(i))) continue;
+    let j = i + 1;
+    while (j < n && isLayoutCode(text.charCodeAt(j))) j += 1;
+    const joiner = j < n ? text.charCodeAt(j) : -1;
+    if (joiner !== 0x2b && !(commas && joiner === 0x2c)) continue;
+    j += 1;
+    while (j < n && isLayoutCode(text.charCodeAt(j))) j += 1;
+    if (j >= n || !isQuoteCode(text.charCodeAt(j))) continue;
+    out += text.slice(copied, i);
+    for (let k = copied; k < i; k += 1) origin.push(k);
+    copied = j + 1;
+    i = j;
+    joined = true;
+  }
+  if (!joined) return null;
+  out += text.slice(copied);
+  for (let k = copied; k < n; k += 1) origin.push(k);
+  return { text: out, origin };
+}
+
+/**
+ * The text with JSON's `\uXXXX` and `\/` escapes decoded, so a caret or a slash a JSON writer
+ * escaped reads as itself. A doubled backslash is one literal backslash and is kept as written,
+ * so the text after it is never read as an escape. A line break an escape spells becomes a space,
+ * so every line of the view is a line of the file. `null` when nothing was decoded.
+ *
+ * A JavaScript or TypeScript source also gets the engine's own decoded view of its literals.
+ */
+export function decodeJsonEscapes(text: string): MappedView | null {
+  if (!text.includes("\\u") && !text.includes("\\/")) return null;
+  const n = text.length;
+  let out = "";
+  const origin: number[] = [];
+  let decoded = false;
+  let i = 0;
+  while (i < n) {
+    if (text.charCodeAt(i) !== 0x5c || i + 1 >= n) {
+      out += text[i] ?? "";
+      origin.push(i);
+      i += 1;
+      continue;
+    }
+    const next = text.charCodeAt(i + 1);
+    if (next === 0x2f) {
+      out += "/";
+      origin.push(i);
+      decoded = true;
+      i += 2;
+      continue;
+    }
+    if (
+      next === 0x75 &&
+      i + 6 <= n &&
+      isHexCode(text.charCodeAt(i + 2)) &&
+      isHexCode(text.charCodeAt(i + 3)) &&
+      isHexCode(text.charCodeAt(i + 4)) &&
+      isHexCode(text.charCodeAt(i + 5))
+    ) {
+      const code = Number.parseInt(text.slice(i + 2, i + 6), 16);
+      const lineBreak = code === 0x0a || code === 0x0d || code === 0x2028 || code === 0x2029;
+      out += lineBreak ? " " : String.fromCharCode(code);
+      origin.push(i);
+      decoded = true;
+      i += 6;
+      continue;
+    }
+    // Any other escape, a doubled backslash included, is kept as written, both characters.
+    out += text.slice(i, i + 2);
+    origin.push(i, i + 1);
+    i += 2;
+  }
+  return decoded ? { text: out, origin } : null;
+}
+
+/** Whether `bytes` holds the byte pair `a`, `b` anywhere. */
+function hasBytePair(bytes: Buffer, a: number, b: number): boolean {
+  for (let i = bytes.indexOf(a); i !== -1 && i + 1 < bytes.length; i = bytes.indexOf(a, i + 1)) {
+    if (bytes[i + 1] === b) return true;
+  }
+  return false;
+}
+
+/**
+ * The bytes decoded as UTF-16, little and big endian, when they look like UTF-16 text: a byte
+ * order mark, or a caret in one of the two byte orders. A view that would decode a byte order
+ * mark drops it.
+ */
+export function utf16Views(bytes: Buffer): string[] {
+  const even = bytes.subarray(0, bytes.length - (bytes.length % 2));
+  const markLe = even.length >= 2 && even[0] === 0xff && even[1] === 0xfe;
+  const markBe = even.length >= 2 && even[0] === 0xfe && even[1] === 0xff;
+  const views: string[] = [];
+  const decode = (le: Buffer): string => {
+    const text = le.toString("utf16le");
+    return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  };
+  if (markLe || (!markBe && hasBytePair(even, 0x5e, 0x00))) views.push(decode(even));
+  if (markBe || (!markLe && hasBytePair(even, 0x00, 0x5e))) {
+    views.push(decode(Buffer.from(even).swap16()));
+  }
+  return views;
+}
+
+/** What tells two findings apart: place, rule, position and the value they were raised on. */
+function keyOf(found: Found): string {
+  const { place, rule, line, offset } = found.finding;
+  return `${place}\0${rule}\0${String(line ?? offset)}\0${found.value}`;
+}
+
+/**
+ * Add a view's findings to `out`, all of the first view's and, from each later view, only those no
+ * earlier view gave with the same key. Two findings of one view are never merged.
+ */
+function addView(out: Found[], seen: Set<string>, view: readonly Found[]): void {
+  const fresh = view.filter((f) => !seen.has(keyOf(f)));
+  for (const f of fresh) {
+    out.push(f);
+    seen.add(keyOf(f));
+  }
+}
+
+/**
+ * The text sweep over the file's own text, then over each view of it that spells what the raw
+ * text hides: literals joined, JSON escapes decoded, and UTF-16 decoded. A view's finding is kept
+ * unless an earlier view gave the same value, under the same rule, on the same line.
+ */
+function scanFileText(sweep: Sweep, text: string, bytes: Buffer): void {
+  const starts = lineStartsOf(text);
+  const fileLine = (offset: number): number => lineAt(starts, offset);
+  const seen = new Set<string>();
+  const raw: Found[] = [];
+  scanText(sweep.allow, text, { place: TEXT_PLACE, out: raw, lineOf: fileLine });
+  addView(sweep.found, seen, raw);
+  for (const view of [joinLiterals(text, false), decodeJsonEscapes(text)]) {
+    if (view === null) continue;
+    const lineOf = (offset: number): number => fileLine(view.origin[offset] ?? 0);
+    const out: Found[] = [];
+    scanText(sweep.allow, view.text, { place: TEXT_PLACE, out, lineOf });
+    addView(sweep.found, seen, out);
+  }
+  for (const view of utf16Views(bytes)) {
+    const viewStarts = lineStartsOf(view);
+    const lineOf = (offset: number): number => lineAt(viewStarts, offset);
+    const out: Found[] = [];
+    scanText(sweep.allow, view, { place: TEXT_PLACE, out, lineOf });
+    addView(sweep.found, seen, out);
+  }
+}
+
+/** Walk one decoded object into a sweep of its own, so its findings and halts can be judged. */
+function walkObject(allow: AllowList, decoded: Buffer): Sweep {
+  const own: Sweep = { allow, found: [], halts: new Map() };
+  scanDicom(own, decoded, true);
+  scanEmbeddedText(own, decoded.toString("utf8"));
+  return own;
 }
 
 /**
  * Decode every base64 run and give the ones that are Part 10 objects the tag walk and the text
  * sweep. A run that does not decode to a DICOM stream is dropped: an arbitrary blob carries no
  * evidence of what it is. A decoded object's halt is the page's, the file a developer edits.
+ *
+ * Every run of the file's own text is walked. Then the runs of the text with string literals
+ * joined (by `+` or as array elements) and with JSON escapes decoded, except a run the file's own
+ * text already holds, which was walked to its end. A view's findings are kept unless an earlier
+ * run gave the same one. A view run's halt is dropped only when it lies past the end of an object
+ * the file's own text holds as the run's prefix and walked cleanly, and fewer bytes than one
+ * element header follow that end: joining a literal to the next one (`"<base64>", "base64"`) adds
+ * a few bytes after it, and they can hold no element.
  */
 function scanEmbeddedObjects(sweep: Sweep, text: string): void {
+  const seen = new Set<string>();
+  const rawRuns = new Set<string>();
+  /** Runs of the file's own text that decoded to an object walked to its end with no halt. */
+  const clean: string[] = [];
+  const raw: Found[] = [];
   for (const run of base64Runs(text)) {
+    rawRuns.add(run);
     const decoded = Buffer.from(run, "base64");
     if (fileMetaStart(decoded) === null) continue;
-    scanDicom(sweep, decoded, true);
-    scanText(sweep, decoded.toString("utf8"), true);
+    const own = walkObject(sweep.allow, decoded);
+    raw.push(...own.found);
+    for (const [reason, at] of own.halts) halt(sweep, reason, at);
+    if (own.halts.size === 0) clean.push(run);
   }
+  addView(sweep.found, seen, raw);
+  for (const view of [joinLiterals(text, true), decodeJsonEscapes(text)]) {
+    if (view === null) continue;
+    const out: Found[] = [];
+    for (const run of base64Runs(view.text)) {
+      if (rawRuns.has(run)) continue;
+      const decoded = Buffer.from(run, "base64");
+      if (fileMetaStart(decoded) === null) continue;
+      const own = walkObject(sweep.allow, decoded);
+      out.push(...own.found);
+      // The bytes a clean prefix run decodes to whole: three for every four characters.
+      let cleanEnd = 0;
+      for (const prefix of clean) {
+        if (run.startsWith(prefix))
+          cleanEnd = Math.max(cleanEnd, Math.floor(prefix.length / 4) * 3);
+      }
+      for (const [reason, at] of own.halts) {
+        // Dropped only when what follows the clean object is too short to hold one element
+        // header, so it can hide no element at all.
+        const tailOnly = cleanEnd > 0 && at >= cleanEnd && decoded.length - cleanEnd < 8;
+        if (!tailOnly) halt(sweep, reason, at);
+      }
+    }
+    addView(sweep.found, seen, out);
+  }
+}
+
+/**
+ * The reasons the tag walk stops early in one object's bytes, in the order first met. For tests:
+ * the scan reports them on stderr.
+ */
+export function dicomHalts(bytes: Buffer): string[] {
+  const allow: AllowList = {
+    names: new Set(),
+    dobs: new Set(),
+    ids: new Set(),
+    emailDomains: new Set(),
+    addresses: new Set(),
+    cities: new Set(),
+    zips: new Set(),
+    phones: new Set(),
+    emails: new Set(),
+    fileEmails: new Map(),
+    personNames: new Set(),
+    personNamePrefixes: new Set(),
+    dates: new Set(),
+  };
+  const sweep: Sweep = { allow, found: [], halts: new Map() };
+  scanDicom(sweep, bytes, false);
+  return [...sweep.halts.keys()];
 }
 
 /** Files whose tag walk stopped early, keyed by repo-relative path, for the PARTIAL report. */
@@ -620,16 +1309,16 @@ export const dicomDetector: PhiDetector = {
   name: "dicom",
   places: PLACES,
   detect({ path, text, bytes, allow }) {
-    const sweep: Sweep = { allow, findings: [], halts: new Set() };
+    const sweep: Sweep = { allow, found: [], halts: new Map() };
     scanDicom(sweep, bytes, false);
-    scanText(sweep, text, false);
+    scanFileText(sweep, text, bytes);
     scanEmbeddedObjects(sweep, text);
     if (sweep.halts.size > 0) {
       const seen = partialFiles.get(path) ?? new Set<HaltReason>();
-      for (const h of sweep.halts) seen.add(h);
+      for (const h of sweep.halts.keys()) seen.add(h);
       partialFiles.set(path, seen);
     }
-    return sweep.findings;
+    return sweep.found.map((f) => f.finding);
   },
 };
 

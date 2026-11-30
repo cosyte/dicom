@@ -18,8 +18,11 @@
 // peak in `pnpm bench:profile`, which counts every byte. Each row also gives the raw peak heap, as
 // a multiple of the input, beside the figure the budget reads.
 //
-// It prints a Markdown table and always exits 0 when it could read the reading: the budgets are
-// advisory, and a finding is a number to act on, not a red check. It exits 2 when it cannot read it.
+// It prints a Markdown table and always exits 0 when it could read the reading: this table is for
+// reading, and a finding is a number to act on, not a red check. It exits 2 when it cannot read it.
+// The budgets a reading is held to are in bench/budgets.json, judged by `cosyte-bench gate` in
+// .github/workflows/bench.yml; they were written from measured readings and differ from the
+// proposals above where the package does not hold them (parse then read tags, the cold import).
 
 import { readFileSync, writeFileSync } from "node:fs";
 

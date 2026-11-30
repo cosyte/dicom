@@ -2,28 +2,28 @@ name: Bench
 
 # A reading of this build on a GitHub-hosted runner: throughput, latency p50/p95/p99, allocations
 # per operation, peak heap, a long run for leaks, and the cold import with every file it loads and
-# its gzip size, for every case of bench/dicom.bench.mjs, the large sizes included, with the budgets
-# read from it (bench/budgets.mjs). Then the profile (bench/profile.mjs): peak memory with Pixel
-# Data counted and the single-call time of every large size, throughput from each shape's smallest
-# size to its largest, and a CPU and a sampled heap profile of the hottest paths.
+# its gzip size, for every case of bench/dicom.bench.mjs, the large sizes included. Then the
+# budgets gate: `cosyte-bench gate` judges the reading against bench/budgets.json (peak memory as a
+# multiple of the input, allocation per operation, the cold import and the gzipped import size),
+# and fails the job on a limit broken (exit 1) or a limit it could not judge (exit 2). The table
+# from bench/budgets.mjs is printed beside it, for reading. Then the profile (bench/profile.mjs):
+# peak memory with Pixel Data counted and the single-call time of every large size, throughput
+# from each shape's smallest size to its largest, and a CPU and a sampled heap profile of the
+# hottest paths.
 #
-# On demand, and on a pull request that changes the bench or this file, so a change to what is
-# measured is measured where it will be read. ADVISORY: it fails only when it cannot measure (a
-# suite that does not load, a process that dies, a results file that does not match the schema),
-# never on a number, and it is never a required check. The numbers are kept as artifacts and shown
-# in each job's summary.
+# On demand, and on every pull request to main. It is not a required check. The numbers are kept
+# as artifacts and shown in each job's summary.
 #
 # One job per shape, side by side, so the reading finishes inside a pull request's wait: each job
-# runs its shape's three benchmarks (parse, parse then read tags, write) at every size. Jobs on
-# different runners are not compared with each other; each reading names the machine it ran on.
+# runs its shape's three benchmarks (parse, parse then read tags, write) at every size, and the
+# gate reads the budgets file's rules for that shape only, since a rule that matches no case in a
+# reading cannot be judged. Jobs on different runners are not compared with each other; each
+# reading names the machine it ran on. The gate reads only a reading taken in its own job.
 
 on:
   workflow_dispatch: {}
   pull_request:
     branches: [main]
-    paths:
-      - "bench/**"
-      - ".github/workflows/bench.yml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -88,7 +88,7 @@ jobs:
             exit "${status}"
           fi
           pnpm exec cosyte-bench check "bench-results/reading-${SLUG}.json"
-      - name: Budgets
+      - name: Budgets table
         env:
           SLUG: ${{ matrix.slug }}
         shell: bash
@@ -97,6 +97,24 @@ jobs:
           node bench/budgets.mjs "bench-results/reading-${SLUG}.json" \
             --summary "bench-results/budgets-${SLUG}.md"
           { echo; cat "bench-results/budgets-${SLUG}.md"; } >> "${GITHUB_STEP_SUMMARY}"
+      - name: Budgets gate
+        env:
+          SHAPE: ${{ matrix.shape }}
+          SLUG: ${{ matrix.slug }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq --arg shape "${SHAPE}" \
+            '.rules |= map(select(.benchmark | endswith(": " + $shape)))' \
+            bench/budgets.json > "bench-results/budgets-${SLUG}.json"
+          status=0
+          pnpm exec cosyte-bench gate "bench-results/reading-${SLUG}.json" \
+            --budgets "bench-results/budgets-${SLUG}.json" \
+            --summary "bench-results/gate-${SLUG}.md" || status=$?
+          if [ -f "bench-results/gate-${SLUG}.md" ]; then
+            { echo; cat "bench-results/gate-${SLUG}.md"; } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+          exit "${status}"
       - name: Keep the reading
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
