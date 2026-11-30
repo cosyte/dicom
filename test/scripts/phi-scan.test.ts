@@ -32,12 +32,13 @@ import { dirname, join } from "node:path";
 import type { AllowList, PhiFinding } from "@cosyte/script-utils/phi-scan";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { dicomDetector } from "../../scripts/phi-scan.js";
+import { dicomDetector, dicomHalts } from "../../scripts/phi-scan.js";
 import { buildDicom, type BuildDicomElement } from "../_helpers/build-dicom.js";
 import { UNDER_DENO, runRepoScript } from "../_helpers/run-script.js";
 import type { VR } from "../../src/dictionary/types.js";
 import {
   ALLOWED_DA,
+  CARET_PN,
   COMPACT_VIOLATOR_DATE,
   RECENT_DA,
   TEXT_VIOLATOR_DATE,
@@ -511,6 +512,196 @@ describe("the embedded sweep", () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Raw encoding, for shapes the fixture builder does not write
+// ---------------------------------------------------------------------------
+
+const LONG_VRS = new Set(["OB", "OW", "SQ", "UN", "UT"]);
+
+function tagBytes(tag: string): Buffer {
+  const b = Buffer.alloc(4);
+  b.writeUInt16LE(Number.parseInt(tag.slice(0, 4), 16), 0);
+  b.writeUInt16LE(Number.parseInt(tag.slice(4), 16), 2);
+  return b;
+}
+
+function u32(n: number): Buffer {
+  const b = Buffer.alloc(4);
+  b.writeUInt32LE(n >>> 0, 0);
+  return b;
+}
+
+/** An Explicit VR Little Endian element; `length` overrides the length field. */
+function rawExplicit(tag: string, vr: string, value: Buffer, length = value.length): Buffer {
+  if (LONG_VRS.has(vr)) {
+    return Buffer.concat([
+      tagBytes(tag),
+      Buffer.from(vr, "latin1"),
+      Buffer.alloc(2),
+      u32(length),
+      value,
+    ]);
+  }
+  const len = Buffer.alloc(2);
+  len.writeUInt16LE(length, 0);
+  return Buffer.concat([tagBytes(tag), Buffer.from(vr, "latin1"), len, value]);
+}
+
+/** An Implicit VR Little Endian element. */
+function rawImplicit(tag: string, value: Buffer): Buffer {
+  return Buffer.concat([tagBytes(tag), u32(value.length), value]);
+}
+
+/** An Item, a Item Delimitation Item or a Sequence Delimitation Item header. */
+function itemHeader(element: "E000" | "E00D" | "E0DD", length: number): Buffer {
+  return Buffer.concat([tagBytes(`FFFE${element}`), u32(length)]);
+}
+
+const UNDEFINED = 0xffffffff;
+
+/** A string value padded to even length. */
+function text(value: string): Buffer {
+  const b = Buffer.from(value, "latin1");
+  return b.length % 2 === 0 ? b : Buffer.concat([b, Buffer.from(" ")]);
+}
+
+/** A clean object whose byte length is a multiple of 3, so its base64 is a prefix of a longer one's. */
+function cleanObjectOfLengthMultipleOf3(): Buffer {
+  for (let pad = 0; pad < 12; pad += 2) {
+    const buf = object([
+      element("00080060", "CS", "OT"),
+      element("00081030", "LO", "X".repeat(pad + 2)),
+    ]);
+    if (buf.length % 3 === 0) return buf;
+  }
+  throw new Error("no length worked");
+}
+
+describe("the second review's cases", () => {
+  it("walks a run that extends an object walked cleanly earlier in the page", () => {
+    const a = cleanObjectOfLengthMultipleOf3();
+    const b = Buffer.concat([a, rawExplicit("00100010", "PN", text(MONO_PN))]);
+    expect(b.toString("base64").startsWith(a.toString("base64"))).toBe(true);
+    const page = `# Page\n\n${a.toString("base64")}\n\n${b.toString("base64")}\n`;
+    expect(places(detect("docs-content/p.md", page))).toContain("embedded(0010,0010)");
+  });
+
+  it("walks an object split as a complete clean object plus the rest", () => {
+    const a = cleanObjectOfLengthMultipleOf3();
+    const rest = rawExplicit("00100010", "PN", text(VIOLATOR_PN));
+    const source = `export const b =\n  "${a.toString("base64")}" +\n  "${rest.toString("base64")}";\n`;
+    expect(places(detect("test/x.ts", source))).toContain("embedded(0010,0010)");
+  });
+
+  it("keeps two different names on one line as two findings", () => {
+    const source = `const a = "${VIOLATOR_PN}", b = "${CARET_PN}";\n`;
+    expect(detect("test/x.ts", source)).toEqual([
+      { place: "text", rule: "name", line: 1 },
+      { place: "text", rule: "name", line: 1 },
+    ]);
+  });
+
+  it("keeps a second name a view finds on a line where the raw text found another", () => {
+    const escaped = CARET_PN.replace(CARET, "\\u005e");
+    const source = `{"a": "${VIOLATOR_PN}", "b": "${escaped}"}\n`;
+    expect(detect("test/x.json", source)).toEqual([
+      { place: "text", rule: "name", line: 1 },
+      { place: "text", rule: "name", line: 1 },
+    ]);
+  });
+
+  it("reports a name once when a view finds the same name on the same line", () => {
+    // The JSON view decodes the escape and reads the same name again.
+    const source = `{"a": "\\u0041", "n": "${VIOLATOR_PN}"}\n`;
+    expect(detect("test/x.json", source)).toEqual([{ place: "text", rule: "name", line: 1 }]);
+  });
+
+  it("keeps walking a defined-length sequence past a stray Sequence Delimitation Item", () => {
+    const item1 = rawExplicit("00081150", "UI", text("1.2.3"));
+    const item2 = rawExplicit("00100010", "PN", text(MONO_PN));
+    const value = Buffer.concat([
+      itemHeader("E000", item1.length),
+      item1,
+      itemHeader("E0DD", 0),
+      itemHeader("E000", item2.length),
+      item2,
+    ]);
+    const buf = Buffer.concat([
+      object([element("00080060", "CS", "OT")]),
+      rawExplicit("00081110", "SQ", value),
+    ]);
+    expect(places(detect("test/x.dcm", buf))).toEqual(["(0010,0010)"]);
+  });
+
+  it("reads a UN value of undefined length as Implicit VR Little Endian items", () => {
+    const inner = rawImplicit("00100010", text(MONO_PN));
+    const undefinedValue = Buffer.concat([
+      itemHeader("E000", UNDEFINED),
+      inner,
+      itemHeader("E00D", 0),
+      itemHeader("E0DD", 0),
+    ]);
+    const head = object([element("00080060", "CS", "OT")]);
+    const undefinedUn = Buffer.concat([
+      head,
+      rawExplicit("00091010", "UN", undefinedValue, UNDEFINED),
+    ]);
+    expect(places(detect("test/x.dcm", undefinedUn))).toEqual(["(0010,0010)"]);
+    const definedValue = Buffer.concat([itemHeader("E000", inner.length), inner]);
+    const definedUn = Buffer.concat([head, rawExplicit("00091010", "UN", definedValue)]);
+    expect(places(detect("test/x.dcm", definedUn))).toEqual(["(0010,0010)"]);
+  });
+
+  /** `depth` sequences nested inside each other, with a name in the innermost item. */
+  function nestedTo(depth: number): Buffer {
+    let inner = rawExplicit("00100010", "PN", text(MONO_PN));
+    for (let i = 0; i < depth; i += 1) {
+      const value = Buffer.concat([itemHeader("E000", inner.length), inner]);
+      inner = rawExplicit("0040A730", "SQ", value);
+    }
+    return Buffer.concat([object([element("00080060", "CS", "OT")]), inner]);
+  }
+
+  it("follows sequences nested 10 deep, and stops past its depth limit and says so", () => {
+    expect(places(detect("test/x.dcm", nestedTo(10)))).toEqual(["(0010,0010)"]);
+    expect(places(detect("test/x.dcm", nestedTo(64)))).toEqual(["(0010,0010)"]);
+    expect(dicomHalts(nestedTo(64))).toEqual([]);
+    expect(dicomHalts(nestedTo(70))).toEqual(["sequences nested deeper than the walk follows"]);
+  });
+
+  it("says an undefined-length Item that never closes is unclosed", () => {
+    const value = Buffer.concat([
+      itemHeader("E000", UNDEFINED),
+      rawExplicit("00081150", "UI", text("1.2.3")),
+    ]);
+    const buf = Buffer.concat([
+      object([element("00080060", "CS", "OT")]),
+      rawExplicit("00081110", "SQ", value, UNDEFINED),
+    ]);
+    expect(dicomHalts(buf)).toEqual([
+      "an undefined-length value with no delimitation item before its end",
+    ]);
+  });
+
+  it("reports a phone number with digits beyond the fictional seven, or just outside them", () => {
+    for (const value of [
+      ["212", "867", "5309", "5550100"].join(" "),
+      ["555", "0042"].join(DASH),
+      ["555", "0200"].join(DASH),
+    ]) {
+      const buf = object([element("00102154", "SH", value)]);
+      expect(places(detect("test/x.dcm", buf)), value).toEqual(["(0010,2154)"]);
+    }
+  });
+
+  it("reports a street with a lettered house number or a numbered street", () => {
+    for (const value of [["1234", "5th", "Ave"].join(" "), ["12B", "Elm", "St"].join(" ")]) {
+      const buf = object([element("00101040", "LO", value)]);
+      expect(places(detect("test/x.dcm", buf)), value).toEqual(["(0010,1040)"]);
+    }
+  });
+});
+
 describe("a finding is a declared place and a rule, and nothing else", () => {
   it("declares every place it reports, and carries no other key", () => {
     const corpus = [
@@ -647,6 +838,15 @@ describe.skipIf(UNDER_DENO)("the command", () => {
     expect(r.out).toContain("PARTIAL: docs-content/halt.md");
     expect(r.out).toContain("a value length that runs past the end of the object");
     expect(r.out).not.toContain(MONO_PN);
+  });
+
+  it("reports a halt in an object it could read only with its literals joined", () => {
+    const b64 = nameAfterHalt(MONO_PN).toString("base64");
+    const source = `export const b =\n  "${b64.slice(0, 100)}" +\n  "${b64.slice(100)}";\n`;
+    const r = scan(repo({ "test/split.ts": source }));
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("PARTIAL: test/split.ts");
+    expect(r.out).toContain("a value length that runs past the end of the object");
   });
 
   it("refuses a logged --allow-fixture bypass rather than reporting clean", () => {
