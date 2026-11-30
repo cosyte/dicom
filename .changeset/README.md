@@ -13,7 +13,7 @@ Add a changeset for every change that reaches the published package:
 pnpm changeset
 ```
 
-The package is on the 0.1 line and publishes to npm through trusted publishing. Every changeset
+The package is on the 0.2 line and publishes to npm through trusted publishing. Every changeset
 is a **patch**, a breaking change included. A change a caller must act on has a paragraph that
 opens `What a caller must change:` and says what to edit; a change that needs nothing from callers
 carries no such paragraph. The opening sentence becomes one bullet of the GitHub release, so it

@@ -88,6 +88,15 @@ function packageDescription(): string {
   return description;
 }
 
+/** The package's version, whose major and minor name the release line the README states. */
+function packageVersion(): string {
+  const pkg: unknown = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
+  const version =
+    typeof pkg === "object" && pkg !== null && "version" in pkg ? pkg.version : undefined;
+  if (typeof version !== "string") throw new Error("package.json has no string version");
+  return version;
+}
+
 /**
  * Blank every fenced code block, keeping the line count so an index still reads.
  *
@@ -334,8 +343,9 @@ function structureProblems(md: string, description: string): string[] {
   const statusIndex = all.findIndex((h) => h.level === 2 && h.text === "Status");
   if (statusIndex !== -1) {
     const body = bodyOf(md, all, statusIndex);
-    if (!body.includes("The 0.1 line")) {
-      problems.push('section "Status": does not name the release line, "The 0.1 line"');
+    const releaseLine = `The ${packageVersion().split(".").slice(0, 2).join(".")} line`;
+    if (!body.includes(releaseLine)) {
+      problems.push(`section "Status": does not name the release line, "${releaseLine}"`);
     }
     if (!body.includes("The public API is settled and safe to depend on")) {
       problems.push(
