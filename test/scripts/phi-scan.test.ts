@@ -47,6 +47,7 @@ import {
 const REPO_ROOT = join(import.meta.dirname, "..", "..");
 const EXPLICIT_LE = "1.2.840.10008.1.2.1";
 const IMPLICIT_LE = "1.2.840.10008.1.2";
+const EXPLICIT_BE = "1.2.840.10008.1.2.2";
 const CARET = String.fromCharCode(0x5e);
 /** A single-component name: no caret, so only the tag walk can see it. */
 const MONO_PN = VIOLATOR_PN.split(CARET)[0] ?? "";
@@ -65,24 +66,47 @@ function element(tag: string, vr: VR, value: string): BuildDicomElement {
 
 function object(
   elements: Parameters<typeof buildDicom>[0]["elements"],
-  options: { implicit?: boolean; skipPreamble?: boolean } = {},
+  options: { implicit?: boolean; bigEndian?: boolean; skipPreamble?: boolean } = {},
 ): Buffer {
+  let transferSyntax = EXPLICIT_LE;
+  if (options.implicit === true) transferSyntax = IMPLICIT_LE;
+  if (options.bigEndian === true) transferSyntax = EXPLICIT_BE;
   return buildDicom({
-    transferSyntax: options.implicit === true ? IMPLICIT_LE : EXPLICIT_LE,
+    transferSyntax,
     elements,
     ...(options.skipPreamble === true ? { skipPreamble: true } : {}),
   });
 }
 
-/** An undefined-length sequence, which the tag walk stops at, then the given name. */
-function nameBehindSequence(name: string): Buffer {
-  return object([
-    {
-      tag: "00081110",
-      undefinedLength: true,
-      items: [{ elements: [element("00081150", "UI", "1.2.3")] }],
-    },
-    element("00100010", "PN", name),
+/** An undefined-length sequence, then the given name. */
+function nameBehindSequence(name: string, options: { implicit?: boolean } = {}): Buffer {
+  return object(
+    [
+      {
+        tag: "00081110",
+        undefinedLength: true,
+        items: [{ elements: [element("00081150", "UI", "1.2.3")] }],
+      },
+      element("00100010", "PN", name),
+    ],
+    options,
+  );
+}
+
+/**
+ * An object whose last header declares a value longer than the bytes left, which the tag walk
+ * stops at, with the given name in the bytes it cannot step over.
+ */
+function nameAfterHalt(name: string): Buffer {
+  const header = Buffer.alloc(8);
+  header.writeUInt16LE(0x0011, 0);
+  header.writeUInt16LE(0x0010, 2);
+  header.write("LO", 4, "latin1");
+  header.writeUInt16LE(0xfff0, 6);
+  return Buffer.concat([
+    object([element("00080060", "CS", "OT")]),
+    header,
+    Buffer.from(` ${name} `, "latin1"),
   ]);
 }
 
@@ -208,18 +232,109 @@ describe("the tag walk", () => {
     }
   });
 
-  it("stops at an undefined-length sequence, and the text sweep still sees a caret name", () => {
-    expect(places(detect("test/x.dcm", nameBehindSequence(VIOLATOR_PN)))).toEqual(["text"]);
-    // The stated limit: a single-component name behind it is seen by neither sweep.
-    expect(detect("test/x.dcm", nameBehindSequence(MONO_PN))).toEqual([]);
+  it("stops where a value runs past the end, and the text sweep still sees a caret name", () => {
+    expect(places(detect("test/x.dcm", nameAfterHalt(VIOLATOR_PN)))).toEqual(["text"]);
+    // The stated limit: a single-component name past the halt is seen by neither sweep.
+    expect(detect("test/x.dcm", nameAfterHalt(MONO_PN))).toEqual([]);
   });
 
-  it("sees a caret name in a private tag through the text sweep only", () => {
+  it("reads a single-component name in Explicit VR Big Endian", () => {
+    const buf = object([element("00100010", "PN", MONO_PN)], { bigEndian: true });
+    expect(places(detect("test/x.dcm", buf))).toEqual(["(0010,0010)"]);
+  });
+
+  it("reads past an undefined-length sequence, in Explicit and Implicit VR", () => {
+    expect(places(detect("test/x.dcm", nameBehindSequence(MONO_PN)))).toEqual(["(0010,0010)"]);
+    const implicit = nameBehindSequence(MONO_PN, { implicit: true });
+    expect(places(detect("test/x.dcm", implicit))).toEqual(["(0010,0010)"]);
+  });
+
+  it("reads a name inside a sequence item, at every length form and nesting depth", () => {
+    const inner = element("0040A123", "PN", MONO_PN);
+    const nested = {
+      tag: "0040A730",
+      items: [
+        { elements: [{ tag: "0040A730", undefinedLength: true, items: [{ elements: [inner] }] }] },
+      ],
+    };
+    for (const implicit of [false, true]) {
+      for (const undefinedLength of [false, true]) {
+        const seq = {
+          tag: "0040A730",
+          ...(undefinedLength ? { undefinedLength: true } : {}),
+          items: [{ elements: [inner], ...(undefinedLength ? { undefinedLength: true } : {}) }],
+        };
+        const label = `${implicit ? "implicit" : "explicit"}, ${undefinedLength ? "undefined" : "defined"}`;
+        expect(places(detect("test/x.dcm", object([seq], { implicit }))), label).toEqual([
+          "(0040,a123)",
+        ]);
+      }
+      expect(places(detect("test/x.dcm", object([nested], { implicit })))).toEqual(["(0040,a123)"]);
+    }
+  });
+
+  it("reads a name in a sequence in Explicit VR Big Endian", () => {
+    const seq = {
+      tag: "00081110",
+      undefinedLength: true,
+      items: [{ elements: [element("00100010", "PN", MONO_PN)], undefinedLength: true }],
+    };
+    expect(places(detect("test/x.dcm", object([seq], { bigEndian: true })))).toEqual([
+      "(0010,0010)",
+    ]);
+  });
+
+  it("reads a name after encapsulated Pixel Data", () => {
+    const buf = object([
+      element("00080060", "CS", "OT"),
+      {
+        tag: "7FE00010",
+        undefinedLength: true,
+        items: [],
+        encapsulatedPixelData: true,
+        encapsulatedFragments: [Buffer.alloc(0), Buffer.from([1, 2, 3, 4])],
+      },
+      element("7FE11010", "PN", MONO_PN),
+    ]);
+    // The fragments are skipped, not read as elements, so the walk reaches the name after them.
+    expect(places(detect("test/x.dcm", buf))).toEqual(["(vr-PN)"]);
+  });
+
+  it("reports a single-component name under any element whose VR is PN, a private one included", () => {
     const buf = object([
       element("00090010", "LO", "ACME PRIVATE"),
-      element("00091010", "PN", VIOLATOR_PN),
+      element("00091010", "PN", MONO_PN),
+      element("00321032", "PN", MONO_PN),
     ]);
-    expect(places(detect("test/x.dcm", buf))).toEqual(["text"]);
+    expect(detect("test/x.dcm", buf)).toEqual([
+      { place: "(vr-PN)", rule: "name", offset: expect.any(Number) as number },
+      { place: "(vr-PN)", rule: "name", offset: expect.any(Number) as number },
+    ]);
+    const caret = object([element("00091010", "PN", VIOLATOR_PN)]);
+    expect(places(detect("test/x.dcm", caret))).toEqual(["(vr-PN)", "text"]);
+  });
+
+  it("checks every value and every component group of a name, not only the first", () => {
+    const allowed = ["DOE", "JANE"].join(CARET);
+    const allow = allowList({ prefixes: [`DOE${CARET}`], names: [allowed] });
+    for (const value of [
+      `${allowed}\\${MONO_PN}`,
+      `${allowed}=${MONO_PN}`,
+      `${MONO_PN}\\${allowed}`,
+      `${allowed}\\${allowed}=${MONO_PN}=`,
+    ]) {
+      const buf = object([element("00100010", "PN", value)]);
+      expect(places(detect("test/x.dcm", buf, allow)), value).toEqual(["(0010,0010)"]);
+    }
+    // The control: every value and group declared.
+    const clean = object([element("00100010", "PN", `${allowed}\\${allowed}=${allowed}=`)]);
+    expect(detect("test/x.dcm", clean, allow)).toEqual([]);
+  });
+
+  it("reports a name split across two values", () => {
+    const [family, given] = VIOLATOR_PN.split(CARET);
+    const buf = object([element("00100010", "PN", `${family ?? ""}\\${given ?? ""}`)]);
+    expect(places(detect("test/x.dcm", buf))).toEqual(["(0010,0010)"]);
   });
 });
 
@@ -266,8 +381,8 @@ describe("the embedded sweep", () => {
     ]);
   });
 
-  it("gives an embedded object the text sweep, which sees past a sequence the walk stops at", () => {
-    const page = `# Page\n\n${nameBehindSequence(VIOLATOR_PN).toString("base64")}\n`;
+  it("gives an embedded object the text sweep, which sees past a value the walk stops at", () => {
+    const page = `# Page\n\n${nameAfterHalt(VIOLATOR_PN).toString("base64")}\n`;
     expect(places(detect("docs-content/p.md", page))).toEqual(["embedded-text"]);
   });
 
@@ -416,11 +531,11 @@ describe.skipIf(UNDER_DENO)("the command", () => {
   });
 
   it("reports a tag walk that stopped early on stderr, without moving the exit code", () => {
-    const page = `${nameBehindSequence(MONO_PN).toString("base64")}\n`;
+    const page = `${nameAfterHalt(MONO_PN).toString("base64")}\n`;
     const r = scan(repo({ "docs-content/halt.md": page }));
     expect(r.code, r.out).toBe(0);
     expect(r.out).toContain("PARTIAL: docs-content/halt.md");
-    expect(r.out).toContain("an undefined-length value (0xFFFFFFFF)");
+    expect(r.out).toContain("a value length that runs past the end of the object");
     expect(r.out).not.toContain(MONO_PN);
   });
 

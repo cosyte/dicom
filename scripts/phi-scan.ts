@@ -47,27 +47,32 @@ import type { AllowList, PhiDetector, PhiFinding, PhiRule } from "@cosyte/script
  *
  * 1. THE TAG WALK, on any file that starts as a Part 10 object (128-byte preamble and `DICM`, or a
  *    File Meta group at byte 0 for a preamble-less stream). It reads the File Meta group and the
- *    Data Set in Explicit or Implicit VR Little Endian and reports a value under one of the tags in
- *    `PN_TAGS` that the allow-list does not declare, and a `DA` or `DT` value under `DA_TAGS` or
- *    `DT_TAGS` dated within the last 120 years and not declared `DATE:`. It does not descend into a
- *    sequence: it stops at the first value it cannot step over (an undefined length, a length past
- *    the end, a VR that is not two letters), and that is reported on stderr as PARTIAL, never as a
- *    clean read.
+ *    Data Set in Explicit VR Little Endian, Implicit VR Little Endian or Explicit VR Big Endian,
+ *    and descends into every sequence, defined or undefined in length, to any depth up to
+ *    `MAX_DEPTH`, stepping over the fragments of encapsulated Pixel Data. It checks every value of
+ *    a multi-valued element, and every component group of a name, and reports a name under one of
+ *    the tags in `PN_TAGS`, or under any element whose VR is PN (a private one included), that the
+ *    allow-list does not declare, and a `DA` or `DT` value under `DA_TAGS` or `DT_TAGS` dated
+ *    within the last 120 years and not declared `DATE:`. It stops at the first value it cannot
+ *    step over (a length past the end, a VR that is not two letters, a sequence with no Item), and
+ *    that is reported on stderr as PARTIAL, never as a clean read.
  * 2. THE TEXT SWEEP, on the bytes decoded as UTF-8, always, beside the tag walk: a `Family^Given`
  *    token not declared in the allow-list, and an ISO `YYYY-MM-DD` or standalone `YYYYMMDD` date
- *    within the last 120 years not declared `DATE:`. It is what still sees a name behind a sequence
- *    the tag walk stopped at.
+ *    within the last 120 years not declared `DATE:`. It is what still sees a name past a value the
+ *    tag walk stopped at.
  * 3. THE EMBEDDED SWEEP: every base64 run of 16 or more characters that decodes to a Part 10
  *    object gets the tag walk and the text sweep over the decoded bytes. A doc fixture is such a
  *    run, and to the text sweep it is one long token. One level only; the decoded bytes are not
  *    searched for base64 again.
  *
- * WHAT IT DOES NOT FIND: an MRN, an accession number, an institution name, a phone number, or a
- * single-component name outside the tag walk. The engine's floor adds dashed SSNs and email
- * addresses. A clean run says nothing about the other shapes.
+ * WHAT IT DOES NOT FIND: an MRN, an accession number, an institution name, a phone number, a
+ * single-component name outside the tag walk, a name under a private tag in Implicit VR or under
+ * `UN` (neither says the value is a name), or anything in a Deflated Data Set. The engine's floor
+ * adds dashed SSNs and email addresses. A clean run says nothing about the other shapes.
  *
- * A finding is a declared place and a rule. The place is the tag (`(0010,0010)`), `text`, or the
- * same with `embedded` in front for a decoded object, and its offset (into the decoded object, for
+ * A finding is a declared place and a rule. The place is the tag (`(0010,0010)`), `(vr-PN)` for a
+ * name under an element whose VR is PN and whose tag is not listed, `text`, or the same with
+ * `embedded` in front for a decoded object, and its offset (into the decoded object, for
  * an embedded one) or line locates it. The engine accepts no other field, so no finding can carry
  * the value it found.
  *
@@ -122,10 +127,26 @@ const DT_TAGS = new Set<string>([
 const BIRTH_DATE_TAG = "00100030";
 
 // VRs that use the long form length encoding in Explicit VR LE: 2 reserved bytes + 4-byte length.
-const LONG_FORM_VRS = new Set<string>(["OB", "OW", "OF", "OD", "OL", "SQ", "UT", "UN", "UC", "UR"]);
+const LONG_FORM_VRS = new Set<string>([
+  "OB",
+  "OD",
+  "OF",
+  "OL",
+  "OV",
+  "OW",
+  "SQ",
+  "SV",
+  "UC",
+  "UN",
+  "UR",
+  "UT",
+  "UV",
+]);
 
 /** The place a text-sweep finding names, on the file's own bytes and on a decoded object. */
 const TEXT_PLACE = "text";
+/** The place of a name under an element whose VR is PN and whose tag `PN_TAGS` does not list. */
+const PN_VR_PLACE = "(vr-PN)";
 const EMBEDDED_PREFIX = "embedded";
 
 function tagKey(group: number, element: number): string {
@@ -143,7 +164,7 @@ function tagDisplay(key: string): string {
 /** Every place a finding may name, declared before any file is read. */
 const PLACES: readonly string[] = (() => {
   const tags = [...PN_TAGS, ...DA_TAGS, ...DT_TAGS].map(tagDisplay);
-  const own = [...tags, TEXT_PLACE];
+  const own = [...tags, PN_VR_PLACE, TEXT_PLACE];
   return [...own, ...own.map((p) => `${EMBEDDED_PREFIX}${p === TEXT_PLACE ? "-" : ""}${p}`)];
 })();
 
@@ -373,11 +394,35 @@ export function* pnRuns(text: string): Generator<[number, number]> {
 interface ElementHeader {
   group: number;
   element: number;
+  /** The VR the header carries, or `UN` in Implicit VR, where no header carries one. */
   vr: string;
   valueOffset: number;
+  /** `0xFFFFFFFF` for an undefined length. */
   valueLength: number;
-  nextOffset: number;
+  /** Where the next element starts, or `null` for an undefined length. */
+  nextOffset: number | null;
 }
+
+/** How a run of elements is encoded. The File Meta group is always Explicit VR Little Endian. */
+interface Syntax {
+  readonly implicit: boolean;
+  readonly bigEndian: boolean;
+}
+
+const EXPLICIT_LE_SYNTAX: Syntax = { implicit: false, bigEndian: false };
+const IMPLICIT_LE_SYNTAX: Syntax = { implicit: true, bigEndian: false };
+const EXPLICIT_BE_SYNTAX: Syntax = { implicit: false, bigEndian: true };
+
+const UNDEFINED_LENGTH = 0xffffffff;
+/** The group of the Item and delimitation tags. */
+const ITEM_GROUP = 0xfffe;
+const ITEM = 0xe000;
+const ITEM_DELIMITER = 0xe00d;
+const SEQUENCE_DELIMITER = 0xe0dd;
+/** Pixel Data `(7FE0,0010)`: undefined in length, it holds fragments, not a Data Set. */
+const PIXEL_DATA_KEY = "7FE00010";
+/** How deep the walk follows nested sequences before it stops and says so. */
+const MAX_DEPTH = 64;
 
 /**
  * Why the tag walk stopped short of an object's end. Each is a literal: the bytes at a halt are
@@ -386,9 +431,12 @@ interface ElementHeader {
 const HALT_REASONS = {
   truncatedHeader: "a header the remaining bytes cannot hold",
   vrNotTwoLetters: "a header whose VR field is not two uppercase letters",
-  undefinedLength: "an undefined-length value (0xFFFFFFFF)",
   valuePastEnd: "a value length that runs past the end of the object",
-  noAdvance: "a header that does not advance the walk",
+  unexpectedItem: "an Item or delimitation tag where a Data Element belongs",
+  notAnItem: "a sequence value that holds something other than an Item",
+  unclosed: "an undefined-length value with no delimitation item before its end",
+  undefinedNotSequence: "an undefined-length value that is neither a sequence nor Pixel Data",
+  tooDeep: "sequences nested deeper than the walk follows",
   tailTooShort: "a tail too short to hold an element header",
 } as const;
 
@@ -396,42 +444,44 @@ type HaltReason = (typeof HALT_REASONS)[keyof typeof HALT_REASONS];
 
 type ElementRead = { ok: true; header: ElementHeader } | { ok: false; reason: HaltReason };
 
-function readElementExplicit(buf: Buffer, offset: number): ElementRead {
-  if (offset + 8 > buf.length) return { ok: false, reason: HALT_REASONS.truncatedHeader };
-  const group = buf.readUInt16LE(offset);
-  const element = buf.readUInt16LE(offset + 2);
-  const vr = buf.toString("ascii", offset + 4, offset + 6);
-  if (!isTwoUpperLetters(vr)) return { ok: false, reason: HALT_REASONS.vrNotTwoLetters };
-  let valueOffset: number;
-  let valueLength: number;
-  if (LONG_FORM_VRS.has(vr)) {
-    if (offset + 12 > buf.length) return { ok: false, reason: HALT_REASONS.truncatedHeader };
-    valueLength = buf.readUInt32LE(offset + 8);
-    valueOffset = offset + 12;
-  } else {
-    valueLength = buf.readUInt16LE(offset + 6);
-    valueOffset = offset + 8;
-  }
-  if (valueLength === 0xffffffff) return { ok: false, reason: HALT_REASONS.undefinedLength };
-  const nextOffset = valueOffset + valueLength;
-  if (nextOffset > buf.length) return { ok: false, reason: HALT_REASONS.valuePastEnd };
-  return { ok: true, header: { group, element, vr, valueOffset, valueLength, nextOffset } };
+function readU16(buf: Buffer, offset: number, bigEndian: boolean): number {
+  return bigEndian ? buf.readUInt16BE(offset) : buf.readUInt16LE(offset);
 }
 
-function readElementImplicit(buf: Buffer, offset: number): ElementRead {
-  if (offset + 8 > buf.length) return { ok: false, reason: HALT_REASONS.truncatedHeader };
-  const group = buf.readUInt16LE(offset);
-  const element = buf.readUInt16LE(offset + 2);
-  const valueLength = buf.readUInt32LE(offset + 4);
-  if (valueLength === 0xffffffff) return { ok: false, reason: HALT_REASONS.undefinedLength };
-  const valueOffset = offset + 8;
-  const nextOffset = valueOffset + valueLength;
-  if (nextOffset > buf.length) return { ok: false, reason: HALT_REASONS.valuePastEnd };
-  const key = tagKey(group, element);
+function readU32(buf: Buffer, offset: number, bigEndian: boolean): number {
+  return bigEndian ? buf.readUInt32BE(offset) : buf.readUInt32LE(offset);
+}
+
+/** Where a value of `length` bytes at `valueOffset` ends, or `null` for an undefined length. */
+function valueEnd(valueOffset: number, length: number): number | null {
+  return length === UNDEFINED_LENGTH ? null : valueOffset + length;
+}
+
+/** Read the element header at `offset`, within a run of elements that ends at `end`. */
+function readElement(buf: Buffer, offset: number, end: number, syntax: Syntax): ElementRead {
+  if (offset + 8 > end) return { ok: false, reason: HALT_REASONS.truncatedHeader };
+  const group = readU16(buf, offset, syntax.bigEndian);
+  const element = readU16(buf, offset + 2, syntax.bigEndian);
   let vr = "UN";
-  if (PN_TAGS.has(key)) vr = "PN";
-  else if (DA_TAGS.has(key)) vr = "DA";
-  else if (DT_TAGS.has(key)) vr = "DT";
+  let valueOffset = offset + 8;
+  let valueLength: number;
+  if (syntax.implicit) {
+    valueLength = readU32(buf, offset + 4, syntax.bigEndian);
+  } else {
+    vr = buf.toString("ascii", offset + 4, offset + 6);
+    if (!isTwoUpperLetters(vr)) return { ok: false, reason: HALT_REASONS.vrNotTwoLetters };
+    if (LONG_FORM_VRS.has(vr)) {
+      if (offset + 12 > end) return { ok: false, reason: HALT_REASONS.truncatedHeader };
+      valueLength = readU32(buf, offset + 8, syntax.bigEndian);
+      valueOffset = offset + 12;
+    } else {
+      valueLength = readU16(buf, offset + 6, syntax.bigEndian);
+    }
+  }
+  const nextOffset = valueEnd(valueOffset, valueLength);
+  if (nextOffset !== null && nextOffset > end) {
+    return { ok: false, reason: HALT_REASONS.valuePastEnd };
+  }
   return { ok: true, header: { group, element, vr, valueOffset, valueLength, nextOffset } };
 }
 
@@ -482,24 +532,241 @@ interface Sweep {
   readonly halts: Set<HaltReason>;
 }
 
+/**
+ * The `[start, end)` offsets of each value in a multi-valued string, split on the `\` delimiter
+ * and, for a person name, on the `=` between its component groups, with each piece's trailing
+ * padding dropped. Empty pieces are left out.
+ */
+function* valuePieces(text: string, splitGroups: boolean): Generator<[number, number]> {
+  let start = 0;
+  for (let i = 0; i <= text.length; i += 1) {
+    const code = i < text.length ? text.charCodeAt(i) : -1;
+    if (code !== -1 && code !== 0x5c && !(splitGroups && code === 0x3d)) continue;
+    const piece = trimTrailingPad(text.slice(start, i));
+    let lead = 0;
+    while (lead < piece.length && piece.charCodeAt(lead) === 0x20) lead += 1;
+    if (lead < piece.length) yield [start + lead, start + piece.length];
+    start = i + 1;
+  }
+}
+
 function inspectElement(sweep: Sweep, buf: Buffer, header: ElementHeader, embedded: boolean): void {
-  const { group, element, valueOffset, valueLength } = header;
+  const { group, element, vr, valueOffset, valueLength } = header;
+  if (valueLength === UNDEFINED_LENGTH) return;
   const key = tagKey(group, element);
-  const isPn = PN_TAGS.has(key);
+  const isListedPn = PN_TAGS.has(key);
+  const isPn = isListedPn || vr === "PN";
   const isDa = DA_TAGS.has(key);
   const isDt = DT_TAGS.has(key);
   if (!isPn && !isDa && !isDt) return;
-  const value = trimTrailingPad(decodeLatin1(buf, valueOffset, valueLength));
-  if (value.length === 0) return;
-  let rule: PhiRule | null = null;
-  if (isPn) {
-    if (!isPnAllowed(value, sweep.allow)) rule = "name";
-  } else if (isUndeclaredRecentDate(isDa ? value : value.slice(0, 8), sweep.allow)) {
-    rule = key === BIRTH_DATE_TAG ? "birth-date" : "date";
+  const value = decodeLatin1(buf, valueOffset, valueLength);
+  const tagPlace = isListedPn || isDa || isDt ? tagDisplay(key) : PN_VR_PLACE;
+  const place = `${embedded ? EMBEDDED_PREFIX : ""}${tagPlace}`;
+  for (const [start, end] of valuePieces(value, isPn)) {
+    const piece = value.slice(start, end);
+    let rule: PhiRule | null = null;
+    if (isPn) {
+      if (!isPnAllowed(piece, sweep.allow)) rule = "name";
+    } else if (isUndeclaredRecentDate(isDa ? piece : piece.slice(0, 8), sweep.allow)) {
+      rule = key === BIRTH_DATE_TAG ? "birth-date" : "date";
+    }
+    if (rule === null) continue;
+    // One finding an element: its place and its first offending value are enough to find it.
+    sweep.findings.push({ place, rule, offset: valueOffset + start });
+    return;
   }
-  if (rule === null) return;
-  const place = `${embedded ? EMBEDDED_PREFIX : ""}${tagDisplay(key)}`;
-  sweep.findings.push({ place, rule, offset: valueOffset });
+}
+
+/** Whether the value at `offset` starts with an Item tag, as a sequence encoded in `syntax` does. */
+function startsWithItem(buf: Buffer, offset: number, end: number, syntax: Syntax): boolean {
+  return (
+    offset + 8 <= end &&
+    readU16(buf, offset, syntax.bigEndian) === ITEM_GROUP &&
+    readU16(buf, offset + 2, syntax.bigEndian) === ITEM
+  );
+}
+
+/** Where a walk over a run of elements ended. */
+type WalkEnd =
+  /** It reached the end of its run. */
+  | { kind: "end" }
+  /** It met an Item Delimitation Item; the walk resumes after it. */
+  | { kind: "closed"; next: number }
+  /** It stopped early, and the reason is recorded. */
+  | { kind: "halted" };
+
+/**
+ * Walk the Data Elements in `[start, end)` and inspect each, descending into every sequence.
+ * Inside an undefined-length Item (`inItem`) an Item Delimitation Item ends the run.
+ */
+function walkElements(
+  sweep: Sweep,
+  buf: Buffer,
+  start: number,
+  end: number,
+  syntax: Syntax,
+  embedded: boolean,
+  depth: number,
+  inItem: boolean,
+): WalkEnd {
+  let offset = start;
+  while (offset + 8 <= end) {
+    if (readU16(buf, offset, syntax.bigEndian) === ITEM_GROUP) {
+      if (inItem && readU16(buf, offset + 2, syntax.bigEndian) === ITEM_DELIMITER) {
+        return { kind: "closed", next: offset + 8 };
+      }
+      sweep.halts.add(HALT_REASONS.unexpectedItem);
+      return { kind: "halted" };
+    }
+    const result = readElement(buf, offset, end, syntax);
+    if (!result.ok) {
+      sweep.halts.add(result.reason);
+      return { kind: "halted" };
+    }
+    const { header } = result;
+    inspectElement(sweep, buf, header, embedded);
+    const next = descend(sweep, buf, header, end, syntax, embedded, depth);
+    if (next === null) return { kind: "halted" };
+    offset = next;
+  }
+  if (offset < end) {
+    sweep.halts.add(HALT_REASONS.tailTooShort);
+    return { kind: "halted" };
+  }
+  return { kind: "end" };
+}
+
+/**
+ * Step over one element's value, walking it first when it is a sequence. Returns where the next
+ * element starts, or `null` when the walk cannot go on past it.
+ *
+ * A value is a sequence when its VR is `SQ`, when it is undefined in length (Implicit VR names no
+ * VR, and a `UN` value of undefined length is a sequence encoded in Implicit VR Little Endian),
+ * and when a defined-length value in Implicit VR or under `UN` starts with an Item tag.
+ */
+function descend(
+  sweep: Sweep,
+  buf: Buffer,
+  header: ElementHeader,
+  end: number,
+  syntax: Syntax,
+  embedded: boolean,
+  depth: number,
+): number | null {
+  const { vr, valueOffset, nextOffset } = header;
+  const inner = vr === "UN" && !syntax.implicit ? IMPLICIT_LE_SYNTAX : syntax;
+  if (nextOffset === null) {
+    if (tagKey(header.group, header.element) === PIXEL_DATA_KEY || vr === "OB" || vr === "OW") {
+      return skipFragments(sweep, buf, valueOffset, end, syntax);
+    }
+    if (vr !== "SQ" && vr !== "UN") {
+      sweep.halts.add(HALT_REASONS.undefinedNotSequence);
+      return null;
+    }
+    return walkSequence(sweep, buf, valueOffset, end, true, inner, embedded, depth + 1);
+  }
+  const isSequence =
+    vr === "SQ" ||
+    ((syntax.implicit || vr === "UN") && startsWithItem(buf, valueOffset, nextOffset, inner));
+  if (isSequence) {
+    walkSequence(sweep, buf, valueOffset, nextOffset, false, inner, embedded, depth + 1);
+  }
+  return nextOffset;
+}
+
+/**
+ * Walk the Items of a sequence in `[start, end)`. An undefined-length sequence ends at its
+ * Sequence Delimitation Item, and the return is where the next element starts; a defined-length
+ * one ends at `end`. Returns `null` when the walk cannot find the sequence's end.
+ */
+function walkSequence(
+  sweep: Sweep,
+  buf: Buffer,
+  start: number,
+  end: number,
+  undefinedLength: boolean,
+  syntax: Syntax,
+  embedded: boolean,
+  depth: number,
+): number | null {
+  if (depth > MAX_DEPTH) {
+    sweep.halts.add(HALT_REASONS.tooDeep);
+    return null;
+  }
+  let offset = start;
+  while (offset + 8 <= end) {
+    const group = readU16(buf, offset, syntax.bigEndian);
+    const element = readU16(buf, offset + 2, syntax.bigEndian);
+    const length = readU32(buf, offset + 4, syntax.bigEndian);
+    if (group === ITEM_GROUP && element === SEQUENCE_DELIMITER) {
+      return undefinedLength ? offset + 8 : end;
+    }
+    if (group !== ITEM_GROUP || element !== ITEM) {
+      sweep.halts.add(HALT_REASONS.notAnItem);
+      return null;
+    }
+    const itemStart = offset + 8;
+    const itemEnd = valueEnd(itemStart, length);
+    if (itemEnd === null) {
+      const walked = walkElements(sweep, buf, itemStart, end, syntax, embedded, depth, true);
+      if (walked.kind !== "closed") {
+        if (walked.kind === "end") sweep.halts.add(HALT_REASONS.unclosed);
+        return null;
+      }
+      offset = walked.next;
+      continue;
+    }
+    if (itemEnd > end) {
+      sweep.halts.add(HALT_REASONS.valuePastEnd);
+      return null;
+    }
+    walkElements(sweep, buf, itemStart, itemEnd, syntax, embedded, depth, false);
+    offset = itemEnd;
+  }
+  if (undefinedLength || offset < end) {
+    sweep.halts.add(undefinedLength ? HALT_REASONS.unclosed : HALT_REASONS.tailTooShort);
+    return null;
+  }
+  return end;
+}
+
+/**
+ * Step over the fragments of encapsulated Pixel Data, which are bytes, not elements, to its
+ * Sequence Delimitation Item. Returns where the next element starts, or `null`.
+ */
+function skipFragments(
+  sweep: Sweep,
+  buf: Buffer,
+  start: number,
+  end: number,
+  syntax: Syntax,
+): number | null {
+  let offset = start;
+  while (offset + 8 <= end) {
+    const group = readU16(buf, offset, syntax.bigEndian);
+    const element = readU16(buf, offset + 2, syntax.bigEndian);
+    const length = readU32(buf, offset + 4, syntax.bigEndian);
+    if (group === ITEM_GROUP && element === SEQUENCE_DELIMITER) return offset + 8;
+    if (group !== ITEM_GROUP || element !== ITEM) {
+      sweep.halts.add(HALT_REASONS.notAnItem);
+      return null;
+    }
+    const next = valueEnd(offset + 8, length);
+    if (next === null || next > end) {
+      sweep.halts.add(HALT_REASONS.valuePastEnd);
+      return null;
+    }
+    offset = next;
+  }
+  sweep.halts.add(HALT_REASONS.unclosed);
+  return null;
+}
+
+/** The Data Set's encoding, from the Transfer Syntax UID in the File Meta group. */
+function syntaxOf(transferSyntax: string): Syntax {
+  if (transferSyntax === "1.2.840.10008.1.2") return IMPLICIT_LE_SYNTAX;
+  if (transferSyntax === "1.2.840.10008.1.2.2") return EXPLICIT_BE_SYNTAX;
+  return EXPLICIT_LE_SYNTAX;
 }
 
 /**
@@ -513,34 +780,20 @@ function scanDicom(sweep: Sweep, buf: Buffer, embedded: boolean): void {
   let transferSyntax = "1.2.840.10008.1.2.1"; // Explicit VR LE until (0002,0010) says otherwise
   while (offset + 8 <= buf.length) {
     if (buf.readUInt16LE(offset) !== 0x0002) break;
-    const result = readElementExplicit(buf, offset);
+    const result = readElement(buf, offset, buf.length, EXPLICIT_LE_SYNTAX);
     if (!result.ok) break;
     const { header } = result;
+    if (header.nextOffset === null) break;
+    const next = header.nextOffset;
     if (header.group === 0x0002 && header.element === 0x0010 && header.vr === "UI") {
       transferSyntax = trimTrailingNuls(
         decodeLatin1(buf, header.valueOffset, header.valueLength),
       ).trim();
     }
     inspectElement(sweep, buf, header, embedded);
-    offset = header.nextOffset;
+    offset = next;
   }
-  const implicit = transferSyntax === "1.2.840.10008.1.2";
-  let stoppedOn: HaltReason | null = null;
-  while (offset + 8 <= buf.length) {
-    const result = implicit ? readElementImplicit(buf, offset) : readElementExplicit(buf, offset);
-    if (!result.ok) {
-      stoppedOn = result.reason;
-      break;
-    }
-    const { header } = result;
-    inspectElement(sweep, buf, header, embedded);
-    if (header.nextOffset <= offset || header.nextOffset > buf.length) {
-      stoppedOn = header.nextOffset <= offset ? HALT_REASONS.noAdvance : HALT_REASONS.valuePastEnd;
-      break;
-    }
-    offset = header.nextOffset;
-  }
-  if (offset < buf.length) sweep.halts.add(stoppedOn ?? HALT_REASONS.tailTooShort);
+  walkElements(sweep, buf, offset, buf.length, syntaxOf(transferSyntax), embedded, 0, false);
 }
 
 // ---------------------------------------------------------------------------
