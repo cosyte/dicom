@@ -75,7 +75,8 @@ import type { AllowList, PhiDetector, PhiFinding, PhiRule } from "@cosyte/script
  * written for the patterns they replaced (named on each), because a matched subject stays readable
  * from `RegExp.input` and `RegExp.lastMatch`, which are process globals. The engine's own floor
  * still uses patterns, so the process as a whole does not hold that property; the detector does
- * not add to it. `test/scripts/phi-scan-matchers.test.ts` holds each scanner to its pattern.
+ * not add to it. `test/scripts/phi-scan-matchers.test.ts` holds each scanner to its pattern, and
+ * `test/scripts/phi-scan-no-regexp.test.ts` fails on any `RegExp` this file builds or names.
  */
 
 /** A date this many years old or newer is treated as possibly a real one. */
@@ -482,11 +483,11 @@ interface Sweep {
 }
 
 function inspectElement(sweep: Sweep, buf: Buffer, header: ElementHeader, embedded: boolean): void {
-  const { group, element, vr, valueOffset, valueLength } = header;
+  const { group, element, valueOffset, valueLength } = header;
   const key = tagKey(group, element);
-  const isPn = (vr === "PN" || PN_TAGS.has(key)) && PN_TAGS.has(key);
-  const isDa = (vr === "DA" || DA_TAGS.has(key)) && DA_TAGS.has(key);
-  const isDt = (vr === "DT" || DT_TAGS.has(key)) && DT_TAGS.has(key);
+  const isPn = PN_TAGS.has(key);
+  const isDa = DA_TAGS.has(key);
+  const isDt = DT_TAGS.has(key);
   if (!isPn && !isDa && !isDt) return;
   const value = trimTrailingPad(decodeLatin1(buf, valueOffset, valueLength));
   if (value.length === 0) return;
