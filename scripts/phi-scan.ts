@@ -1230,8 +1230,9 @@ function walkObject(allow: AllowList, decoded: Buffer): Sweep {
  * joined (by `+` or as array elements) and with JSON escapes decoded, except a run the file's own
  * text already holds, which was walked to its end. A view's findings are kept unless an earlier
  * run gave the same one. A view run's halt is dropped only when it lies past the end of an object
- * the file's own text holds as the run's prefix and walked cleanly: joining a literal to the next
- * one (`"<base64>", "base64"`) adds bytes after that end, and nothing in them was hidden.
+ * the file's own text holds as the run's prefix and walked cleanly, and fewer bytes than one
+ * element header follow that end: joining a literal to the next one (`"<base64>", "base64"`) adds
+ * a few bytes after it, and they can hold no element.
  */
 function scanEmbeddedObjects(sweep: Sweep, text: string): void {
   const seen = new Set<string>();
@@ -1265,7 +1266,10 @@ function scanEmbeddedObjects(sweep: Sweep, text: string): void {
           cleanEnd = Math.max(cleanEnd, Math.floor(prefix.length / 4) * 3);
       }
       for (const [reason, at] of own.halts) {
-        if (cleanEnd === 0 || at < cleanEnd) halt(sweep, reason, at);
+        // Dropped only when what follows the clean object is too short to hold one element
+        // header, so it can hide no element at all.
+        const tailOnly = cleanEnd > 0 && at >= cleanEnd && decoded.length - cleanEnd < 8;
+        if (!tailOnly) halt(sweep, reason, at);
       }
     }
     addView(sweep.found, seen, out);

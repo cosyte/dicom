@@ -688,6 +688,8 @@ describe("the second review's cases", () => {
       ["212", "867", "5309", "5550100"].join(" "),
       ["555", "0042"].join(DASH),
       ["555", "0200"].join(DASH),
+      // Eleven digits whose last seven are in the block, but a run of seven that is not.
+      ["8675555", "0123"].join(" "),
     ]) {
       const buf = object([element("00102154", "SH", value)]);
       expect(places(detect("test/x.dcm", buf)), value).toEqual(["(0010,2154)"]);
@@ -847,6 +849,37 @@ describe.skipIf(UNDER_DENO)("the command", () => {
     expect(r.code, r.out).toBe(0);
     expect(r.out).toContain("PARTIAL: test/split.ts");
     expect(r.out).toContain("a value length that runs past the end of the object");
+  });
+
+  it("adds no PARTIAL line when a clean object's literal is followed by its encoding name", () => {
+    const a = cleanObjectOfLengthMultipleOf3().toString("base64");
+    const source = `export const buf = Buffer.from(\n  "${a}",\n  "base64",\n);\n`;
+    const r = scan(repo({ "test/encoded.ts": source }));
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).not.toContain("PARTIAL");
+  });
+
+  it("reports a halt in the rest of an object split after a clean object it starts with", () => {
+    const a = cleanObjectOfLengthMultipleOf3();
+    const badVr = Buffer.concat([
+      tagBytes("00091010"),
+      Buffer.from("zz", "latin1"),
+      Buffer.from([4, 0]),
+      Buffer.from("ABCD"),
+      rawExplicit("00100010", "PN", text(MONO_PN)),
+    ]);
+    const pastEnd = nameAfterHalt(MONO_PN).subarray(
+      object([element("00080060", "CS", "OT")]).length,
+    );
+    for (const [label, rest] of [
+      ["a VR that is not two letters", badVr],
+      ["a value past the end", pastEnd],
+    ] as const) {
+      const source = `export const b =\n  "${a.toString("base64")}" +\n  "${rest.toString("base64")}";\n`;
+      const r = scan(repo({ "test/split.ts": source }));
+      expect(r.code, `${label}\n${r.out}`).toBe(0);
+      expect(r.out, label).toContain("PARTIAL: test/split.ts");
+    }
   });
 
   it("refuses a logged --allow-fixture bypass rather than reporting clean", () => {
