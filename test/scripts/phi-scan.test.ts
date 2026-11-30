@@ -360,6 +360,46 @@ describe("the text sweep", () => {
     const json = JSON.stringify({ "00100010": { vr: "PN", Value: [{ Alphabetic: VIOLATOR_PN }] } });
     expect(places(detect("test/x.json", json))).toEqual(["text"]);
   });
+
+  it("reads a caret written as a JSON escape, on the line it is written on", () => {
+    const escaped = VIOLATOR_PN.replace(CARET, "\\u005e");
+    const json = `{\n  "00100010": {"vr": "PN", "Value": [{"Alphabetic": "${escaped}"}]}\n}\n`;
+    expect(detect("test/x.json", json)).toEqual([{ place: "text", rule: "name", line: 2 }]);
+    // A doubled backslash is a literal one, so what follows it is text, not an escape.
+    expect(detect("test/x.json", json.replace("\\u005e", "\\\\u005e"))).toEqual([]);
+  });
+
+  it("reads a name split across string literals, on the line it starts on", () => {
+    const [family = "", given = ""] = VIOLATOR_PN.split(CARET);
+    for (const source of [
+      `x;\nexport const n = "${family}${CARET}" + "${given}";\n`,
+      `x;\nexport const n = '${family}' +\n  '${CARET}${given}';\n`,
+      `x;\nexport const n = \`${family}${CARET}\`+\`${given}\`;\n`,
+    ]) {
+      expect(detect("test/x.ts", source), source).toEqual([
+        { place: "text", rule: "name", line: 2 },
+      ]);
+    }
+    // The control: the same literals, declared.
+    const allow = allowList({ names: [VIOLATOR_PN] });
+    expect(detect("test/x.ts", `const n = "${family}${CARET}" + "${given}";\n`, allow)).toEqual([]);
+  });
+
+  it("reads a name written in UTF-16, with or without a byte order mark", () => {
+    const text = `a\nb ${VIOLATOR_PN}\n`;
+    const le = Buffer.from(text, "utf16le");
+    const be = Buffer.from(le).swap16();
+    for (const [label, bytes] of [
+      ["LE with a mark", Buffer.concat([Buffer.from([0xff, 0xfe]), le])],
+      ["BE with a mark", Buffer.concat([Buffer.from([0xfe, 0xff]), be])],
+      ["LE", le],
+      ["BE", be],
+    ] as const) {
+      expect(detect("test/x.txt", bytes), label).toEqual([
+        { place: "text", rule: "name", line: 2 },
+      ]);
+    }
+  });
 });
 
 describe("the embedded sweep", () => {
@@ -384,6 +424,30 @@ describe("the embedded sweep", () => {
   it("gives an embedded object the text sweep, which sees past a value the walk stops at", () => {
     const page = `# Page\n\n${nameAfterHalt(VIOLATOR_PN).toString("base64")}\n`;
     expect(places(detect("docs-content/p.md", page))).toEqual(["embedded-text"]);
+  });
+
+  it("joins a base64 object split across string literals, by + or in an array", () => {
+    const want = ["embedded(0010,0010)", "embedded(0010,0030)", "embedded-text"];
+    const [head, tail] = [b64.slice(0, 100), b64.slice(100)];
+    expect(places(detect("test/x.ts", `export const b = "${head}";\n`))).toEqual([]);
+    expect(places(detect("test/x.ts", `export const b =\n  "${head}" +\n  "${tail}";\n`))).toEqual(
+      want,
+    );
+    expect(
+      places(detect("test/x.ts", `export const b = ["${head}",\n "${tail}"].join("");\n`)),
+    ).toEqual(want);
+  });
+
+  it("reads a base64 object whose slashes are escaped as JSON writes them", () => {
+    // The slashes come before the name, so no run cut at the first escape reaches it.
+    const withSlashes = object([
+      { tag: "00091010", vr: "OB", value: Buffer.alloc(12, 0xff) },
+      element("00100010", "PN", MONO_PN),
+    ]).toString("base64");
+    const beforeSlash = withSlashes.slice(0, withSlashes.indexOf("/"));
+    expect(Buffer.from(beforeSlash, "base64").toString("latin1")).not.toContain(MONO_PN);
+    const json = `{"InlineBinary": "${withSlashes.split("/").join("\\/")}"}\n`;
+    expect(places(detect("test/x.json", json))).toEqual(["embedded(0010,0010)"]);
   });
 
   it("drops a base64 run that is not a DICOM object", () => {

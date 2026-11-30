@@ -59,14 +59,20 @@ import type { AllowList, PhiDetector, PhiFinding, PhiRule } from "@cosyte/script
  * 2. THE TEXT SWEEP, on the bytes decoded as UTF-8, always, beside the tag walk: a `Family^Given`
  *    token not declared in the allow-list, and an ISO `YYYY-MM-DD` or standalone `YYYYMMDD` date
  *    within the last 120 years not declared `DATE:`. It is what still sees a name past a value the
- *    tag walk stopped at.
+ *    tag walk stopped at. It also reads three views of the file, each naming the file's own line:
+ *    the text with the boundary between two string literals joined by `+` removed, so
+ *    `"Family^" + "Given"` reads as one token; the text with JSON's `\uXXXX` and `\/` escapes
+ *    decoded; and the bytes decoded as UTF-16, little and big endian, when they carry a byte order
+ *    mark or a caret in UTF-16. A finding a view repeats (one rule on one line) is reported once.
  * 3. THE EMBEDDED SWEEP: every base64 run of 16 or more characters that decodes to a Part 10
  *    object gets the tag walk and the text sweep over the decoded bytes. A doc fixture is such a
- *    run, and to the text sweep it is one long token. One level only; the decoded bytes are not
- *    searched for base64 again.
+ *    run, and to the text sweep it is one long token. The runs are read from the file's text, from
+ *    the text with string literals joined by `+` or as array elements, and from the text with JSON
+ *    escapes decoded. One level only; the decoded bytes are not searched for base64 again.
  *
  * WHAT IT DOES NOT FIND: an MRN, an accession number, an institution name, a phone number, a
- * single-component name outside the tag walk, a name under a private tag in Implicit VR or under
+ * single-component name outside the tag walk, a name a program assembles from parts other than
+ * two literals joined by `+` (`["Family", "Given"].join("^")`), a name under a private tag in Implicit VR or under
  * `UN` (neither says the value is a name), or anything in a Deflated Data Set. The engine's floor
  * adds dashed SSNs and email addresses. A clean run says nothing about the other shapes.
  *
@@ -819,36 +825,211 @@ function lineStartsOf(text: string): number[] {
 }
 
 /**
- * The text sweep over `content`. On the file's own text a finding carries its line; on a decoded
- * object it carries its offset into that object, the only frame its position has.
+ * A view of a file's text that maps each of its characters back to the file's own text, so a
+ * finding in the view names the line it is on in the file.
  */
-function scanText(sweep: Sweep, content: string, embedded: boolean): void {
-  const place = embedded ? `${EMBEDDED_PREFIX}-${TEXT_PLACE}` : TEXT_PLACE;
-  let starts: number[] | null = null;
+interface MappedView {
+  readonly text: string;
+  /** For each character of `text`, its index in the file's text. */
+  readonly origin: readonly number[];
+}
+
+/** Where a text sweep's findings go, and how their positions are told. */
+interface TextTarget {
+  readonly place: string;
+  /** Collects the findings; the caller decides which to keep. */
+  readonly out: PhiFinding[];
+  /** The line a position in the swept text is on, or `null` to give the offset instead. */
+  readonly lineOf: ((offset: number) => number) | null;
+}
+
+/** The text sweep over `content`. */
+function scanText(allow: AllowList, content: string, target: TextTarget): void {
   const push = (rule: PhiRule, offset: number): void => {
-    if (embedded) {
-      sweep.findings.push({ place, rule, offset });
-      return;
-    }
-    starts ??= lineStartsOf(content);
-    sweep.findings.push({ place, rule, line: lineAt(starts, offset) });
+    if (target.lineOf === null) target.out.push({ place: target.place, rule, offset });
+    else target.out.push({ place: target.place, rule, line: target.lineOf(offset) });
   };
   for (const index of isoDateRuns(content)) {
     const full = content.slice(index, index + 10);
     const compact = `${full.slice(0, 4)}${full.slice(5, 7)}${full.slice(8, 10)}`;
-    if (sweep.allow.dates.has(compact)) continue;
+    if (allow.dates.has(compact)) continue;
     if (Number(full.slice(0, 4)) >= CUTOFF_YEAR) push("date", index);
   }
   for (const index of compactDateRuns(content)) {
     const full = content.slice(index, index + 8);
-    if (sweep.allow.dates.has(full)) continue;
+    if (allow.dates.has(full)) continue;
     const month = Number(full.slice(4, 6));
     const day = Number(full.slice(6, 8));
     if (month < 1 || month > 12 || day < 1 || day > 31) continue;
     if (Number(full.slice(0, 4)) >= CUTOFF_YEAR) push("date", index);
   }
   for (const [start, end] of pnRuns(content)) {
-    if (!isPnAllowed(content.slice(start, end), sweep.allow)) push("name", start);
+    if (!isPnAllowed(content.slice(start, end), allow)) push("name", start);
+  }
+}
+
+/** The text sweep over a decoded object: a finding carries its offset into that object. */
+function scanEmbeddedText(sweep: Sweep, content: string): void {
+  const place = `${EMBEDDED_PREFIX}-${TEXT_PLACE}`;
+  scanText(sweep.allow, content, { place, out: sweep.findings, lineOf: null });
+}
+
+function isQuoteCode(code: number): boolean {
+  return code === 0x22 || code === 0x27 || code === 0x60; // " ' `
+}
+
+function isHexCode(code: number): boolean {
+  return isDigitCode(code) || (code >= 0x41 && code <= 0x46) || (code >= 0x61 && code <= 0x66);
+}
+
+/** Spaces, tabs and line ends, which may sit between two string literals. */
+function isLayoutCode(code: number): boolean {
+  return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d;
+}
+
+/**
+ * The text with each boundary between two string literals removed, so a value written as two
+ * literals reads as one: `"A" + "B"` reads `"AB"`, and with `commas`, `["A", "B"]` reads `["AB"]`
+ * too. A boundary is a quote, optional layout, a `+` (or a `,`), optional layout, and a quote. It
+ * is a view, not a parser, so it also joins text that is not a literal; `null` when it joins none.
+ */
+export function joinLiterals(text: string, commas: boolean): MappedView | null {
+  const n = text.length;
+  let out = "";
+  const origin: number[] = [];
+  let joined = false;
+  let copied = 0;
+  for (let i = 0; i < n; i += 1) {
+    if (!isQuoteCode(text.charCodeAt(i))) continue;
+    let j = i + 1;
+    while (j < n && isLayoutCode(text.charCodeAt(j))) j += 1;
+    const joiner = j < n ? text.charCodeAt(j) : -1;
+    if (joiner !== 0x2b && !(commas && joiner === 0x2c)) continue;
+    j += 1;
+    while (j < n && isLayoutCode(text.charCodeAt(j))) j += 1;
+    if (j >= n || !isQuoteCode(text.charCodeAt(j))) continue;
+    out += text.slice(copied, i);
+    for (let k = copied; k < i; k += 1) origin.push(k);
+    copied = j + 1;
+    i = j;
+    joined = true;
+  }
+  if (!joined) return null;
+  out += text.slice(copied);
+  for (let k = copied; k < n; k += 1) origin.push(k);
+  return { text: out, origin };
+}
+
+/**
+ * The text with JSON's `\uXXXX` and `\/` escapes decoded, so a caret or a slash a JSON writer
+ * escaped reads as itself. A doubled backslash is one literal backslash and is kept as written,
+ * so the text after it is never read as an escape. A line break an escape spells becomes a space,
+ * so every line of the view is a line of the file. `null` when nothing was decoded.
+ *
+ * A JavaScript or TypeScript source also gets the engine's own decoded view of its literals.
+ */
+export function decodeJsonEscapes(text: string): MappedView | null {
+  if (!text.includes("\\u") && !text.includes("\\/")) return null;
+  const n = text.length;
+  let out = "";
+  const origin: number[] = [];
+  let decoded = false;
+  let i = 0;
+  while (i < n) {
+    if (text.charCodeAt(i) !== 0x5c || i + 1 >= n) {
+      out += text[i] ?? "";
+      origin.push(i);
+      i += 1;
+      continue;
+    }
+    const next = text.charCodeAt(i + 1);
+    if (next === 0x2f) {
+      out += "/";
+      origin.push(i);
+      decoded = true;
+      i += 2;
+      continue;
+    }
+    if (
+      next === 0x75 &&
+      i + 6 <= n &&
+      isHexCode(text.charCodeAt(i + 2)) &&
+      isHexCode(text.charCodeAt(i + 3)) &&
+      isHexCode(text.charCodeAt(i + 4)) &&
+      isHexCode(text.charCodeAt(i + 5))
+    ) {
+      const code = Number.parseInt(text.slice(i + 2, i + 6), 16);
+      const lineBreak = code === 0x0a || code === 0x0d || code === 0x2028 || code === 0x2029;
+      out += lineBreak ? " " : String.fromCharCode(code);
+      origin.push(i);
+      decoded = true;
+      i += 6;
+      continue;
+    }
+    // Any other escape, a doubled backslash included, is kept as written, both characters.
+    out += text.slice(i, i + 2);
+    origin.push(i, i + 1);
+    i += 2;
+  }
+  return decoded ? { text: out, origin } : null;
+}
+
+/** Whether `bytes` holds the byte pair `a`, `b` anywhere. */
+function hasBytePair(bytes: Buffer, a: number, b: number): boolean {
+  for (let i = bytes.indexOf(a); i !== -1 && i + 1 < bytes.length; i = bytes.indexOf(a, i + 1)) {
+    if (bytes[i + 1] === b) return true;
+  }
+  return false;
+}
+
+/**
+ * The bytes decoded as UTF-16, little and big endian, when they look like UTF-16 text: a byte
+ * order mark, or a caret in one of the two byte orders. A view that would decode a byte order
+ * mark drops it.
+ */
+export function utf16Views(bytes: Buffer): string[] {
+  const even = bytes.subarray(0, bytes.length - (bytes.length % 2));
+  const markLe = even.length >= 2 && even[0] === 0xff && even[1] === 0xfe;
+  const markBe = even.length >= 2 && even[0] === 0xfe && even[1] === 0xff;
+  const views: string[] = [];
+  const decode = (le: Buffer): string => {
+    const text = le.toString("utf16le");
+    return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  };
+  if (markLe || (!markBe && hasBytePair(even, 0x5e, 0x00))) views.push(decode(even));
+  if (markBe || (!markLe && hasBytePair(even, 0x00, 0x5e))) {
+    views.push(decode(Buffer.from(even).swap16()));
+  }
+  return views;
+}
+
+/**
+ * The text sweep over the file's own text, then over each view of it that spells what the raw
+ * text hides: literals joined, JSON escapes decoded, and UTF-16 decoded. A finding from a view is
+ * kept only when the raw text and the views before it did not already give that rule on that line.
+ */
+function scanFileText(sweep: Sweep, text: string, bytes: Buffer): void {
+  const starts = lineStartsOf(text);
+  const fileLine = (offset: number): number => lineAt(starts, offset);
+  const found: PhiFinding[] = [];
+  scanText(sweep.allow, text, { place: TEXT_PLACE, out: found, lineOf: fileLine });
+  const mapped = [joinLiterals(text, false), decodeJsonEscapes(text)];
+  for (const view of mapped) {
+    if (view === null) continue;
+    const lineOf = (offset: number): number => fileLine(view.origin[offset] ?? 0);
+    scanText(sweep.allow, view.text, { place: TEXT_PLACE, out: found, lineOf });
+  }
+  for (const view of utf16Views(bytes)) {
+    const viewStarts = lineStartsOf(view);
+    const lineOf = (offset: number): number => lineAt(viewStarts, offset);
+    scanText(sweep.allow, view, { place: TEXT_PLACE, out: found, lineOf });
+  }
+  const seen = new Set<string>();
+  for (const f of found) {
+    const key = `${f.rule}:${String(f.line)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    sweep.findings.push(f);
   }
 }
 
@@ -856,13 +1037,31 @@ function scanText(sweep: Sweep, content: string, embedded: boolean): void {
  * Decode every base64 run and give the ones that are Part 10 objects the tag walk and the text
  * sweep. A run that does not decode to a DICOM stream is dropped: an arbitrary blob carries no
  * evidence of what it is. A decoded object's halt is the page's, the file a developer edits.
+ *
+ * The runs are taken from the file's text, from the text with string literals joined (by `+` or
+ * as array elements), and from the text with JSON escapes decoded. A run seen once is not decoded
+ * again, and neither is a view's run that starts with an object already walked to its end:
+ * joining a literal to the next one (`"<base64>", "base64"`) only adds bytes after that end.
  */
 function scanEmbeddedObjects(sweep: Sweep, text: string): void {
-  for (const run of base64Runs(text)) {
-    const decoded = Buffer.from(run, "base64");
-    if (fileMetaStart(decoded) === null) continue;
-    scanDicom(sweep, decoded, true);
-    scanText(sweep, decoded.toString("utf8"), true);
+  const views = [text];
+  for (const view of [joinLiterals(text, true), decodeJsonEscapes(text)]) {
+    if (view !== null) views.push(view.text);
+  }
+  const seen = new Set<string>();
+  const complete: string[] = [];
+  for (const view of views) {
+    for (const run of base64Runs(view)) {
+      if (seen.has(run) || complete.some((object) => run.startsWith(object))) continue;
+      seen.add(run);
+      const decoded = Buffer.from(run, "base64");
+      if (fileMetaStart(decoded) === null) continue;
+      const own: Sweep = { allow: sweep.allow, findings: sweep.findings, halts: new Set() };
+      scanDicom(own, decoded, true);
+      for (const h of own.halts) sweep.halts.add(h);
+      if (own.halts.size === 0) complete.push(run);
+      scanEmbeddedText(sweep, decoded.toString("utf8"));
+    }
   }
 }
 
@@ -876,7 +1075,7 @@ export const dicomDetector: PhiDetector = {
   detect({ path, text, bytes, allow }) {
     const sweep: Sweep = { allow, findings: [], halts: new Set() };
     scanDicom(sweep, bytes, false);
-    scanText(sweep, text, false);
+    scanFileText(sweep, text, bytes);
     scanEmbeddedObjects(sweep, text);
     if (sweep.halts.size > 0) {
       const seen = partialFiles.get(path) ?? new Set<HaltReason>();
