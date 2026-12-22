@@ -6564,7 +6564,7 @@ carries `(0028,7FE0)` is de-identified like any other, and keeps it.
 
 #### Throws
 
-(`DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`) for a `Dataset`
+`DicomDeidentifyError` (`DICOM_DEIDENT_UNSUPPORTED_TRANSFER_SYNTAX`) for a `Dataset`
   whose File Meta Transfer Syntax UID is one of the four JPIP Referenced
   syntaxes, whatever the options; its message is a fixed string. Checked
   first, so it is the code such a call gets even when its options are
@@ -6572,13 +6572,13 @@ carries `(0028,7FE0)` is de-identified like any other, and keeps it.
 
 #### Throws
 
-(`DICOM_DEIDENT_INVALID_OPTIONS`) for an unknown Retain option,
+`DicomDeidentifyError` (`DICOM_DEIDENT_INVALID_OPTIONS`) for an unknown Retain option,
   for both PS3.15 §E.3.6 temporal Options in one call, or for a malformed
   `uidRoot`.
 
 #### Throws
 
-(`DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR`) when the run
+`DicomSerializeError` (`DICOM_SERIALIZE_VALUE_TOO_LONG_FOR_VR`) when the run
   re-encodes a Sequence Item, under an Explicit VR syntax, that keeps a Private
   Creator Data Element whose value is longer than 65,534 bytes. Only a
   `RetainSafePrivate` run whose `DicomProfile` names a creator that long keeps one;
@@ -6643,7 +6643,7 @@ The Data Set, read by `parseDicom`.
 
 #### Throws
 
-rather than guess: `DICOM_JSON_INVALID_JSON` for an object of another shape,
+`DicomJsonError` rather than guess: `DICOM_JSON_INVALID_JSON` for an object of another shape,
   `DICOM_JSON_UNSUPPORTED_TRANSFER_SYNTAX` for a Transfer Syntax other than the four uncompressed and
   Deflated ones, `DICOM_JSON_UNSUPPORTED_VR` for an `SV` or `UV` `Value`, whose form we have not read in a
   pinned copy of PS3.18 and which a JSON number does not hold past 2^53, or a VR PS3.5 does not
@@ -6738,7 +6738,7 @@ Source→replacement map to fill (default a fresh `Map`).
 
 #### Throws
 
-when `root` is not a valid dotted-decimal OID prefix
+`DicomDeidentifyError` when `root` is not a valid dotted-decimal OID prefix
   or leaves no room for a value component within the 64-char UID limit.
 
 #### Example
@@ -7178,7 +7178,7 @@ treating the list as complete.
 
 #### Throws
 
-with code `DICOM_INVALID_FILE_META` when the element's
+`DicomParseError` with code `DICOM_INVALID_FILE_META` when the element's
   bytes are not an Item stream (an Item header cut short, an Item reaching past
   the bytes, or a tag other than `(FFFE,E000)` / `(FFFE,E0DD)`). `parseDicom`
   refuses such bytes itself, so only a hand-built `Element` reaches this; the
@@ -7345,7 +7345,7 @@ are padded even, and retired `(gggg,0000)` group lengths are dropped.
 
 #### Throws
 
-with code `DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX` when
+`DicomSerializeError` with code `DICOM_SERIALIZE_MISSING_TRANSFER_SYNTAX` when
   the dataset has no File Meta Transfer Syntax UID,
   `DICOM_SERIALIZE_UNSUPPORTED_TRANSFER_SYNTAX` when that UID is neither one of the four
   native syntaxes nor a section A.4 one, `DICOM_SERIALIZE_INVALID_ENCAPSULATED_PIXEL_DATA`
@@ -7409,7 +7409,7 @@ The JSON text.
 
 #### Throws
 
-with `DICOM_JSON_CONVERSION_FAILED` for a value `JSON.stringify` cannot
+`DicomJsonError` with `DICOM_JSON_CONVERSION_FAILED` for a value `JSON.stringify` cannot
   write, such as a `bigint` or a cycle, for an error a `toJSON` method throws, and where the
   Data Set's own `toJSON` leaves no text; the error it replaces is not kept.
 
@@ -7531,7 +7531,7 @@ The Data Set as a DICOM JSON object.
 
 #### Throws
 
-rather than change or guess a value: `DICOM_JSON_UNSUPPORTED_VR` for `SV`
+`DicomJsonError` rather than change or guess a value: `DICOM_JSON_UNSUPPORTED_VR` for `SV`
   and `UV` values, whose form we have not read in a pinned copy of PS3.18, `DICOM_JSON_UNSUPPORTED_ELEMENT` for encapsulated Pixel Data the `bulkDataUri` option gives no
   URI, or another undefined-length value that is not a read Sequence, `DICOM_JSON_UNSUPPORTED_BYTE_ORDER` for an `OW`, `OF`, `OD`, `OL` or `OV`
   value under Explicit VR Big Endian, `DICOM_JSON_UNREPRESENTABLE_NUMBER` for NaN, an infinity, an `FL` or
