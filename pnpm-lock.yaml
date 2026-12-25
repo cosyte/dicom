@@ -61,8 +61,8 @@ importers:
         specifier: ^22.20.5
         version: 22.20.8
       dcmjs:
-        specifier: 0.52.3
-        version: 0.52.3
+        specifier: 1.1.1
+        version: 1.1.1
       fast-check:
         specifier: 4.11.1
         version: 4.11.1
@@ -457,6 +457,31 @@ packages:
         optional: true
       typescript:
         optional: true
+
+  '@dcmjs-org/core@1.1.1':
+    resolution: {integrity: sha512-etMJFV25hAPDasKYudHg2Aj5SG3wK19QrQ18SkLAibE/adhbizevVVcYEvGu/R4d2vVv4ATiuGcmsOrzKWGfIQ==}
+
+  '@dcmjs-org/dcmjs@1.1.1':
+    resolution: {integrity: sha512-M1hLnSUIEarEk4Mk5Jc43FnX1z3fN/RQ3cdUAyvLFt/vc36XnwnRdXeveyLY57Cg5J+Qa155ZDkgcezrmF59PA==}
+    engines: {node: '>=22.13'}
+
+  '@dcmjs-org/dicomdir@1.1.1':
+    resolution: {integrity: sha512-j6XGv2fOe54VtwdbygkWkfWcNvX2wcGA8c6JTJQN6WlW2zTXqD4TdXA8ioLz9wrwL/KQxntEG/3GXHtga2T+SA==}
+
+  '@dcmjs-org/encapsulated@1.1.1':
+    resolution: {integrity: sha512-G2NinyEWcxNbTSP4RNUgImMSvb/SJ4vr+zjaBwKiV1olFfq9nczXCHjsdW135ajR/wiHZNBgA6wyNigL+KBoBg==}
+
+  '@dcmjs-org/imaging@1.1.1':
+    resolution: {integrity: sha512-SIFvHQtDTusvKtokuRvI7BuscE4pkmyvtm6GNFmT5udFbVC7o27CJJ2GZaFC4ktIEj3r5RpAOpd/j2N4IwE6PQ==}
+
+  '@dcmjs-org/media@1.1.1':
+    resolution: {integrity: sha512-IzQZ61Wq+MTr/z46xQ8bkQyQi8HXKVXf9embLOK6EgipLlMOtEBEpL1lLxOrlMrczDBogL4ZvX7DJdahTWiRcQ==}
+
+  '@dcmjs-org/parser@1.1.1':
+    resolution: {integrity: sha512-+Az/hX5HmRYdJOFk6+cVt1X7/0I7Ryvbw2BF5WnhPLOc7I3b5TKnewYzmhrZH1Nqmh9pChYClWhAU0FygDjnLw==}
+
+  '@dcmjs-org/video@1.1.1':
+    resolution: {integrity: sha512-vfvB9slxRWqMGc30DJbJUMIjKusXlBm67BBZhoiwlkxUv+YNiKsh/fkK/WVwrRZFx9XwnTorUzqP2ff2835iuw==}
 
   '@es-joy/escodegen@5.0.1':
     resolution: {integrity: sha512-0sOnDSVMt7Zg5qmXz4ab1yOXrUi0QmSPqpm5d547puNdJxT0J+Xdip2F/5j07nuE1pW131AX5jFUvOIfZPYNRg==}
@@ -1510,16 +1535,15 @@ packages:
   convert-source-map@2.0.0:
     resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
 
-  core-js-pure@3.51.0:
-    resolution: {integrity: sha512-NE4SFDJ+qzQeqHG2vVSNwopzS6zZNPYJ5kinIqs+OofTqGzOmICgT89E/yvS9XY7rwb3eU1utWXTJ9nVFqv74A==}
+  core-js-pure@3.52.0:
+    resolution: {integrity: sha512-X6SB0nPr4k21i2We4CaWdbFdLHGqhSqc9OI/ZjwAgswEaTZgEJt7Jy3KmmXCWsrA0B8C5NWr/4Z958YwdJzfFg==}
 
   cross-spawn@7.1.2:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
-  dcmjs@0.52.3:
-    resolution: {integrity: sha512-KfOPlet9eMziDIJ/+rUbqwyVay/tEY6ufT5GXswmjDH1fOtBSFQR0QWlsIYdu/qUGobbHRdg9r1fRlSFzqvsHA==}
-    engines: {node: '>=22.13'}
+  dcmjs@1.1.1:
+    resolution: {integrity: sha512-KcGI5FZbDlSl+GEsP5oMnCyAomk+LbjTJrZMU+ul6tJExl7mpzU7076uIdLNdKlK3We4UR2x9QcDesQfdSlJgg==}
 
   debug@4.4.3:
     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
@@ -3105,7 +3129,7 @@ snapshots:
 
   '@babel/runtime-corejs3@7.29.2':
     dependencies:
-      core-js-pure: 3.51.0
+      core-js-pure: 3.52.0
 
   '@babel/runtime@7.29.7': {}
 
@@ -3376,6 +3400,56 @@ snapshots:
       '@stryker-mutator/core': 10.2.0(@types/node@22.20.8)
       '@stryker-mutator/vitest-runner': 10.2.0(@stryker-mutator/core@10.2.0(@types/node@22.20.8))(vitest@5.1.0)
       typescript: 5.9.3
+
+  '@dcmjs-org/core@1.1.1':
+    dependencies:
+      loglevel: 1.9.2
+      pako: 2.1.0
+
+  '@dcmjs-org/dcmjs@1.1.1':
+    dependencies:
+      '@babel/runtime-corejs3': 7.29.2
+      '@dcmjs-org/core': 1.1.1
+      '@dcmjs-org/encapsulated': 1.1.1
+      '@dcmjs-org/imaging': 1.1.1
+      '@dcmjs-org/media': 1.1.1
+      '@dcmjs-org/parser': 1.1.1
+      '@dcmjs-org/video': 1.1.1
+      gl-matrix: 3.4.4
+      lodash.clonedeep: 4.5.0
+      loglevel: 1.9.2
+      ndarray: 1.0.19
+      pako: 2.1.0
+
+  '@dcmjs-org/dicomdir@1.1.1':
+    dependencies:
+      '@dcmjs-org/core': 1.1.1
+
+  '@dcmjs-org/encapsulated@1.1.1':
+    dependencies:
+      '@dcmjs-org/core': 1.1.1
+
+  '@dcmjs-org/imaging@1.1.1':
+    dependencies:
+      '@dcmjs-org/core': 1.1.1
+
+  '@dcmjs-org/media@1.1.1':
+    dependencies:
+      '@dcmjs-org/dicomdir': 1.1.1
+      '@dcmjs-org/encapsulated': 1.1.1
+      '@dcmjs-org/imaging': 1.1.1
+      '@dcmjs-org/video': 1.1.1
+
+  '@dcmjs-org/parser@1.1.1':
+    dependencies:
+      '@dcmjs-org/core': 1.1.1
+      pako: 2.1.0
+
+  '@dcmjs-org/video@1.1.1':
+    dependencies:
+      '@dcmjs-org/core': 1.1.1
+      '@dcmjs-org/imaging': 1.1.1
+      '@dcmjs-org/parser': 1.1.1
 
   '@es-joy/escodegen@5.0.1':
     dependencies:
@@ -4276,7 +4350,7 @@ snapshots:
 
   convert-source-map@2.0.0: {}
 
-  core-js-pure@3.51.0: {}
+  core-js-pure@3.52.0: {}
 
   cross-spawn@7.1.2:
     dependencies:
@@ -4284,14 +4358,9 @@ snapshots:
       shebang-command: 2.0.0
       which: 2.0.2
 
-  dcmjs@0.52.3:
+  dcmjs@1.1.1:
     dependencies:
-      '@babel/runtime-corejs3': 7.29.2
-      gl-matrix: 3.4.4
-      lodash.clonedeep: 4.5.0
-      loglevel: 1.9.2
-      ndarray: 1.0.19
-      pako: 2.1.0
+      '@dcmjs-org/dcmjs': 1.1.1
 
   debug@4.4.3:
     dependencies:
